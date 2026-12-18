@@ -1,26 +1,23 @@
 import React from 'react';
 import {
   ArrowRight,
-  BookOpen,
   Calendar,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
   Flame,
-  PackageOpen,
+  Play,
   Skull,
   Sparkles,
   Swords,
   TimerOff,
   Trophy,
-  Zap,
 } from 'lucide-react';
 import { GAP_TOP10 } from '../data/rankings';
-import { TREND_CARDS } from '../data/cards';
 import { getTodayDateKey } from '../data/questions';
 import { ChallengeData, MODE_LABELS } from '../utils/scoring';
 import {
   CollectionState,
-  getRemainingFreePulls,
   isAllModesMastered,
   MasteryBook,
   PlayMode,
@@ -44,13 +41,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   relaxedMode,
   onToggleRelaxedMode,
   onStartMode,
-  onOpenGacha,
   onOpenDictionary,
 }) => {
   const allMastered = isAllModesMastered(mastery);
   const clearedCount = [mastery.standard, mastery.hard, mastery.top30].filter(Boolean).length;
-  const ownedCount = new Set(collection.ownedIds).size;
-  const freeLeft = getRemainingFreePulls(collection);
   const dailyDone = collection.dailyQuizCompletedDate === getTodayDateKey();
 
   return (
@@ -90,13 +84,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      {/* LEFT COLUMN: Calm Hero + Single Lime Primary CTA */}
+      {/* LEFT COLUMN: Ultra-Clear Single-Action Hero (Zero competing mode boxes!) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <section className="home-hero-card">
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 14 }}>
             <div className="home-eyebrow" style={{ marginBottom: 0 }}>
               <Sparkles size={13} aria-hidden="true" />
-              <span>サイバーエージェント2026調査引用・非公式エンタメ検定</span>
+              <span>無料・全10問・約1分</span>
             </div>
             {collection.loginStreak >= 2 && (
               <span className="home-eyebrow" style={{ marginBottom: 0, color: 'var(--pink-text)' }}>
@@ -109,86 +103,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
             Z世代検定<span style={{ color: 'var(--pink-btn)', marginLeft: 5 }}>2026</span>
           </h1>
 
-          <p className="home-lead">
-            「ドパガキ」「フレネミー」「〇〇すぎて滅」…いくつ分かる？
+          <p className="home-lead" style={{ marginBottom: 22 }}>
+            「ドパガキ」「フレネミー」「〇〇すぎて滅」…
             <br />
-            毎回ランダム10問で、あなたの<strong>Z世代純度＆16タイプ</strong>を判定！
+            2026年の流行クイズ10問で、あなたの<strong>Z世代純度＆16タイプ</strong>を診断！
           </p>
 
-          {/* SINGLE FOCAL LIME CTA */}
+          {/* THE ONE UNMISTAKABLE START BUTTON */}
           <button
             type="button"
             className="neo-btn home-primary-cta"
             onClick={() => onStartMode('standard')}
           >
-            <Zap size={22} strokeWidth={2.8} aria-hidden="true" />
-            <div style={{ textAlign: 'left', flex: 1 }}>
-              <div style={{ fontSize: 17 }}>ガチZ世代検定をはじめる</div>
-              <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>
-                ランダム10問・クリアで+40PT＆限定カード発行
-              </div>
-            </div>
-            <ArrowRight size={20} aria-hidden="true" />
+            <Play size={22} fill="currentColor" strokeWidth={2.2} aria-hidden="true" />
+            <span className="home-primary-cta-label">検定をスタート！</span>
+            <ArrowRight size={22} strokeWidth={2.6} aria-hidden="true" />
           </button>
 
-          <div className="home-cta-meta">
-            <span>全36問プール</span>
-            <span>・</span>
-            <span>無料・登録不要</span>
-            <span>・</span>
-            <span>ストーリー用9:16画像対応</span>
-          </div>
-
-          <hr className="home-divider" />
-
-          <div className="home-section-label">その他のモード</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-            <button type="button" className="home-sub-btn" style={{ flexDirection: 'column', gap: 6 }} onClick={() => onStartMode('daily')}>
-              <span className="home-sub-icon" aria-hidden="true">
-                <Calendar size={15} color="#007A33" />
-              </span>
-              <div>
-                <div className="home-sub-title">今日の10問</div>
-                <div className="home-sub-desc">{dailyDone ? '本日クリア済✓' : '全員共通 +60PT'}</div>
-              </div>
-            </button>
-
-            <button type="button" className="home-sub-btn" style={{ flexDirection: 'column', gap: 6 }} onClick={() => onStartMode('hard')}>
-              <span className="home-sub-icon" aria-hidden="true">
-                <Skull size={15} color="#C80064" />
-              </span>
-              <div>
-                <div className="home-sub-title">裏・激ムズ</div>
-                <div className="home-sub-desc">深層10問 +50PT</div>
-              </div>
-            </button>
-
-            <button type="button" className="home-sub-btn" style={{ flexDirection: 'column', gap: 6 }} onClick={() => onStartMode('top30')}>
-              <span className="home-sub-icon" aria-hidden="true">
-                <CheckSquare size={15} color="#007799" />
-              </span>
-              <div>
-                <div className="home-sub-title">TOP30診断</div>
-                <div className="home-sub-desc">タップでサクッと</div>
-              </div>
-            </button>
-          </div>
-
-          <div className="home-relaxed-row">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <TimerOff size={14} aria-hidden="true" />
-              <span>じっくりモード（早押し制限なし）</span>
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={relaxedMode}
-              onClick={onToggleRelaxedMode}
-              className={`home-switch ${relaxedMode ? 'on' : ''}`}
-            >
-              {relaxedMode ? 'ON' : 'OFF'}
-            </button>
-          </div>
+          <p className="home-cta-note">
+            登録不要・終わると<strong>「Z世代認定免許証」</strong>＆SNS用カードがすぐ届きます
+          </p>
         </section>
 
         {clearedCount > 0 && (
@@ -217,7 +151,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     }}
                   >
                     <div style={{ fontSize: 11.5, fontWeight: 800 }}>
-                      {m === 'standard' ? 'ガチ検定' : m === 'hard' ? '【裏】激ムズ' : 'TOP30'}
+                      {m === 'standard' ? 'Z世代検定' : m === 'hard' ? '【裏】激ムズ' : 'TOP30'}
                     </div>
                     {rec ? (
                       <div className="mono-font" style={{ fontSize: 13, fontWeight: 900, color: 'var(--green-text)', marginTop: 2 }}>
@@ -235,7 +169,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         )}
       </div>
 
-      {/* RIGHT COLUMN: Single Clean License Sample + Quiet Sub Links */}
+      {/* RIGHT COLUMN: Pure Reward Preview (Non-competing visual showcase) */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <section className="home-preview-card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
@@ -332,32 +266,64 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ＋ <strong>16タイプ縦長カード(9:16)</strong> ＆ <strong>脳内レシート(9:16)</strong> を即保存できます
           </p>
         </section>
+      </div>
 
-        <section className="home-preview-card" style={{ padding: '15px 16px' }}>
-          <div className="home-section-label" style={{ marginBottom: 9 }}>おまけ・図鑑も遊ぶ</div>
-          <div className="home-mini-links">
-            <button type="button" className="home-sub-btn" onClick={onOpenGacha}>
+      {/* FULL-WIDTH BELOW FOLD: Quiet Collapsible Extra Modes & Settings */}
+      <details className="home-more-drawer">
+        <summary className="home-more-summary">
+          <span>もっと遊ぶ・他のモード（裏激ムズ ／ 今日の10問 ／ TOP30）</span>
+          <ChevronDown size={16} aria-hidden="true" />
+        </summary>
+        <div className="home-more-body">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 9 }}>
+            <button type="button" className="home-sub-btn" onClick={() => onStartMode('hard')}>
               <span className="home-sub-icon" aria-hidden="true">
-                <PackageOpen size={15} color="#B87A00" />
+                <Skull size={15} color="#C80064" />
               </span>
               <div>
-                <div className="home-sub-title">トレカガチャ</div>
-                <div className="home-sub-desc">本日無料あと{freeLeft}回</div>
+                <div className="home-sub-title">裏・激ムズ検定</div>
+                <div className="home-sub-desc">深層ネットミーム10問</div>
               </div>
             </button>
 
-            <button type="button" className="home-sub-btn" onClick={() => onOpenDictionary('binder')}>
+            <button type="button" className="home-sub-btn" onClick={() => onStartMode('daily')}>
               <span className="home-sub-icon" aria-hidden="true">
-                <BookOpen size={15} />
+                <Calendar size={15} color="#007A33" />
               </span>
               <div>
-                <div className="home-sub-title">図鑑 ({ownedCount}/{TREND_CARDS.length})</div>
-                <div className="home-sub-desc">流行語の意味＆全データ</div>
+                <div className="home-sub-title">今日の10問</div>
+                <div className="home-sub-desc">{dailyDone ? '本日クリア済✓' : '全員共通の日替わり'}</div>
+              </div>
+            </button>
+
+            <button type="button" className="home-sub-btn" onClick={() => onStartMode('top30')}>
+              <span className="home-sub-icon" aria-hidden="true">
+                <CheckSquare size={15} color="#007799" />
+              </span>
+              <div>
+                <div className="home-sub-title">TOP30 サクッと診断</div>
+                <div className="home-sub-desc">知ってる言葉をタップ</div>
               </div>
             </button>
           </div>
-        </section>
-      </div>
+
+          <div className="home-relaxed-row">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <TimerOff size={14} aria-hidden="true" />
+              <span>じっくりモード（最終問題の早押し制限なし）</span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={relaxedMode}
+              onClick={onToggleRelaxedMode}
+              className={`home-switch ${relaxedMode ? 'on' : ''}`}
+            >
+              {relaxedMode ? 'ON' : 'OFF'}
+            </button>
+          </div>
+        </div>
+      </details>
 
       {/* FULL-WIDTH BELOW FOLD: Generation Gap TOP3 */}
       <section className="home-gap-section">

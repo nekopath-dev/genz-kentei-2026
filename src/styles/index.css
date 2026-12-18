@@ -1444,10 +1444,67 @@ html[data-theme='dark'] .share-circle-btn {
 
 /* The ONLY neon-lime focal point on the entire Home page */
 .home-primary-cta {
-  padding: 17px 18px;
+  min-height: 70px;
+  padding: 18px 22px;
   background: var(--lime);
-  border: 2.5px solid var(--ink);
-  box-shadow: 4px 4px 0 var(--ink);
+  border: 3px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink);
+  border-radius: 18px;
+  gap: 10px;
+}
+
+.home-primary-cta-label {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.home-cta-note {
+  margin: 13px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  line-height: 1.5;
+}
+
+/* Quiet collapsed-by-default drawer for optional modes */
+.home-more-drawer {
+  grid-column: 1 / -1;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid rgba(20, 20, 20, 0.14);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.home-more-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
+.home-more-summary::-webkit-details-marker {
+  display: none;
+}
+
+.home-more-drawer[open] .home-more-summary svg {
+  transform: rotate(180deg);
+}
+
+.home-more-body {
+  padding: 0 16px 14px;
+}
+
+html[data-theme='dark'] .home-more-drawer {
+  background: rgba(24, 24, 31, 0.85);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 .home-cta-meta {

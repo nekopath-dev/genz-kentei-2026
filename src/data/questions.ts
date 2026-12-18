@@ -878,20 +878,32 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
 ];
 
 /**
- * モード別に10問をランダム抽出（毎回違う組み合わせで何度でも遊べる！）
+ * モード別に10問をランダム抽出
+ * - Q1〜Q9はテンポ良く解ける通常問題のみ
+ * - 早押し問題は必ず最終問題（Q10）のラストボーナスとして1問だけ配置！
  */
 export function pickRandomQuestions(mode: QuestionDifficulty, count = 10): QuizQuestion[] {
   const pool = QUIZ_QUESTIONS.filter((q) => q.mode === mode);
-  const shuffled = [...pool];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  return shuffled.slice(0, Math.min(count, shuffled.length));
+  const normal = pool.filter((q) => !q.timeLimitSec);
+  const speed = pool.filter((q) => Boolean(q.timeLimitSec));
+
+  const shuffle = <T,>(arr: T[]): T[] => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  const pickedSpeed = speed.length > 0 && count >= 2 ? shuffle(speed).slice(0, 1) : [];
+  const pickedNormal = shuffle(normal).slice(0, Math.max(0, count - pickedSpeed.length));
+  return [...pickedNormal, ...pickedSpeed];
 }
 
 /**
- * Wordle式の「今日の10問」：日付(YYYY-MM-DD)シードで全ユーザー共通の10問を全36問から決定論的抽出！
+ * Wordle式の「今日の10問」：日付(YYYY-MM-DD)シードで全ユーザー共通の10問を決定論的抽出
+ * - こちらもQ1〜Q9は通常問題、Q10のみ早押しボーナスとして配置
  */
 export function getTodayDateKey(): string {
   const d = new Date();
@@ -912,10 +924,18 @@ export function pickDailyQuestions(dateKey = getTodayDateKey(), count = 10): Qui
     return seed / 0x100000000;
   };
 
-  const pool = [...QUIZ_QUESTIONS];
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(nextRand() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool.slice(0, Math.min(count, pool.length));
+  const seededShuffle = <T,>(arr: T[]): T[] => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  const normal = seededShuffle(QUIZ_QUESTIONS.filter((q) => !q.timeLimitSec));
+  const speed = seededShuffle(QUIZ_QUESTIONS.filter((q) => Boolean(q.timeLimitSec)));
+  const pickedSpeed = speed.length > 0 && count >= 2 ? speed.slice(0, 1) : [];
+  const pickedNormal = normal.slice(0, Math.max(0, count - pickedSpeed.length));
+  return [...pickedNormal, ...pickedSpeed];
 }

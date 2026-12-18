@@ -53,6 +53,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [showDetail, setShowDetail] = useState(false);
 
   const [speedStarted, setSpeedStarted] = useState(false);
+  const [skipSpeedTimer, setSkipSpeedTimer] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [answeredRemaining, setAnsweredRemaining] = useState<number | null>(null);
 
@@ -72,7 +73,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
     onProgressChange?.(records.length > 0 || currentIdx > 0);
   }, [records.length, currentIdx, onProgressChange]);
 
-  const hasSpeedLimit = Boolean(q?.timeLimitSec && !relaxedMode);
+  const useRelaxedCopy = relaxedMode || skipSpeedTimer;
+  const hasSpeedLimit = Boolean(q?.timeLimitSec && !useRelaxedCopy);
   const answered = selectedOrigIdx !== null || timedOut;
 
   useEffect(() => {
@@ -185,6 +187,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     setSelectedOrigIdx(null);
     setTimedOut(false);
     setSpeedStarted(false);
+    setSkipSpeedTimer(false);
     setShowDetail(false);
     setTimeLeft(null);
     setAnsweredRemaining(null);
@@ -234,8 +237,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const isCorrectNow = selectedOrigIdx === q.correctIndex;
   const urgent = hasSpeedLimit && speedStarted && !answered && timeLeft !== null && timeLeft <= 2.2;
 
-  const displayPrompt = relaxedMode && q.relaxedPrompt ? q.relaxedPrompt : q.prompt;
-  const displayBadge = relaxedMode && q.relaxedBadge ? q.relaxedBadge : q.badge;
+  const displayPrompt = useRelaxedCopy && q.relaxedPrompt ? q.relaxedPrompt : q.prompt;
+  const displayBadge = useRelaxedCopy && q.relaxedBadge ? q.relaxedBadge : q.badge;
   const modeHeaderLabel =
     mode === 'hard' ? '【裏】激ムズ検定' : mode === 'daily' ? '今日の10問' : 'ガチZ世代検定';
 
@@ -325,13 +328,31 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 border: '2px solid rgba(255,255,255,0.16)',
               }}
             >
-              <Timer size={36} color="#FFE600" style={{ marginBottom: 8 }} aria-hidden="true" />
-              <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 22, color: '#C8FF2E' }}>
-                早押しチャレンジ！
+              <div
+                className="mono-font"
+                style={{
+                  display: 'inline-block',
+                  background: '#FF2E93',
+                  color: '#FFFFFF',
+                  fontSize: 11.5,
+                  fontWeight: 900,
+                  padding: '3px 11px',
+                  borderRadius: 999,
+                  marginBottom: 10,
+                }}
+              >
+                FINAL Q{currentIdx + 1} / {questions.length}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+                <Timer size={34} color="#FFE600" aria-hidden="true" />
+              </div>
+              <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 21, color: '#C8FF2E' }}>
+                ラスト1問・早押しボーナス！
               </h1>
-              <p style={{ margin: '0 0 18px', fontSize: 14, lineHeight: 1.6, fontWeight: 700, color: '#EAEAEA' }}>
-                制限時間は <strong className="mono-font" style={{ color: '#FFE600', fontSize: 17 }}>{q.timeLimitSec}秒</strong>。
-                残り2.5秒以上で正解すると<strong>神速ボーナス +2%</strong>！
+              <p style={{ margin: '0 0 18px', fontSize: 13.5, lineHeight: 1.65, fontWeight: 700, color: '#EAEAEA' }}>
+                最後の1問だけ制限時間 <strong className="mono-font" style={{ color: '#FFE600', fontSize: 16 }}>{q.timeLimitSec}秒</strong>！
+                <br />
+                ボタンを押すと問題が出てカウント開始します（素早く正解で <strong>+2%</strong>）
               </p>
               <button
                 type="button"
@@ -343,7 +364,27 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 }}
               >
                 <Play size={18} aria-hidden="true" />
-                <span>準備OK！問題を表示してスタート</span>
+                <span>最終問題をスタート！</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap();
+                  setSkipSpeedTimer(true);
+                }}
+                style={{
+                  marginTop: 12,
+                  background: 'none',
+                  border: 'none',
+                  color: '#BDBDC8',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                  padding: '6px 10px',
+                }}
+              >
+                時間制限なしで普通に解く
               </button>
             </div>
           ) : (
