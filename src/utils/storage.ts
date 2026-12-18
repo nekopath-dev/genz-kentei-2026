@@ -11,10 +11,17 @@ export interface ModeRecord {
 
 export type MasteryBook = Partial<Record<PlayMode, ModeRecord>>;
 
+export interface CollectionState {
+  ownedIds: string[];
+  zPoints: number;
+  totalPulls: number;
+}
+
 const KEY_NICKNAME = 'genz2026_nickname';
 const KEY_MUTED = 'genz2026_sound_muted';
 const KEY_RELAXED = 'genz2026_relaxed_mode';
 const KEY_MASTERY = 'genz2026_mastery_v1';
+const KEY_COLLECTION = 'genz2026_collection_v1';
 const KEY_LAST_RESULT = 'genz2026_last_result_v1';
 
 function safeLocalGet(key: string): string | null {
@@ -41,9 +48,6 @@ export function saveNickname(name: string): void {
   safeLocalSet(KEY_NICKNAME, name.slice(0, 14));
 }
 
-/**
- * 公共空間での予期せぬ再生を防ぐため初回デフォルトはミュート(true)
- */
 export function loadSoundMuted(): boolean {
   const raw = safeLocalGet(KEY_MUTED);
   if (raw === null) return true;
@@ -94,6 +98,25 @@ export function recordModeClear(result: DiagnosisResult): MasteryBook {
 
 export function isAllModesMastered(book: MasteryBook): boolean {
   return Boolean(book.standard && book.hard && book.top30);
+}
+
+export function loadCollection(): CollectionState {
+  const raw = safeLocalGet(KEY_COLLECTION);
+  if (!raw) return { ownedIds: [], zPoints: 100, totalPulls: 0 };
+  try {
+    const parsed = JSON.parse(raw);
+    return {
+      ownedIds: Array.isArray(parsed?.ownedIds) ? parsed.ownedIds : [],
+      zPoints: typeof parsed?.zPoints === 'number' ? parsed.zPoints : 100,
+      totalPulls: typeof parsed?.totalPulls === 'number' ? parsed.totalPulls : 0,
+    };
+  } catch {
+    return { ownedIds: [], zPoints: 100, totalPulls: 0 };
+  }
+}
+
+export function saveCollection(state: CollectionState): void {
+  safeLocalSet(KEY_COLLECTION, JSON.stringify(state));
 }
 
 export function saveLastResult(result: DiagnosisResult): void {

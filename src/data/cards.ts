@@ -1,0 +1,195 @@
+import { AXES, TOP30_RANKING, Top30Item } from './rankings';
+
+export type Rarity = 'LR' | 'UR' | 'SSR' | 'SR' | 'R';
+
+export interface RarityMeta {
+  id: Rarity;
+  label: string;
+  ratePct: number;
+  pts: number;
+  frameBg: string;
+  badgeBg: string;
+  badgeText: string;
+  glowColor: string;
+}
+
+export const RARITY_META: Record<Rarity, RarityMeta> = {
+  LR: {
+    id: 'LR',
+    label: 'LR LEGEND',
+    ratePct: 5,
+    pts: 40,
+    frameBg: 'linear-gradient(135deg, #FF2E93 0%, #FFE600 35%, #C8FF2E 68%, #00D4FF 100%)',
+    badgeBg: '#141414',
+    badgeText: '#FFE600',
+    glowColor: 'rgba(255, 46, 147, 0.45)',
+  },
+  UR: {
+    id: 'UR',
+    label: 'UR ULTRA',
+    ratePct: 12,
+    pts: 25,
+    frameBg: 'linear-gradient(135deg, #FFE600 0%, #FFB800 50%, #FFF3A1 100%)',
+    badgeBg: '#141414',
+    badgeText: '#FFD000',
+    glowColor: 'rgba(255, 184, 0, 0.45)',
+  },
+  SSR: {
+    id: 'SSR',
+    label: 'SSR SUPER',
+    ratePct: 23,
+    pts: 15,
+    frameBg: 'linear-gradient(135deg, #FF5EA8 0%, #9D4EDD 55%, #00D4FF 100%)',
+    badgeBg: '#C80064',
+    badgeText: '#FFFFFF',
+    glowColor: 'rgba(157, 78, 221, 0.38)',
+  },
+  SR: {
+    id: 'SR',
+    label: 'SR RARE+',
+    ratePct: 30,
+    pts: 10,
+    frameBg: 'linear-gradient(135deg, #C8FF2E 0%, #00C853 100%)',
+    badgeBg: '#007A33',
+    badgeText: '#FFFFFF',
+    glowColor: 'rgba(0, 200, 83, 0.3)',
+  },
+  R: {
+    id: 'R',
+    label: 'R TREND',
+    ratePct: 30,
+    pts: 5,
+    frameBg: 'linear-gradient(135deg, #E0FAFF 0%, #8CE8FF 100%)',
+    badgeBg: '#141414',
+    badgeText: '#FFFFFF',
+    glowColor: 'rgba(0, 212, 255, 0.25)',
+  },
+};
+
+export interface TrendCard {
+  id: string;
+  item: Top30Item;
+  rarity: Rarity;
+  emoji: string;
+  axisLabel: string;
+  serial: string;
+}
+
+const LR_NAMES = new Set(['ドパガキ', 'フレネミー', '〇〇すぎて滅', '堀大輔']);
+const UR_NAMES = new Set([
+  'M!LK',
+  'もっちゅりん',
+  'VIVANT',
+  '爆裂愛してる',
+  'ドパガキ用動画',
+  'トモダチコレクション わくわく生活',
+  '21歳キャバ嬢vlog',
+  "It's Me",
+]);
+
+function assignRarity(item: Top30Item): Rarity {
+  if (LR_NAMES.has(item.name)) return 'LR';
+  if (UR_NAMES.has(item.name)) return 'UR';
+  if (item.rank <= 16) return 'SSR';
+  if (item.rank <= 24) return 'SR';
+  return 'R';
+}
+
+const CUSTOM_EMOJI: Record<string, string> = {
+  ドパガキ: '⚡',
+  'M!LK': '🥛',
+  もっちゅりん: '🍩',
+  VIVANT: '🏜️',
+  フレネミー: '🎭',
+  '〇〇すぎて滅': '💥',
+  爆裂愛してる: '❤️‍🔥',
+  夜の踊り子: '🚣',
+  '映画ちいかわ 人魚の島のひみつ': '🧜',
+  堀大輔: '⏰',
+  'ほんまやで☆なんでやねん☆しらんけど': '🕺',
+  嵐: '🌪️',
+  モナキ: '🎤',
+  別班: '🕶️',
+  'トモダチコレクション わくわく生活': '🏠',
+  ちいかわボンボンドロップシール: '🍬',
+  ドパガキ用動画: '⏩',
+  'ぽこ あ ポケモン': '🐾',
+  '三浦璃来・木原龍一': '⛸️',
+  'Yes! 東京': '🗼',
+  ヤニねこ: '🚬',
+  "It's Me": '💫',
+  モモンガ: '🐿️',
+  セイレーン: '🐚',
+  めっちゃカメレオン: '🦎',
+  '21歳キャバ嬢vlog': '🥂',
+  パペットスンスン: '🧸',
+  レゼ: '💣',
+  'トイ・ストーリー 5': '🤠',
+  ONICHA: '🍵',
+};
+
+export const TREND_CARDS: TrendCard[] = TOP30_RANKING.map((item, idx) => {
+  const ax = AXES.find((a) => a.key === item.axis);
+  return {
+    id: `card-${idx + 1}`,
+    item,
+    rarity: assignRarity(item),
+    emoji: CUSTOM_EMOJI[item.name] ?? ax?.emoji ?? '✨',
+    axisLabel: ax?.shortLabel ?? 'トレンド',
+    serial: `2026-${String(idx + 1).padStart(2, '0')}`,
+  };
+});
+
+export function findCardIdByTrendName(name: string): string | null {
+  const normalized = name.toLowerCase();
+  const hit = TREND_CARDS.find(
+    (c) =>
+      normalized.includes(c.item.name.toLowerCase()) ||
+      c.item.name.toLowerCase().includes(normalized)
+  );
+  return hit ? hit.id : null;
+}
+
+const RARITY_ORDER: Rarity[] = ['LR', 'UR', 'SSR', 'SR', 'R'];
+
+function rollRarity(): Rarity {
+  const r = Math.random() * 100;
+  let acc = 0;
+  for (const key of RARITY_ORDER) {
+    acc += RARITY_META[key].ratePct;
+    if (r < acc) return key;
+  }
+  return 'R';
+}
+
+export function drawRandomCards(count: number, guaranteedNewFrom?: Set<string>): TrendCard[] {
+  const results: TrendCard[] = [];
+  const tempOwned = new Set(guaranteedNewFrom ?? []);
+
+  for (let i = 0; i < count; i++) {
+    if (guaranteedNewFrom && i === 0) {
+      const unowned = TREND_CARDS.filter((c) => !tempOwned.has(c.id));
+      if (unowned.length > 0) {
+        const pick = unowned[Math.floor(Math.random() * unowned.length)];
+        tempOwned.add(pick.id);
+        results.push(pick);
+        continue;
+      }
+    }
+
+    const rarity = rollRarity();
+    const pool = TREND_CARDS.filter((c) => c.rarity === rarity);
+    const pick = pool[Math.floor(Math.random() * pool.length)] ?? TREND_CARDS[0];
+    tempOwned.add(pick.id);
+    results.push(pick);
+  }
+
+  return results;
+}
+
+export function getHighestRarity(cards: TrendCard[]): Rarity {
+  for (const r of RARITY_ORDER) {
+    if (cards.some((c) => c.rarity === r)) return r;
+  }
+  return 'R';
+}

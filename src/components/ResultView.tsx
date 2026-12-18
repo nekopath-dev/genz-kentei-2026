@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   MessageCircle,
+  PackageOpen,
   Receipt,
   RefreshCw,
   RotateCcw,
@@ -37,12 +38,14 @@ import { RadarChart } from './RadarChart';
 interface ResultViewProps {
   result: DiagnosisResult;
   allMastered: boolean;
+  unlockedCardsCount: number;
   challenge: ChallengeData | null;
   onNicknameChange: (nextName: string) => void;
   onReplaySameMode: () => void;
   onRetryHome: () => void;
   onTryHard: () => void;
   onTrySameChallengeMode: (mode: ChallengeData['mode']) => void;
+  onOpenGacha: () => void;
   onOpenDictionary: () => void;
   onToast: (msg: string) => void;
 }
@@ -56,12 +59,14 @@ const SCAN_STEPS = [
 export const ResultView: React.FC<ResultViewProps> = ({
   result,
   allMastered,
+  unlockedCardsCount,
   challenge,
   onNicknameChange,
   onReplaySameMode,
   onRetryHome,
   onTryHard,
   onTrySameChallengeMode,
+  onOpenGacha,
   onOpenDictionary,
   onToast,
 }) => {
@@ -78,7 +83,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const [editName, setEditName] = useState(result.nickname === '名無しのZ民' ? '' : result.nickname);
   const [expandedLogIdx, setExpandedLogIdx] = useState<number | null>(null);
 
-  // Animated count-up values
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
   const [dispAge, setDispAge] = useState(prefersReduced ? result.mentalAge : 50);
   const [dispDev, setDispDev] = useState(prefersReduced ? result.deviation : 40);
@@ -86,7 +90,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const celebratedRef = useRef(false);
   const nameDebounceRef = useRef<number | null>(null);
 
-  // 1.4s dramatic brain-scan reveal
   useEffect(() => {
     if (prefersReduced) {
       setScanning(false);
@@ -113,7 +116,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
     };
   }, [prefersReduced]);
 
-  // Count-up + celebration once reveal opens
   useEffect(() => {
     if (scanning) return;
 
@@ -145,7 +147,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 disableForReducedMotion: true,
               });
             } else {
-              // Comedic low-score celebration so "健康脳" feels fun to share too!
               fire({
                 particleCount: 38,
                 spread: 60,
@@ -181,7 +182,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [scanning, result.purity, result.mentalAge, result.deviation, prefersReduced]);
 
-  // Render high-res Canvas assets asynchronously + clean up Object URLs
   useEffect(() => {
     let cancelled = false;
     let localLic: RenderedCardAsset | null = null;
@@ -299,7 +299,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
     onToast(ok ? '📋 シェア用テキストをコピーしました！' : 'コピーに失敗しました');
   };
 
-  // Dramatic Brain-Scan Overlay before Reveal
   if (scanning) {
     return (
       <section
@@ -309,8 +308,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
           background: '#141414',
           color: '#FFFFFF',
           textAlign: 'center',
-          padding: '44px 20px',
-          minHeight: 340,
+          padding: '48px 20px',
+          minHeight: 360,
+          maxWidth: 520,
+          margin: '0 auto',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -318,10 +319,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
           gap: 16,
         }}
       >
-        <div style={{ fontSize: 52 }} className="pulse-urgent" aria-hidden="true">
+        <div style={{ fontSize: 54 }} className="pulse-urgent" aria-hidden="true">
           🪪
         </div>
-        <h1 className="display-font" style={{ margin: 0, fontSize: 22, color: '#C8FF2E' }}>
+        <h1 className="display-font" style={{ margin: 0, fontSize: 23, color: '#C8FF2E' }}>
           Z世代純度を解析中…
         </h1>
         <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: '#EAEAEA' }}>
@@ -344,191 +345,311 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const challengeModeMismatch = challenge && challenge.mode !== result.mode;
 
   return (
-    <div className="pop-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Friend Challenge Win/Lose Banner */}
-      {challenge && challengeDiff !== null && (
-        <section
-          className="challenge-banner pop-in"
-          style={{
-            background:
-              challengeDiff > 0
-                ? 'linear-gradient(90deg, #007A33 0%, #007799 100%)'
-                : challengeDiff === 0
-                  ? 'linear-gradient(90deg, #996300 0%, #B83A00 100%)'
-                  : 'linear-gradient(90deg, #5B21B6 0%, #B8005A 100%)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 15 }}>
-            <Trophy size={19} aria-hidden="true" />
-            <span>
-              {challengeDiff > 0
-                ? `勝利！！${challenge.name}さんを +${challengeDiff}% 差で撃破！`
-                : challengeDiff === 0
-                  ? `完全ドロー！${challenge.name}さんと純度シンクロ100%！`
-                  : `惜敗…！${challenge.name}さんに ${Math.abs(challengeDiff)}% 差で敗北！`}
-            </span>
-          </div>
-          <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>
-            あなた：{result.purity}% vs {challenge.name}：{challenge.purity}%
-            {challengeModeMismatch && '（※参考記録：別モード対決）'}
-          </div>
-          {challengeModeMismatch && (
-            <button
-              type="button"
-              className="neo-btn neo-btn-yellow neo-btn-sm"
-              style={{ marginTop: 9 }}
-              onClick={() => onTrySameChallengeMode(challenge.mode)}
-            >
-              <Swords size={15} aria-hidden="true" />
-              <span>同じ「{MODE_LABELS[challenge.mode]}」でガチ再戦する！</span>
-            </button>
-          )}
-        </section>
-      )}
-
-      {/* Hero Result Card (Tight & Punchy!) */}
-      <section
-        className="neo-card"
-        style={{
-          background: 'linear-gradient(180deg, #FFFFFF 0%, #FFFDF0 100%)',
-          textAlign: 'center',
-          padding: '20px 16px 16px',
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-          <span
-            className="sticker-tag"
+    <div className="pop-in result-layout">
+      {/* LEFT COLUMN (PC) / TOP (Mobile): Score, Radar, Log & Next Actions */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {challenge && challengeDiff !== null && (
+          <section
+            className="challenge-banner pop-in"
             style={{
-              background: result.gradeColor,
-              color: result.gradeTextColor,
-              fontSize: 13,
-              padding: '4px 13px',
+              background:
+                challengeDiff > 0
+                  ? 'linear-gradient(90deg, #007A33 0%, #007799 100%)'
+                  : challengeDiff === 0
+                    ? 'linear-gradient(90deg, #996300 0%, #B83A00 100%)'
+                    : 'linear-gradient(90deg, #5B21B6 0%, #B8005A 100%)',
             }}
           >
-            {result.gradeEmoji} {result.grade}
-          </span>
-          <span className="sticker-tag" style={{ background: '#FFE600', fontSize: 12, padding: '4px 11px' }}>
-            {result.licenseTierLabel}
-          </span>
-        </div>
-
-        <h1 className="display-font" style={{ margin: '0 0 5px', fontSize: 23, lineHeight: 1.3 }}>
-          {result.title}
-        </h1>
-        <p style={{ margin: '0 0 14px', fontSize: 13, fontWeight: 800, color: 'var(--pink-text)' }}>
-          {result.subtitle}
-        </p>
-
-        {/* Big 3 Animated KPIs */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: 8,
-            marginBottom: 12,
-          }}
-        >
-          <div
-            style={{
-              background: '#141414',
-              color: '#C8FF2E',
-              borderRadius: 16,
-              padding: '11px 6px',
-              border: '2.5px solid #141414',
-            }}
-          >
-            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#FFFFFF' }}>Z世代純度</div>
-            <div className="mono-font" style={{ fontSize: 29, fontWeight: 800, lineHeight: 1.15 }}>
-              {dispPurity}%
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 15 }}>
+              <Trophy size={19} aria-hidden="true" />
+              <span>
+                {challengeDiff > 0
+                  ? `勝利！！${challenge.name}さんを +${challengeDiff}% 差で撃破！`
+                  : challengeDiff === 0
+                    ? `完全ドロー！${challenge.name}さんと純度シンクロ100%！`
+                    : `惜敗…！${challenge.name}さんに ${Math.abs(challengeDiff)}% 差で敗北！`}
+              </span>
             </div>
-          </div>
-
-          <div
-            style={{
-              background: '#FFE600',
-              color: '#141414',
-              borderRadius: 16,
-              padding: '11px 6px',
-              border: '2.5px solid #141414',
-            }}
-          >
-            <div style={{ fontSize: 11.5, fontWeight: 800 }}>脳内年齢</div>
-            <div className="mono-font" style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.15 }}>
-              {dispAge}
-              <span style={{ fontSize: 14 }}>歳</span>
+            <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>
+              あなた：{result.purity}% vs {challenge.name}：{challenge.purity}%
+              {challengeModeMismatch && '（※参考記録：別モード対決）'}
             </div>
-          </div>
-
-          <div
-            style={{
-              background: '#E0FAFF',
-              color: '#141414',
-              borderRadius: 16,
-              padding: '11px 6px',
-              border: '2.5px solid #141414',
-            }}
-          >
-            <div style={{ fontSize: 11.5, fontWeight: 800 }}>Z世代偏差値</div>
-            <div className="mono-font" style={{ fontSize: 29, fontWeight: 800, lineHeight: 1.15 }}>
-              {dispDev}
-            </div>
-          </div>
-        </div>
-
-        {result.speedBonusPct > 0 && (
-          <div
-            style={{
-              display: 'inline-block',
-              background: '#F2FFE0',
-              border: '1.5px solid var(--green-text)',
-              color: 'var(--green-text)',
-              borderRadius: 999,
-              padding: '3px 11px',
-              fontSize: 12,
-              fontWeight: 900,
-              marginBottom: 10,
-            }}
-          >
-            ⚡ 早押し神速ボーナス +{result.speedBonusPct}% 込み！
-          </div>
+            {challengeModeMismatch && (
+              <button
+                type="button"
+                className="neo-btn neo-btn-yellow neo-btn-sm"
+                style={{ marginTop: 9 }}
+                onClick={() => onTrySameChallengeMode(challenge.mode)}
+              >
+                <Swords size={15} aria-hidden="true" />
+                <span>同じ「{MODE_LABELS[challenge.mode]}」でガチ再戦する！</span>
+              </button>
+            )}
+          </section>
         )}
 
-        <p className="body-copy" style={{ margin: '0 0 12px', textAlign: 'left' }}>
-          {result.comment}
-        </p>
+        {/* Hero Score Card */}
+        <section
+          className="neo-card"
+          style={{
+            background: 'linear-gradient(180deg, #FFFFFF 0%, #FFFDF0 100%)',
+            textAlign: 'center',
+            padding: '20px 16px 16px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+            <span
+              className="sticker-tag"
+              style={{
+                background: result.gradeColor,
+                color: result.gradeTextColor,
+                fontSize: 13,
+                padding: '4px 13px',
+              }}
+            >
+              {result.gradeEmoji} {result.grade}
+            </span>
+            <span className="sticker-tag" style={{ background: '#FFE600', fontSize: 12, padding: '4px 11px' }}>
+              {result.licenseTierLabel}
+            </span>
+          </div>
 
-        <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'left' }}>
-          <div style={{ fontSize: 13, fontWeight: 800 }}>
-            🏷️ 認定界隈：<strong>{result.kaiwaiEmoji} {result.kaiwaiName}</strong>
-          </div>
-          <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-            💘 相性◎：<strong>{result.bestMatch}</strong> ／ 😈 要注意フレネミー：<strong>{result.frenemyMatch}</strong>
-          </div>
+          <h1 className="display-font" style={{ margin: '0 0 5px', fontSize: 23, lineHeight: 1.3 }}>
+            {result.title}
+          </h1>
+          <p style={{ margin: '0 0 14px', fontSize: 13, fontWeight: 800, color: 'var(--pink-text)' }}>
+            {result.subtitle}
+          </p>
+
           <div
             style={{
-              marginTop: 3,
-              paddingTop: 7,
-              borderTop: '1.5px dashed rgba(20,20,20,0.2)',
-              fontSize: 12.5,
-              fontWeight: 800,
-              color: 'var(--pink-text)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: 8,
+              marginBottom: 12,
             }}
           >
-            🪪 免許の条件等：{result.licenseCondition}
-          </div>
-        </div>
-      </section>
+            <div style={{ background: '#141414', color: '#C8FF2E', borderRadius: 16, padding: '11px 6px', border: '2.5px solid #141414' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#FFFFFF' }}>Z世代純度</div>
+              <div className="mono-font" style={{ fontSize: 29, fontWeight: 800, lineHeight: 1.15 }}>
+                {dispPurity}%
+              </div>
+            </div>
 
-      {/* Viral Share Card Generator + Inline Nickname Editor */}
-      <section className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ background: '#FFE600', color: '#141414', borderRadius: 16, padding: '11px 6px', border: '2.5px solid #141414' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800 }}>脳内年齢</div>
+              <div className="mono-font" style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.15 }}>
+                {dispAge}
+                <span style={{ fontSize: 14 }}>歳</span>
+              </div>
+            </div>
+
+            <div style={{ background: '#E0FAFF', color: '#141414', borderRadius: 16, padding: '11px 6px', border: '2.5px solid #141414' }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800 }}>Z世代偏差値</div>
+              <div className="mono-font" style={{ fontSize: 29, fontWeight: 800, lineHeight: 1.15 }}>
+                {dispDev}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+            <span
+              style={{
+                background: '#FFF7DF',
+                border: '1.5px solid #141414',
+                borderRadius: 999,
+                padding: '3px 10px',
+                fontSize: 12,
+                fontWeight: 900,
+              }}
+            >
+              🪙 クリア報酬 +30 Z-PT 獲得！
+            </span>
+            {unlockedCardsCount > 0 && (
+              <span
+                style={{
+                  background: '#F2FFE0',
+                  border: '1.5px solid var(--green-text)',
+                  color: 'var(--green-text)',
+                  borderRadius: 999,
+                  padding: '3px 10px',
+                  fontSize: 12,
+                  fontWeight: 900,
+                }}
+              >
+                🎴 新規トレカ {unlockedCardsCount}枚 図鑑解放！
+              </span>
+            )}
+            {result.speedBonusPct > 0 && (
+              <span
+                style={{
+                  background: '#FFE8F4',
+                  border: '1.5px solid var(--pink-btn)',
+                  color: 'var(--pink-btn)',
+                  borderRadius: 999,
+                  padding: '3px 10px',
+                  fontSize: 12,
+                  fontWeight: 900,
+                }}
+              >
+                ⚡ 早押しボーナス +{result.speedBonusPct}%
+              </span>
+            )}
+          </div>
+
+          <p className="body-copy" style={{ margin: '0 0 12px', textAlign: 'left' }}>
+            {result.comment}
+          </p>
+
+          <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'left' }}>
+            <div style={{ fontSize: 13, fontWeight: 800 }}>
+              🏷️ 認定界隈：<strong>{result.kaiwaiEmoji} {result.kaiwaiName}</strong>
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 700 }}>
+              💘 相性◎：<strong>{result.bestMatch}</strong> ／ 😈 要注意フレネミー：<strong>{result.frenemyMatch}</strong>
+            </div>
+            <div
+              style={{
+                marginTop: 3,
+                paddingTop: 7,
+                borderTop: '1.5px dashed rgba(20,20,20,0.2)',
+                fontSize: 12.5,
+                fontWeight: 800,
+                color: 'var(--pink-text)',
+              }}
+            >
+              🪪 免許の条件等：{result.licenseCondition}
+            </div>
+          </div>
+        </section>
+
+        {/* 5-Axis Radar Chart */}
+        <section className="neo-card">
+          <h2 style={{ margin: '0 0 4px', fontWeight: 900, fontSize: 15.5 }}>
+            📡 5大界隈シンクロ・レーダー
+          </h2>
+          <p style={{ margin: '0 0 6px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
+            強いトレンド領域と、これからキャッチアップすべき界隈が一目でわかる！
+          </p>
+          <RadarChart scores={result.axisScores} />
+        </section>
+
+        {/* Collapsible Diagnosis Log */}
+        <details className="neo-card log-details" style={{ padding: '14px 16px' }}>
+          <summary
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontWeight: 900,
+              fontSize: 15,
+            }}
+          >
+            <span>🧾 今回の診断ログを見る（{result.scoreCount}/{result.totalCount}）</span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+          <p style={{ margin: '8px 0 10px', fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
+            気になったワードをタップすると意味・解説が開きます👇
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            {result.receiptItems.map((item, i) => {
+              const isOpen = expandedLogIdx === i;
+              return (
+                <div
+                  key={`${item.label}-${i}`}
+                  className="soft-panel"
+                  style={{
+                    padding: '9px 11px',
+                    background: item.hit ? '#F2FFE0' : '#F8F8F6',
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => {
+                      playTap();
+                      setExpandedLogIdx(isOpen ? null : i);
+                    }}
+                    style={{
+                      width: '100%',
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      textAlign: 'left',
+                      color: '#141414',
+                      fontSize: 13,
+                      fontWeight: 800,
+                    }}
+                  >
+                    <span style={{ lineHeight: 1.4 }}>{item.label}</span>
+                    <span
+                      className="mono-font"
+                      style={{
+                        color: item.hit ? 'var(--green-text)' : 'var(--ink-muted)',
+                        fontSize: 12,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.rightText}
+                    </span>
+                  </button>
+                  {isOpen && item.explanation && (
+                    <p className="body-copy" style={{ margin: '7px 0 0', fontSize: 13, paddingTop: 7, borderTop: '1px dashed rgba(20,20,20,0.2)' }}>
+                      {item.explanation}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </details>
+
+        {/* Next Actions */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+          <button type="button" className="neo-btn neo-btn-yellow" onClick={onOpenGacha}>
+            <PackageOpen size={18} aria-hidden="true" />
+            <span>貯まった Z-PT でトレンドガチャを引く！</span>
+          </button>
+
+          {result.mode !== 'hard' && (
+            <button type="button" className="neo-btn neo-btn-pink" onClick={onTryHard}>
+              <Skull size={18} aria-hidden="true" />
+              <span>【裏】激ムズ界隈検定（上世代1.4%の壁）に挑戦！</span>
+            </button>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+            <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onReplaySameMode}>
+              <RefreshCw size={15} aria-hidden="true" />
+              <span>もう1回遊ぶ</span>
+            </button>
+            <button type="button" className="neo-btn neo-btn-cyan neo-btn-sm" onClick={onOpenDictionary}>
+              <BookOpen size={15} aria-hidden="true" />
+              <span>トレカ図鑑へ</span>
+            </button>
+          </div>
+
+          <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
+            <RotateCcw size={15} aria-hidden="true" />
+            <span>トップ画面へ戻る</span>
+          </button>
+        </div>
+      </div>
+
+      {/* RIGHT COLUMN (PC Sticky) / MIDDLE (Mobile): Share Card Studio */}
+      <section className="neo-card pc-sticky-col" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontWeight: 900, fontSize: 15.5 }}>📸 あなた専用カードを発行！</h2>
+          <h2 style={{ margin: 0, fontWeight: 900, fontSize: 16 }}>📸 あなた専用カードを発行！</h2>
           <span className="sticker-tag" style={{ fontSize: 11, background: 'var(--lime)' }}>
             SNS保存OK
           </span>
         </div>
 
-        {/* Inline Name Edit + Random Nickname Generator (zero pre-quiz friction!) */}
         <div className="soft-panel" style={{ padding: '10px 11px' }}>
           <label
             htmlFor="result-name-input"
@@ -560,7 +681,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </div>
         </div>
 
-        {/* Accessible Card Tabs */}
         <div className="tab-row" role="tablist" aria-label="シェアカードの種類">
           <button
             type="button"
@@ -590,7 +710,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </button>
         </div>
 
-        {/* Fixed aspect-ratio container prevents CLS! */}
         <div
           role="tabpanel"
           style={{
@@ -607,7 +726,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             className={cardTab === 'license' && !rendering ? 'holo-wrap' : undefined}
             style={{
               width: '100%',
-              maxWidth: cardTab === 'license' ? '100%' : 270,
+              maxWidth: cardTab === 'license' ? '100%' : 265,
               aspectRatio: cardTab === 'license' ? '1200 / 675' : '900 / 1600',
               background: '#E8E6DC',
               borderRadius: 10,
@@ -640,7 +759,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
           💡 スマホで保存できない場合は、上の画像を<strong>長押しして「写真に保存」</strong>もできます
         </p>
 
-        {/* Streamlined Primary Share CTAs */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
           {canNativeFileShare ? (
             <button type="button" className="neo-btn neo-btn-yellow btn-sheen" onClick={handleNativeShareImage}>
@@ -685,118 +803,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </div>
         </div>
       </section>
-
-      {/* 5-Axis Radar Chart */}
-      <section className="neo-card">
-        <h2 style={{ margin: '0 0 4px', fontWeight: 900, fontSize: 15.5 }}>
-          📡 5大界隈シンクロ・レーダー
-        </h2>
-        <p style={{ margin: '0 0 6px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-          強いトレンド領域と、これからキャッチアップすべき界隈が一目でわかる！
-        </p>
-        <RadarChart scores={result.axisScores} />
-      </section>
-
-      {/* Collapsible Interactive Diagnosis Log (Tap any item for explanation!) */}
-      <details className="neo-card log-details" style={{ padding: '14px 16px' }}>
-        <summary
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontWeight: 900,
-            fontSize: 15,
-          }}
-        >
-          <span>🧾 今回の診断ログを見る（{result.scoreCount}/{result.totalCount}）</span>
-          <ChevronDown size={18} aria-hidden="true" />
-        </summary>
-        <p style={{ margin: '8px 0 10px', fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
-          気になったワードをタップすると意味・解説が開きます👇
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-          {result.receiptItems.map((item, i) => {
-            const isOpen = expandedLogIdx === i;
-            return (
-              <div
-                key={`${item.label}-${i}`}
-                className="soft-panel"
-                style={{
-                  padding: '9px 11px',
-                  background: item.hit ? '#F2FFE0' : '#F8F8F6',
-                }}
-              >
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => {
-                    playTap();
-                    setExpandedLogIdx(isOpen ? null : i);
-                  }}
-                  style={{
-                    width: '100%',
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                    textAlign: 'left',
-                    color: '#141414',
-                    fontSize: 13,
-                    fontWeight: 800,
-                  }}
-                >
-                  <span style={{ lineHeight: 1.4 }}>{item.label}</span>
-                  <span
-                    className="mono-font"
-                    style={{
-                      color: item.hit ? 'var(--green-text)' : 'var(--ink-muted)',
-                      fontSize: 12,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {item.rightText}
-                  </span>
-                </button>
-                {isOpen && item.explanation && (
-                  <p className="body-copy" style={{ margin: '7px 0 0', fontSize: 13, paddingTop: 7, borderTop: '1px dashed rgba(20,20,20,0.2)' }}>
-                    {item.explanation}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </details>
-
-      {/* Next Actions */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-        {result.mode !== 'hard' && (
-          <button type="button" className="neo-btn neo-btn-pink" onClick={onTryHard}>
-            <Skull size={18} aria-hidden="true" />
-            <span>【裏】激ムズ界隈検定（上世代1.4%の壁）に挑戦！</span>
-          </button>
-        )}
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-          <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onReplaySameMode}>
-            <RefreshCw size={15} aria-hidden="true" />
-            <span>もう1回遊ぶ</span>
-          </button>
-          <button type="button" className="neo-btn neo-btn-cyan neo-btn-sm" onClick={onOpenDictionary}>
-            <BookOpen size={15} aria-hidden="true" />
-            <span>2026トレンド図鑑</span>
-          </button>
-        </div>
-
-        <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
-          <RotateCcw size={15} aria-hidden="true" />
-          <span>トップ画面へ戻る</span>
-        </button>
-      </div>
     </div>
   );
 };

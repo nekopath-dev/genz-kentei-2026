@@ -1,7 +1,19 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ExternalLink, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import {
+  BookOpen,
+  Coins,
+  ExternalLink,
+  Home,
+  PackageOpen,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
 import { QUIZ_QUESTIONS } from './data/questions';
 import { TOP30_RANKING } from './data/rankings';
+import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
 import {
   AnswerRecord,
   ChallengeData,
@@ -12,7 +24,9 @@ import {
 } from './utils/scoring';
 import { playTap, setSoundMuted } from './utils/sound';
 import {
+  CollectionState,
   isAllModesMastered,
+  loadCollection,
   loadLastResult,
   loadMasteryBook,
   loadNickname,
@@ -21,6 +35,7 @@ import {
   MasteryBook,
   PlayMode,
   recordModeClear,
+  saveCollection,
   saveLastResult,
   saveNickname,
   saveRelaxedMode,
@@ -38,8 +53,11 @@ const ResultView = lazy(() =>
 const DictionaryView = lazy(() =>
   import('./components/DictionaryView').then((m) => ({ default: m.DictionaryView }))
 );
+const GachaView = lazy(() =>
+  import('./components/GachaView').then((m) => ({ default: m.GachaView }))
+);
 
-type Screen = 'home' | 'quiz' | 'top30' | 'result' | 'dictionary';
+type Screen = 'home' | 'quiz' | 'top30' | 'gacha' | 'result' | 'dictionary';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<Screen>('home');
@@ -54,12 +72,14 @@ export const App: React.FC = () => {
   const [relaxedMode, setRelaxedMode] = useState(() => loadRelaxedMode());
   const [tickerPaused, setTickerPaused] = useState(false);
   const [mastery, setMastery] = useState<MasteryBook>(() => loadMasteryBook());
+  const [collection, setCollection] = useState<CollectionState>(() => loadCollection());
+  const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
   const [result, setResult] = useState<DiagnosisResult | null>(() => loadLastResult());
   const [prevScreenBeforeDict, setPrevScreenBeforeDict] = useState<Screen>('home');
   const [toast, setToast] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<ChallengeData | null>(null);
   const [inProgress, setInProgress] = useState(false);
-  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<Screen | null>(null);
 
   const mainRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -68,11 +88,10 @@ export const App: React.FC = () => {
     setChallenge(parseChallengeFromUrl());
   }, []);
 
-  // History API sync so mobile swipe-back navigates cleanly inside app
   useEffect(() => {
     const onPopState = (e: PopStateEvent) => {
       const target = (e.state?.screen as Screen | undefined) ?? 'home';
-      setConfirmExitOpen(false);
+      setPendingNav(null);
       setInProgress(false);
       setScreen(target === 'result' && !result ? 'home' : target);
     };
@@ -91,7 +110,7 @@ export const App: React.FC = () => {
     try {
       window.history.pushState({ screen: next }, '');
     } catch {
-      // Ignore history restrictions in sandboxed frames
+      // Ignore sandbox history errors
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
     window.setTimeout(() => {
@@ -106,6 +125,11 @@ export const App: React.FC = () => {
       setToast(null);
       toastTimerRef.current = null;
     }, 2800);
+  }, []);
+
+  const updateCollection = useCallback((next: CollectionState) => {
+    setCollection(next);
+    saveCollection(next);
   }, []);
 
   const toggleSound = () => {
@@ -132,6 +156,22 @@ export const App: React.FC = () => {
     return QUIZ_QUESTIONS.filter((q) => q.mode === quizMode);
   }, [quizMode]);
 
+  const requestNavigate = useCallback(
+    (target: Screen) => {
+      playTap();
+      if ((screen === 'quiz' || screen === 'top30') && inProgress && target !== screen) {
+        setPendingNav(target);
+        return;
+      }
+      if (target === 'dictionary') {
+        setPrevScreenBeforeDict(screen === 'dictionary' ? 'home' : screen);
+      }
+      setInProgress(false);
+      navigateTo(target);
+    },
+    [screen, inProgress, navigateTo]
+  );
+
   const startMode = useCallback(
     (mode: PlayMode) => {
       playTap();
@@ -153,10 +193,29 @@ export const App: React.FC = () => {
       setResult(diagnosed);
       saveLastResult(diagnosed);
       setMastery(recordModeClear(diagnosed));
+
+      // Unlock cards for correct answers + award +30 Z-PT!
+      const nextOwned = new Set(collection.ownedIds);
+      let newlyUnlocked = 0;
+      records.forEach((r) => {
+        if (!r.isCorrect) return;
+        const cid = findCardIdByTrendName(r.question.trendName);
+        if (cid && !nextOwned.has(cid)) {
+          nextOwned.add(cid);
+          newlyUnlocked += 1;
+        }
+      });
+      setUnlockedCardsCount(newlyUnlocked);
+      updateCollection({
+        ...collection,
+        ownedIds: Array.from(nextOwned),
+        zPoints: collection.zPoints + 30,
+      });
+
       setInProgress(false);
       navigateTo('result');
     },
-    [quizMode, nickname, navigateTo]
+    [quizMode, nickname, collection, updateCollection, navigateTo]
   );
 
   const handleFinishTop30 = useCallback(
@@ -166,10 +225,30 @@ export const App: React.FC = () => {
       setResult(diagnosed);
       saveLastResult(diagnosed);
       setMastery(recordModeClear(diagnosed));
+
+      // Unlock up to 3 random checked cards + award +30 Z-PT!
+      const nextOwned = new Set(collection.ownedIds);
+      let newlyUnlocked = 0;
+      Array.from(checked)
+        .slice(0, 5)
+        .forEach((idx) => {
+          const card = TREND_CARDS[idx];
+          if (card && !nextOwned.has(card.id) && newlyUnlocked < 3) {
+            nextOwned.add(card.id);
+            newlyUnlocked += 1;
+          }
+        });
+      setUnlockedCardsCount(newlyUnlocked);
+      updateCollection({
+        ...collection,
+        ownedIds: Array.from(nextOwned),
+        zPoints: collection.zPoints + 30,
+      });
+
       setInProgress(false);
       navigateTo('result');
     },
-    [nickname, navigateTo]
+    [nickname, collection, updateCollection, navigateTo]
   );
 
   const handleResultNicknameChange = useCallback((nextName: string) => {
@@ -187,27 +266,16 @@ export const App: React.FC = () => {
     });
   }, []);
 
-  const openDictionary = () => {
+  const confirmLeave = () => {
     playTap();
-    setPrevScreenBeforeDict(screen === 'dictionary' ? 'home' : screen);
-    navigateTo('dictionary');
-  };
-
-  const requestGoHome = () => {
-    playTap();
-    if ((screen === 'quiz' || screen === 'top30') && inProgress) {
-      setConfirmExitOpen(true);
-      return;
+    const target = pendingNav ?? 'home';
+    setPendingNav(null);
+    setInProgress(false);
+    if (target === 'quiz') {
+      startMode('standard');
+    } else {
+      navigateTo(target);
     }
-    setInProgress(false);
-    navigateTo('home');
-  };
-
-  const confirmGoHome = () => {
-    playTap();
-    setConfirmExitOpen(false);
-    setInProgress(false);
-    navigateTo('home');
   };
 
   const tickerItems = useMemo(() => {
@@ -216,10 +284,11 @@ export const App: React.FC = () => {
   }, []);
 
   const allMastered = useMemo(() => isAllModesMastered(mastery), [mastery]);
+  const ownedCount = useMemo(() => new Set(collection.ownedIds).size, [collection.ownedIds]);
+  const isPlayingQuiz = screen === 'quiz' || screen === 'top30';
 
   return (
     <>
-      {/* Home-only Y2K Ticker Tape (Hidden in Quiz to prevent spoilers & visual noise, with WCAG Pause!) */}
       {screen === 'home' && (
         <div className="ticker-wrap">
           <div className={`ticker-track ${tickerPaused ? 'paused' : ''}`} aria-hidden="true">
@@ -243,21 +312,65 @@ export const App: React.FC = () => {
       )}
 
       <div className="app-shell">
-        {/* Semantic Header Landmark */}
+        {/* Adaptive Header: Mobile compact / PC full navigation bar + status chips */}
         <header className="top-bar">
-          <button type="button" className="brand-pill" onClick={requestGoHome}>
+          <button type="button" className="brand-pill" onClick={() => requestNavigate('home')}>
             <span className="brand-z" aria-hidden="true">Z</span>
             <span>Z世代検定 2026</span>
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            {/* Hide Dictionary during Quiz/Top30 so users never lose progress or spoil answers */}
-            {screen !== 'dictionary' && screen !== 'quiz' && screen !== 'top30' && (
-              <button type="button" className="icon-btn" onClick={openDictionary} title="2026トレンド図鑑">
+          {/* PC Navigation Tabs (>= 900px) */}
+          <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
+            <button
+              type="button"
+              className={`pc-nav-tab ${screen === 'home' ? 'active' : ''}`}
+              onClick={() => requestNavigate('home')}
+            >
+              <Home size={15} aria-hidden="true" />
+              <span>ホーム</span>
+            </button>
+            <button
+              type="button"
+              className={`pc-nav-tab ${screen === 'quiz' || screen === 'top30' ? 'active' : ''}`}
+              onClick={() => {
+                if (screen === 'quiz' && inProgress) return;
+                startMode('standard');
+              }}
+            >
+              <Zap size={15} aria-hidden="true" />
+              <span>ガチ検定</span>
+            </button>
+            <button
+              type="button"
+              className={`pc-nav-tab ${screen === 'gacha' ? 'active' : ''}`}
+              onClick={() => requestNavigate('gacha')}
+            >
+              <PackageOpen size={15} aria-hidden="true" />
+              <span>トレンドガチャ</span>
+            </button>
+            {!isPlayingQuiz && (
+              <button
+                type="button"
+                className={`pc-nav-tab ${screen === 'dictionary' ? 'active' : ''}`}
+                onClick={() => requestNavigate('dictionary')}
+              >
                 <BookOpen size={15} aria-hidden="true" />
-                <span>図鑑</span>
+                <span>トレカ図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
               </button>
             )}
+          </nav>
+
+          {/* Right Status & Sound Controls */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              className="status-chip hide-xs"
+              onClick={() => requestNavigate('gacha')}
+              title="トレンドガチャで使えるZ-PT"
+            >
+              <Coins size={14} color="#B87A00" aria-hidden="true" />
+              <span>{collection.zPoints} PT</span>
+            </button>
             <button
               type="button"
               className="icon-btn"
@@ -272,16 +385,18 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Semantic Main Landmark */}
+        {/* Main Stage */}
         <main ref={mainRef} tabIndex={-1} style={{ outline: 'none' }}>
           {screen === 'home' && (
             <HomeView
               challenge={challenge}
               mastery={mastery}
+              collection={collection}
               relaxedMode={relaxedMode}
               onToggleRelaxedMode={toggleRelaxedMode}
               onStartMode={startMode}
-              onOpenDictionary={openDictionary}
+              onOpenGacha={() => requestNavigate('gacha')}
+              onOpenDictionary={() => requestNavigate('dictionary')}
             />
           )}
 
@@ -311,26 +426,37 @@ export const App: React.FC = () => {
               />
             )}
 
+            {screen === 'gacha' && (
+              <GachaView
+                collection={collection}
+                onUpdateCollection={updateCollection}
+                onOpenAlbum={() => requestNavigate('dictionary')}
+                onStartQuiz={() => startMode('standard')}
+                onToast={showToast}
+              />
+            )}
+
             {screen === 'result' && result && (
               <ResultView
                 result={result}
                 allMastered={allMastered}
+                unlockedCardsCount={unlockedCardsCount}
                 challenge={challenge}
                 onNicknameChange={handleResultNicknameChange}
                 onReplaySameMode={() => startMode(result.mode)}
-                onRetryHome={() => {
-                  playTap();
-                  navigateTo('home');
-                }}
+                onRetryHome={() => requestNavigate('home')}
                 onTryHard={() => startMode('hard')}
                 onTrySameChallengeMode={(m) => startMode(m)}
-                onOpenDictionary={openDictionary}
+                onOpenGacha={() => requestNavigate('gacha')}
+                onOpenDictionary={() => requestNavigate('dictionary')}
                 onToast={showToast}
               />
             )}
 
             {screen === 'dictionary' && (
               <DictionaryView
+                collection={collection}
+                onOpenGacha={() => requestNavigate('gacha')}
                 onBack={() => {
                   navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
                 }}
@@ -339,7 +465,7 @@ export const App: React.FC = () => {
           </Suspense>
         </main>
 
-        {/* Semantic Footer Landmark */}
+        {/* Semantic Footer */}
         <footer className="source-footer">
           <div>
             データ出典：株式会社サイバーエージェント 次世代生活研究所
@@ -356,23 +482,61 @@ export const App: React.FC = () => {
             （2026年11月調査／全国17〜59歳男女 1,114名）
           </div>
           <div style={{ marginTop: 4 }}>
-            ※本サイトは上記公開調査データをもとに制作されたエンタメ検定アプリです。
+            ※本サイトは上記公開調査データをもとに制作されたエンタメ検定＆トレカガチャアプリです。
           </div>
         </footer>
       </div>
 
+      {/* Mobile Bottom Navigation Dock (Hidden on PC >= 900px and during active quiz/top30) */}
+      {!isPlayingQuiz && (
+        <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
+          <button
+            type="button"
+            className={`mobile-nav-btn ${screen === 'home' ? 'active' : ''}`}
+            onClick={() => requestNavigate('home')}
+          >
+            <Home size={19} aria-hidden="true" />
+            <span>ホーム</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-nav-btn ${screen === 'result' ? 'active' : ''}`}
+            onClick={() => startMode('standard')}
+          >
+            <Zap size={19} aria-hidden="true" />
+            <span>検定</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-nav-btn ${screen === 'gacha' ? 'active' : ''}`}
+            onClick={() => requestNavigate('gacha')}
+          >
+            <PackageOpen size={19} aria-hidden="true" />
+            <span>ガチャ</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-nav-btn ${screen === 'dictionary' ? 'active' : ''}`}
+            onClick={() => requestNavigate('dictionary')}
+          >
+            <BookOpen size={19} aria-hidden="true" />
+            <span>図鑑 {ownedCount}/30</span>
+          </button>
+        </nav>
+      )}
+
       {/* Safe Mid-Quiz Exit Confirmation Modal */}
-      {confirmExitOpen && (
+      {pendingNav && (
         <div
           className="modal-backdrop"
           role="dialog"
           aria-modal="true"
           aria-labelledby="exit-modal-title"
-          onClick={() => setConfirmExitOpen(false)}
+          onClick={() => setPendingNav(null)}
         >
           <div className="modal-card pop-in" onClick={(e) => e.stopPropagation()}>
             <h2 id="exit-modal-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 900 }}>
-              診断を中断してトップに戻りますか？
+              診断を中断して移動しますか？
             </h2>
             <p className="body-copy" style={{ margin: '0 0 16px', fontSize: 13.5 }}>
               現在までの回答・チェック状況はリセットされます。
@@ -383,7 +547,7 @@ export const App: React.FC = () => {
                 className="neo-btn neo-btn-white neo-btn-sm"
                 onClick={() => {
                   playTap();
-                  setConfirmExitOpen(false);
+                  setPendingNav(null);
                 }}
               >
                 診断を続ける
@@ -391,9 +555,9 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="neo-btn neo-btn-pink neo-btn-sm"
-                onClick={confirmGoHome}
+                onClick={confirmLeave}
               >
-                トップへ戻る
+                移動する
               </button>
             </div>
           </div>

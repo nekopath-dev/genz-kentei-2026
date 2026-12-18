@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Flame, Play, Timer, XCircle, Zap } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Flame, Keyboard, Play, Timer, XCircle, Zap } from 'lucide-react';
 import { QuizQuestion } from '../data/questions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
@@ -41,7 +41,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [timedOut, setTimedOut] = useState(false);
   const [streak, setStreak] = useState(0);
 
-  // Speed question state (ready gate prevents unfair countdown before reading!)
   const [speedStarted, setSpeedStarted] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [answeredRemaining, setAnsweredRemaining] = useState<number | null>(null);
@@ -65,7 +64,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const hasSpeedLimit = Boolean(q?.timeLimitSec && !relaxedMode);
   const answered = selectedOrigIdx !== null || timedOut;
 
-  // Drift-free real-time countdown using performance.now()
   useEffect(() => {
     if (!q || !hasSpeedLimit || !speedStarted || answered) return;
     const limit = q.timeLimitSec!;
@@ -102,9 +100,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
     return () => window.clearInterval(interval);
   }, [q, hasSpeedLimit, speedStarted, answered, currentIdx]);
 
-  // Smooth scroll to feedback card on answer
+  // Auto-scroll to feedback on mobile viewports (<960px); on PC it's already visible in right column!
   useEffect(() => {
-    if (!answered) return;
+    if (!answered || window.innerWidth >= 960) return;
     const t = window.setTimeout(() => {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       feedbackRef.current?.scrollIntoView({
@@ -174,7 +172,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
       onFinish(records);
       return;
     }
-    // Synchronously reset state BEFORE moving index (prevents 1-frame answer flash!)
     setSelectedOrigIdx(null);
     setTimedOut(false);
     setSpeedStarted(false);
@@ -185,7 +182,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [answered, currentIdx, questions.length, onFinish, records]);
 
-  // Keyboard shortcuts for PC: 1-4 / A-D to answer, Enter / Space for next or start speed
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -228,373 +224,383 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const urgent = hasSpeedLimit && speedStarted && !answered && timeLeft !== null && timeLeft <= 2.2;
 
   return (
-    <div className="pop-in" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-      {/* Progress & Streak Bar */}
-      <div className="neo-card" style={{ padding: '12px 14px' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 8,
-            fontSize: 13,
-            fontWeight: 900,
-          }}
-        >
-          <span className="mono-font">
-            {mode === 'hard' ? '💀 【裏】激ムズ' : '⚡ ガチ検定'} Q{currentIdx + 1} / {questions.length}
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {streak >= 2 && (
-              <span
-                className="sticker-tag pop-in"
-                style={{ background: 'var(--pink-btn)', color: '#fff', fontSize: 11.5, padding: '2px 9px' }}
-              >
-                <Flame size={12} aria-hidden="true" /> {streak}連続正解！
-              </span>
-            )}
-            <span className="mono-font" style={{ color: 'var(--green-text)' }}>
-              正解 {records.filter((r) => r.isCorrect).length}
+    <div className="pop-in quiz-layout">
+      {/* LEFT COLUMN (PC) / TOP (Mobile): Question Stage */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+        {/* Progress & Streak Bar */}
+        <div className="neo-card" style={{ padding: '12px 15px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: 8,
+              fontSize: 13,
+              fontWeight: 900,
+            }}
+          >
+            <span className="mono-font">
+              {mode === 'hard' ? '💀 【裏】激ムズ' : '⚡ ガチ検定'} Q{currentIdx + 1} / {questions.length}
             </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {streak >= 2 && (
+                <span
+                  className="sticker-tag pop-in"
+                  style={{ background: 'var(--pink-btn)', color: '#fff', fontSize: 11.5, padding: '2px 9px' }}
+                >
+                  <Flame size={12} aria-hidden="true" /> {streak}連続正解！
+                </span>
+              )}
+              <span className="mono-font" style={{ color: 'var(--green-text)' }}>
+                正解 {records.filter((r) => r.isCorrect).length}
+              </span>
+            </div>
+          </div>
+          <div
+            className="bar-track"
+            role="progressbar"
+            aria-label="クイズ進捗"
+            aria-valuenow={currentIdx + (answered ? 1 : 0)}
+            aria-valuemin={0}
+            aria-valuemax={questions.length}
+            style={{ height: 10 }}
+          >
+            <div
+              className="bar-fill"
+              style={{
+                width: `${progressPct}%`,
+                background: mode === 'hard' ? 'var(--pink-btn)' : 'var(--lime)',
+              }}
+            />
           </div>
         </div>
-        <div
-          className="bar-track"
-          role="progressbar"
-          aria-label="クイズ進捗"
-          aria-valuenow={currentIdx + (answered ? 1 : 0)}
-          aria-valuemin={0}
-          aria-valuemax={questions.length}
-          style={{ height: 10 }}
-        >
-          <div
-            className="bar-fill"
-            style={{
-              width: `${progressPct}%`,
-              background: mode === 'hard' ? 'var(--pink-btn)' : 'var(--lime)',
-            }}
-          />
-        </div>
-      </div>
 
-      {/* Question Card (Includes fixed-height speed slot to eliminate CLS!) */}
-      <section key={q.id} className="neo-card pop-in" style={{ padding: '18px 16px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-          <span
-            className="sticker-tag"
-            style={{
-              background: hasSpeedLimit
-                ? '#FFE600'
-                : mode === 'hard'
-                  ? 'var(--pink-btn)'
-                  : 'var(--lime)',
-              color: mode === 'hard' && !hasSpeedLimit ? '#FFFFFF' : '#141414',
-            }}
-          >
-            {hasSpeedLimit && <Zap size={12} aria-hidden="true" />}
-            {q.badge}
-          </span>
-          <span className="sticker-tag" style={{ background: '#FFFDF5', fontSize: 11.5 }}>
-            {q.rankLabel}
-          </span>
-        </div>
-
-        {/* Speed Question Ready Gate — Fair, zero surprise timeouts! */}
-        {hasSpeedLimit && !speedStarted ? (
-          <div
-            style={{
-              background: '#141414',
-              color: '#FFFFFF',
-              borderRadius: 18,
-              padding: '22px 16px',
-              textAlign: 'center',
-              marginTop: 6,
-            }}
-          >
-            <div style={{ fontSize: 34, marginBottom: 6 }} aria-hidden="true">
-              ⚡
-            </div>
-            <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 22, color: '#C8FF2E' }}>
-              ドパガキ早押しチャレンジ！
-            </h1>
-            <p style={{ margin: '0 0 16px', fontSize: 13.5, lineHeight: 1.6, fontWeight: 700, color: '#EAEAEA' }}>
-              制限時間は <strong className="mono-font" style={{ color: '#FFE600', fontSize: 16 }}>{q.timeLimitSec}秒</strong>！
-              <br />
-              残り2.5秒以上で正解すると<strong>神速ボーナス +2%</strong>！
-            </p>
-            <button
-              type="button"
-              className="neo-btn btn-sheen"
-              onClick={() => {
-                playTap();
-                setSpeedStarted(true);
+        {/* Question Card */}
+        <section key={q.id} className="neo-card pop-in" style={{ padding: '20px 18px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+            <span
+              className="sticker-tag"
+              style={{
+                background: hasSpeedLimit
+                  ? '#FFE600'
+                  : mode === 'hard'
+                    ? 'var(--pink-btn)'
+                    : 'var(--lime)',
+                color: mode === 'hard' && !hasSpeedLimit ? '#FFFFFF' : '#141414',
               }}
             >
-              <Play size={18} aria-hidden="true" />
-              <span>準備OK！問題を表示してスタート</span>
-            </button>
+              {hasSpeedLimit && <Zap size={12} aria-hidden="true" />}
+              {q.badge}
+            </span>
+            <span className="sticker-tag" style={{ background: '#FFFDF5', fontSize: 11.5 }}>
+              {q.rankLabel}
+            </span>
           </div>
-        ) : (
+
+          {hasSpeedLimit && !speedStarted ? (
+            <div
+              style={{
+                background: '#141414',
+                color: '#FFFFFF',
+                borderRadius: 18,
+                padding: '26px 18px',
+                textAlign: 'center',
+                marginTop: 6,
+              }}
+            >
+              <div style={{ fontSize: 36, marginBottom: 6 }} aria-hidden="true">
+                ⚡
+              </div>
+              <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 23, color: '#C8FF2E' }}>
+                ドパガキ早押しチャレンジ！
+              </h1>
+              <p style={{ margin: '0 0 18px', fontSize: 14, lineHeight: 1.6, fontWeight: 700, color: '#EAEAEA' }}>
+                制限時間は <strong className="mono-font" style={{ color: '#FFE600', fontSize: 17 }}>{q.timeLimitSec}秒</strong>！
+                <br />
+                残り2.5秒以上で正解すると<strong>神速ボーナス +2%</strong>！
+              </p>
+              <button
+                type="button"
+                className="neo-btn btn-sheen"
+                style={{ maxWidth: 340, margin: '0 auto' }}
+                onClick={() => {
+                  playTap();
+                  setSpeedStarted(true);
+                }}
+              >
+                <Play size={18} aria-hidden="true" />
+                <span>準備OK！問題を表示してスタート</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {hasSpeedLimit && (
+                <div
+                  className={urgent ? 'pulse-urgent' : ''}
+                  style={{
+                    background: answered ? (timedOut ? '#B8005A' : '#141414') : urgent ? '#B8005A' : '#141414',
+                    color: '#FFFFFF',
+                    borderRadius: 14,
+                    padding: '9px 12px',
+                    marginBottom: 12,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: 6,
+                      fontWeight: 900,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <Timer size={15} aria-hidden="true" />
+                      {answered
+                        ? timedOut
+                          ? '⏱️ タイムアップ！'
+                          : isCorrectNow && (answeredRemaining ?? 0) >= 2.5
+                            ? '⚡ 神速ボーナス +2% 獲得！'
+                            : '⚡ 早押し回答完了！'
+                        : '残り時間'}
+                    </span>
+                    <span className="mono-font" style={{ fontSize: 16, color: urgent ? '#FFFFFF' : '#C8FF2E' }}>
+                      {answered
+                        ? timedOut
+                          ? '0.0s'
+                          : `残 ${(answeredRemaining ?? 0).toFixed(1)}s`
+                        : `${(timeLeft ?? q.timeLimitSec ?? 0).toFixed(1)}s`}
+                    </span>
+                  </div>
+                  <div className="bar-track" style={{ height: 8, background: '#333' }}>
+                    <div
+                      className="bar-fill"
+                      style={{
+                        width: `${(((answered ? answeredRemaining ?? 0 : timeLeft ?? 0) / (q.timeLimitSec ?? 1)) * 100)}%`,
+                        background: urgent ? '#FFE600' : '#C8FF2E',
+                        transition: 'width 0.08s linear',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <h1 style={{ margin: '0 0 6px', fontSize: 19, lineHeight: 1.5, fontWeight: 900 }}>
+                {q.prompt}
+              </h1>
+              {q.subPrompt && !relaxedMode && (
+                <p style={{ margin: '0 0 10px', fontSize: 12.5, fontWeight: 800, color: 'var(--pink-text)' }}>
+                  {q.subPrompt}
+                </p>
+              )}
+
+              {/* 1-col on Mobile, 2x2 Grid on Tablet/PC! */}
+              <div className="quiz-options-grid" style={{ marginTop: 14 }}>
+                {currentOptions.map((opt, idx) => {
+                  const isThisCorrect = opt.originalIndex === q.correctIndex;
+                  const isThisSelected = opt.originalIndex === selectedOrigIdx;
+
+                  let cls = 'option-btn';
+                  if (answered) {
+                    if (isThisCorrect) cls += ' correct';
+                    else if (isThisSelected) cls += ' wrong';
+                    else cls += ' dimmed';
+                  }
+
+                  return (
+                    <button
+                      type="button"
+                      key={opt.originalIndex}
+                      className={cls}
+                      disabled={answered}
+                      onClick={() => handleSelect(opt.originalIndex)}
+                    >
+                      <span
+                        className="option-key"
+                        style={
+                          answered && isThisCorrect
+                            ? { background: '#007A33', color: '#fff', borderColor: '#007A33' }
+                            : answered && isThisSelected
+                              ? { background: 'var(--pink-btn)', color: '#fff', borderColor: 'var(--pink-btn)' }
+                              : undefined
+                        }
+                      >
+                        {KEYS[idx]}
+                      </span>
+                      <span style={{ flex: 1 }}>{opt.text}</span>
+                      {answered && isThisCorrect && (
+                        <span
+                          style={{
+                            flexShrink: 0,
+                            fontSize: 11.5,
+                            fontWeight: 900,
+                            color: 'var(--green-text)',
+                            background: '#FFFFFF',
+                            border: '1.5px solid var(--green-text)',
+                            borderRadius: 999,
+                            padding: '2px 8px',
+                          }}
+                        >
+                          ✓ 正解
+                        </span>
+                      )}
+                      {answered && isThisSelected && !isThisCorrect && (
+                        <span
+                          style={{
+                            flexShrink: 0,
+                            fontSize: 11.5,
+                            fontWeight: 900,
+                            color: 'var(--pink-btn)',
+                            background: '#FFFFFF',
+                            border: '1.5px solid var(--pink-btn)',
+                            borderRadius: 999,
+                            padding: '2px 8px',
+                          }}
+                        >
+                          ✕ 選択
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* RIGHT COLUMN (PC Sticky) / BOTTOM (Mobile): Instant Feedback & Live Data Panel */}
+      <div ref={feedbackRef} className="pc-sticky-col" aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {answered ? (
           <>
-            {/* Fixed-height Speed Timer Slot (stays visible after answering -> CLS = 0!) */}
-            {hasSpeedLimit && (
+            <section
+              className="neo-card pop-in"
+              style={{
+                background: isCorrectNow ? '#F2FFE0' : '#FFF0F6',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                {isCorrectNow ? (
+                  <CheckCircle2 size={24} color="#007A33" strokeWidth={2.8} aria-hidden="true" />
+                ) : (
+                  <XCircle size={24} color="#C80064" strokeWidth={2.8} aria-hidden="true" />
+                )}
+                <div style={{ fontSize: 18, fontWeight: 900 }}>
+                  {timedOut
+                    ? '⏱️ タイムアップ！ドパガキ耐性不足…！'
+                    : isCorrectNow
+                      ? '正解！！'
+                      : '不正解…！'}
+                </div>
+              </div>
+
               <div
-                className={urgent ? 'pulse-urgent' : ''}
                 style={{
-                  background: answered
-                    ? timedOut
-                      ? '#B8005A'
-                      : '#141414'
-                    : urgent
-                      ? '#B8005A'
-                      : '#141414',
-                  color: '#FFFFFF',
-                  borderRadius: 14,
+                  background: '#141414',
+                  color: isCorrectNow ? '#C8FF2E' : '#FFE600',
+                  borderRadius: 12,
                   padding: '9px 12px',
+                  fontSize: 13.5,
+                  fontWeight: 800,
+                  lineHeight: 1.5,
                   marginBottom: 12,
                 }}
               >
+                💬 {isCorrectNow ? q.roastCorrect : q.roastWrong}
+              </div>
+
+              <div className="soft-panel" style={{ background: '#FFFFFF', marginBottom: 12 }}>
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    marginBottom: 6,
-                    fontWeight: 900,
+                    flexWrap: 'wrap',
+                    gap: 6,
+                    marginBottom: 8,
                     fontSize: 12.5,
+                    fontWeight: 900,
                   }}
                 >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <Timer size={15} aria-hidden="true" />
-                    {answered
-                      ? timedOut
-                        ? '⏱️ タイムアップ！'
-                        : isCorrectNow && (answeredRemaining ?? 0) >= 2.5
-                          ? '⚡ 神速ボーナス +2% 獲得！'
-                          : '⚡ 早押し回答完了！'
-                      : '残り時間'}
-                  </span>
-                  <span className="mono-font" style={{ fontSize: 16, color: urgent ? '#FFFFFF' : '#C8FF2E' }}>
-                    {answered
-                      ? timedOut
-                        ? '0.0s'
-                        : `残 ${(answeredRemaining ?? 0).toFixed(1)}s`
-                      : `${(timeLeft ?? q.timeLimitSec ?? 0).toFixed(1)}s`}
+                  <span>📊 公式データ：{q.trendName}</span>
+                  <span
+                    className="mono-font"
+                    style={{
+                      background: q.gapPt >= 15 ? 'var(--pink-btn)' : '#141414',
+                      color: '#fff',
+                      padding: '2px 9px',
+                      borderRadius: 999,
+                      fontSize: 11.5,
+                    }}
+                  >
+                    世代差 {q.gapPt >= 0 ? `+${q.gapPt}` : q.gapPt}pt
                   </span>
                 </div>
-                <div className="bar-track" style={{ height: 8, background: '#333' }}>
-                  <div
-                    className="bar-fill"
-                    style={{
-                      width: `${(((answered ? answeredRemaining ?? 0 : timeLeft ?? 0) / (q.timeLimitSec ?? 1)) * 100)}%`,
-                      background: urgent ? '#FFE600' : '#C8FF2E',
-                      transition: 'width 0.08s linear',
-                    }}
-                  />
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
+                      <span>Z世代（17〜28歳）</span>
+                      <span className="mono-font" style={{ color: 'var(--green-text)' }}>{q.genZRate}%</span>
+                    </div>
+                    <div className="bar-track" style={{ height: 10 }}>
+                      <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate * 2)}%`, background: '#00C853' }} />
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
+                      <span>上世代（29〜59歳）</span>
+                      <span className="mono-font" style={{ color: 'var(--ink-muted)' }}>{q.olderRate}%</span>
+                    </div>
+                    <div className="bar-track" style={{ height: 10 }}>
+                      <div className="bar-fill" style={{ width: `${Math.min(100, q.olderRate * 2)}%`, background: '#94A3B8' }} />
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', textAlign: 'right', fontWeight: 700 }}>
+                    ※見やすさのためバーは50%を最大幅として拡大表示
+                  </div>
                 </div>
               </div>
-            )}
 
-            <h1
-              style={{
-                margin: '0 0 6px',
-                fontSize: 18,
-                lineHeight: 1.5,
-                fontWeight: 900,
-              }}
-            >
-              {q.prompt}
-            </h1>
-            {q.subPrompt && !relaxedMode && (
-              <p style={{ margin: '0 0 10px', fontSize: 12.5, fontWeight: 800, color: 'var(--pink-text)' }}>
-                {q.subPrompt}
+              <p className="body-copy" style={{ margin: 0 }}>
+                {q.explanation}
               </p>
-            )}
+            </section>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
-              {currentOptions.map((opt, idx) => {
-                const isThisCorrect = opt.originalIndex === q.correctIndex;
-                const isThisSelected = opt.originalIndex === selectedOrigIdx;
-
-                let cls = 'option-btn';
-                if (answered) {
-                  if (isThisCorrect) cls += ' correct';
-                  else if (isThisSelected) cls += ' wrong';
-                  else cls += ' dimmed';
-                }
-
-                return (
-                  <button
-                    type="button"
-                    key={opt.originalIndex}
-                    className={cls}
-                    disabled={answered}
-                    onClick={() => handleSelect(opt.originalIndex)}
-                  >
-                    <span
-                      className="option-key"
-                      style={
-                        answered && isThisCorrect
-                          ? { background: '#007A33', color: '#fff', borderColor: '#007A33' }
-                          : answered && isThisSelected
-                            ? { background: 'var(--pink-btn)', color: '#fff', borderColor: 'var(--pink-btn)' }
-                            : undefined
-                      }
-                    >
-                      {KEYS[idx]}
-                    </span>
-                    <span style={{ flex: 1 }}>{opt.text}</span>
-                    {answered && isThisCorrect && (
-                      <span
-                        style={{
-                          flexShrink: 0,
-                          fontSize: 11.5,
-                          fontWeight: 900,
-                          color: 'var(--green-text)',
-                          background: '#FFFFFF',
-                          border: '1.5px solid var(--green-text)',
-                          borderRadius: 999,
-                          padding: '2px 8px',
-                        }}
-                      >
-                        ✓ 正解
-                      </span>
-                    )}
-                    {answered && isThisSelected && !isThisCorrect && (
-                      <span
-                        style={{
-                          flexShrink: 0,
-                          fontSize: 11.5,
-                          fontWeight: 900,
-                          color: 'var(--pink-btn)',
-                          background: '#FFFFFF',
-                          border: '1.5px solid var(--pink-btn)',
-                          borderRadius: 999,
-                          padding: '2px 8px',
-                        }}
-                      >
-                        ✕ 選択
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            <div className="sticky-cta" style={{ marginTop: 0 }}>
+              <button type="button" className="neo-btn btn-sheen" onClick={handleNext}>
+                <span>
+                  {currentIdx + 1 >= questions.length
+                    ? '🪪 Z世代免許証＆レシートを発行する！'
+                    : `次の問題へ（Q${currentIdx + 2}/${questions.length}）`}
+                </span>
+                <ArrowRight size={19} aria-hidden="true" />
+              </button>
             </div>
           </>
-        )}
-      </section>
-
-      {/* Instant Feedback & Real Generation Gap Comparison */}
-      {answered && (
-        <div ref={feedbackRef} aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <section
-            className="neo-card pop-in"
-            style={{
-              background: isCorrectNow ? '#F2FFE0' : '#FFF0F6',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-              {isCorrectNow ? (
-                <CheckCircle2 size={24} color="#007A33" strokeWidth={2.8} aria-hidden="true" />
-              ) : (
-                <XCircle size={24} color="#C80064" strokeWidth={2.8} aria-hidden="true" />
-              )}
-              <div style={{ fontSize: 17.5, fontWeight: 900 }}>
-                {timedOut
-                  ? '⏱️ タイムアップ！ドパガキ耐性不足…！'
-                  : isCorrectNow
-                    ? '正解！！'
-                    : '不正解…！'}
-              </div>
+        ) : (
+          /* PC-friendly live side panel while waiting for an answer */
+          <section className="neo-card hide-xs" style={{ background: '#FFFDF5', textAlign: 'center', padding: '24px 18px' }}>
+            <div style={{ fontSize: 38, marginBottom: 8 }} aria-hidden="true">
+              🧠
             </div>
-
-            <div
-              style={{
-                background: '#141414',
-                color: isCorrectNow ? '#C8FF2E' : '#FFE600',
-                borderRadius: 12,
-                padding: '9px 12px',
-                fontSize: 13.5,
-                fontWeight: 800,
-                lineHeight: 1.5,
-                marginBottom: 12,
-              }}
-            >
-              💬 {isCorrectNow ? q.roastCorrect : q.roastWrong}
+            <div style={{ fontWeight: 900, fontSize: 15.5, marginBottom: 6 }}>
+              回答するとここに公式データ＆解説が登場！
             </div>
-
-            {/* Clean Soft-Bordered Data Panel (Accurate 50% scale explicitly labeled!) */}
-            <div className="soft-panel" style={{ background: '#FFFFFF', marginBottom: 12 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 6,
-                  marginBottom: 8,
-                  fontSize: 12.5,
-                  fontWeight: 900,
-                }}
-              >
-                <span>📊 公式データ：{q.trendName}</span>
-                <span
-                  className="mono-font"
-                  style={{
-                    background: q.gapPt >= 15 ? 'var(--pink-btn)' : '#141414',
-                    color: '#fff',
-                    padding: '2px 9px',
-                    borderRadius: 999,
-                    fontSize: 11.5,
-                  }}
-                >
-                  世代差 {q.gapPt >= 0 ? `+${q.gapPt}` : q.gapPt}pt
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
-                    <span>Z世代（17〜28歳）</span>
-                    <span className="mono-font" style={{ color: 'var(--green-text)' }}>{q.genZRate}%</span>
-                  </div>
-                  <div className="bar-track" style={{ height: 10 }}>
-                    <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate * 2)}%`, background: '#00C853' }} />
-                  </div>
-                </div>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
-                    <span>上世代（29〜59歳）</span>
-                    <span className="mono-font" style={{ color: 'var(--ink-muted)' }}>{q.olderRate}%</span>
-                  </div>
-                  <div className="bar-track" style={{ height: 10 }}>
-                    <div className="bar-fill" style={{ width: `${Math.min(100, q.olderRate * 2)}%`, background: '#94A3B8' }} />
-                  </div>
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--ink-muted)', textAlign: 'right', fontWeight: 700 }}>
-                  ※見やすさのためバーは50%を最大幅として拡大表示
-                </div>
-              </div>
-            </div>
-
-            <p className="body-copy" style={{ margin: 0 }}>
-              {q.explanation}
+            <p style={{ margin: '0 0 12px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
+              Z世代（17〜28歳）と上世代（29〜59歳）のリアル認知率ギャップを毎問ライブ比較します。
             </p>
+            <div
+              className="soft-panel mono-font"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 800 }}
+            >
+              <Keyboard size={14} aria-hidden="true" />
+              <span>PC操作：1〜4（A〜D）で回答 / Enterで次へ</span>
+            </div>
           </section>
-
-          {/* Thumb-friendly Sticky Next Button */}
-          <div className="sticky-cta" style={{ marginTop: 0 }}>
-            <button type="button" className="neo-btn btn-sheen" onClick={handleNext}>
-              <span>
-                {currentIdx + 1 >= questions.length
-                  ? '🪪 Z世代免許証＆レシートを発行する！'
-                  : `次の問題へ（Q${currentIdx + 2}/${questions.length}）`}
-              </span>
-              <ArrowRight size={19} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };
