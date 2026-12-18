@@ -2435,11 +2435,17 @@ html[data-theme='dark'] .share-preview-box {
 /* Floating sticky dock with fade backdrop */
 .sticky-cta {
   position: sticky;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
   z-index: 30;
   margin-top: 14px;
   padding-top: 10px;
   background: linear-gradient(to top, rgba(244, 251, 248, 0.96) 72%, rgba(244, 251, 248, 0));
+}
+
+@media (min-width: 720px) {
+  .sticky-cta {
+    bottom: 14px;
+  }
 }
 
 /* Fixed Toast (sits cleanly above mobile bottom dock!) */

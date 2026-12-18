@@ -77,6 +77,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const deadlineRef = useRef<number | null>(null);
   const lastWholeSecRef = useRef<number>(999);
   const feedbackRef = useRef<HTMLDivElement | null>(null);
+  const nextCtaRef = useRef<HTMLDivElement | null>(null);
 
   const q = questions[currentIdx];
 
@@ -199,6 +200,28 @@ export const QuizView: React.FC<QuizViewProps> = ({
   );
 
   const survivalEnded = isSurvival && answered && lives <= 0;
+
+  // After answering, smoothly scroll so the "次の問題へ" button is cleanly visible on BOTH Mobile & PC!
+  useEffect(() => {
+    if (!answered) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => {
+      const el = nextCtaRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const bottomReserve = window.innerWidth < 720 ? 84 : 20;
+      const visibleBottom = window.innerHeight - bottomReserve;
+      if (rect.bottom > visibleBottom) {
+        window.scrollBy({
+          top: rect.bottom - visibleBottom + 14,
+          behavior: prefersReduced ? 'auto' : 'smooth',
+        });
+      }
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [answered, currentIdx]);
 
   const handleNext = useCallback(() => {
     if (!answered) return;
@@ -853,7 +876,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               )}
             </section>
 
-            <div className="sticky-cta" style={{ marginTop: 0 }}>
+            <div ref={nextCtaRef} className="sticky-cta" style={{ marginTop: 0 }}>
               <button
                 type="button"
                 className={`neo-btn ${survivalEnded ? 'neo-btn-pink' : ''}`}
