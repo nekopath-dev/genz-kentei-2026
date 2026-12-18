@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Volume2, VolumeX } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, ExternalLink, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { QUIZ_QUESTIONS } from './data/questions';
 import { TOP30_RANKING } from './data/rankings';
 import {
@@ -11,85 +11,203 @@ import {
   parseChallengeFromUrl,
 } from './utils/scoring';
 import { playTap, setSoundMuted } from './utils/sound';
+import {
+  isAllModesMastered,
+  loadLastResult,
+  loadMasteryBook,
+  loadNickname,
+  loadRelaxedMode,
+  loadSoundMuted,
+  MasteryBook,
+  PlayMode,
+  recordModeClear,
+  saveLastResult,
+  saveNickname,
+  saveRelaxedMode,
+  saveSoundMuted,
+} from './utils/storage';
 import { HomeView } from './components/HomeView';
 import { QuizView } from './components/QuizView';
-import { Top30CheckerView } from './components/Top30CheckerView';
-import { ResultView } from './components/ResultView';
-import { DictionaryView } from './components/DictionaryView';
+
+const Top30CheckerView = lazy(() =>
+  import('./components/Top30CheckerView').then((m) => ({ default: m.Top30CheckerView }))
+);
+const ResultView = lazy(() =>
+  import('./components/ResultView').then((m) => ({ default: m.ResultView }))
+);
+const DictionaryView = lazy(() =>
+  import('./components/DictionaryView').then((m) => ({ default: m.DictionaryView }))
+);
 
 type Screen = 'home' | 'quiz' | 'top30' | 'result' | 'dictionary';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<Screen>('home');
   const [quizMode, setQuizMode] = useState<'standard' | 'hard'>('standard');
-  const [nickname, setNickname] = useState('');
-  const [muted, setMuted] = useState(false);
-  const [result, setResult] = useState<DiagnosisResult | null>(null);
+  const [sessionId, setSessionId] = useState(1);
+  const [nickname, setNickname] = useState(() => loadNickname());
+  const [muted, setMuted] = useState(() => {
+    const initial = loadSoundMuted();
+    setSoundMuted(initial);
+    return initial;
+  });
+  const [relaxedMode, setRelaxedMode] = useState(() => loadRelaxedMode());
+  const [tickerPaused, setTickerPaused] = useState(false);
+  const [mastery, setMastery] = useState<MasteryBook>(() => loadMasteryBook());
+  const [result, setResult] = useState<DiagnosisResult | null>(() => loadLastResult());
   const [prevScreenBeforeDict, setPrevScreenBeforeDict] = useState<Screen>('home');
   const [toast, setToast] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<ChallengeData | null>(null);
+  const [inProgress, setInProgress] = useState(false);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
+
+  const mainRef = useRef<HTMLElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setChallenge(parseChallengeFromUrl());
   }, []);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
+  // History API sync so mobile swipe-back navigates cleanly inside app
+  useEffect(() => {
+    const onPopState = (e: PopStateEvent) => {
+      const target = (e.state?.screen as Screen | undefined) ?? 'home';
+      setConfirmExitOpen(false);
+      setInProgress(false);
+      setScreen(target === 'result' && !result ? 'home' : target);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [result]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const navigateTo = useCallback((next: Screen) => {
+    setScreen(next);
+    try {
+      window.history.pushState({ screen: next }, '');
+    } catch {
+      // Ignore history restrictions in sandboxed frames
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
     window.setTimeout(() => {
-      setToast((cur) => (cur === msg ? null : cur));
-    }, 2600);
-  };
+      mainRef.current?.focus({ preventScroll: true });
+    }, 30);
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2800);
+  }, []);
 
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
     setSoundMuted(next);
-    if (!next) playTap();
+    saveSoundMuted(next);
+    if (!next) {
+      playTap();
+      showToast('🔊 効果音をONにしました！');
+    } else {
+      showToast('🔇 効果音をミュートにしました');
+    }
+  };
+
+  const toggleRelaxedMode = () => {
+    playTap();
+    const next = !relaxedMode;
+    setRelaxedMode(next);
+    saveRelaxedMode(next);
   };
 
   const activeQuestions = useMemo(() => {
     return QUIZ_QUESTIONS.filter((q) => q.mode === quizMode);
   }, [quizMode]);
 
-  const startQuiz = (mode: 'standard' | 'hard') => {
-    playTap();
-    setQuizMode(mode);
-    setScreen('quiz');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const startMode = useCallback(
+    (mode: PlayMode) => {
+      playTap();
+      setInProgress(false);
+      setSessionId((s) => s + 1);
+      if (mode === 'top30') {
+        navigateTo('top30');
+      } else {
+        setQuizMode(mode);
+        navigateTo('quiz');
+      }
+    },
+    [navigateTo]
+  );
 
-  const startTop30 = () => {
-    playTap();
-    setScreen('top30');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleFinishQuiz = useCallback(
+    (records: AnswerRecord[]) => {
+      const diagnosed = evaluateQuiz(records, quizMode, nickname);
+      setResult(diagnosed);
+      saveLastResult(diagnosed);
+      setMastery(recordModeClear(diagnosed));
+      setInProgress(false);
+      navigateTo('result');
+    },
+    [quizMode, nickname, navigateTo]
+  );
 
-  const handleFinishQuiz = (records: AnswerRecord[]) => {
-    const diagnosed = evaluateQuiz(records, quizMode, nickname);
-    setResult(diagnosed);
-    setScreen('result');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleFinishTop30 = useCallback(
+    (checked: Set<number>) => {
+      playTap();
+      const diagnosed = evaluateTop30(checked, nickname);
+      setResult(diagnosed);
+      saveLastResult(diagnosed);
+      setMastery(recordModeClear(diagnosed));
+      setInProgress(false);
+      navigateTo('result');
+    },
+    [nickname, navigateTo]
+  );
 
-  const handleFinishTop30 = (checked: Set<number>) => {
-    playTap();
-    const diagnosed = evaluateTop30(checked, nickname);
-    setResult(diagnosed);
-    setScreen('result');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleResultNicknameChange = useCallback((nextName: string) => {
+    const trimmed = nextName.slice(0, 14);
+    setNickname(trimmed);
+    saveNickname(trimmed);
+    setResult((prev) => {
+      if (!prev) return prev;
+      const updated: DiagnosisResult = {
+        ...prev,
+        nickname: trimmed.trim() || '名無しのZ民',
+      };
+      saveLastResult(updated);
+      return updated;
+    });
+  }, []);
 
   const openDictionary = () => {
     playTap();
     setPrevScreenBeforeDict(screen === 'dictionary' ? 'home' : screen);
-    setScreen('dictionary');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('dictionary');
   };
 
-  const goHome = () => {
+  const requestGoHome = () => {
     playTap();
-    setScreen('home');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if ((screen === 'quiz' || screen === 'top30') && inProgress) {
+      setConfirmExitOpen(true);
+      return;
+    }
+    setInProgress(false);
+    navigateTo('home');
+  };
+
+  const confirmGoHome = () => {
+    playTap();
+    setConfirmExitOpen(false);
+    setInProgress(false);
+    navigateTo('home');
   };
 
   const tickerItems = useMemo(() => {
@@ -97,92 +215,131 @@ export const App: React.FC = () => {
     return [...list, ...list];
   }, []);
 
+  const allMastered = useMemo(() => isAllModesMastered(mastery), [mastery]);
+
   return (
     <>
-      {/* Live Y2K Ticker Tape */}
-      <div className="ticker-wrap" aria-hidden="true">
-        <div className="ticker-track">
-          {tickerItems.map((text, idx) => (
-            <span key={idx} className="ticker-item">
-              <span className="ticker-dot">★</span>
-              <span>{text}</span>
-            </span>
-          ))}
+      {/* Home-only Y2K Ticker Tape (Hidden in Quiz to prevent spoilers & visual noise, with WCAG Pause!) */}
+      {screen === 'home' && (
+        <div className="ticker-wrap">
+          <div className={`ticker-track ${tickerPaused ? 'paused' : ''}`} aria-hidden="true">
+            {tickerItems.map((text, idx) => (
+              <span key={idx} className="ticker-item">
+                <span className="ticker-dot">★</span>
+                <span>{text}</span>
+              </span>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="ticker-pause-btn"
+            aria-label={tickerPaused ? '速報テロップを再生' : '速報テロップを一時停止'}
+            aria-pressed={tickerPaused}
+            onClick={() => setTickerPaused((p) => !p)}
+          >
+            {tickerPaused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
+          </button>
         </div>
-      </div>
+      )}
 
-      <main className="app-shell">
-        {/* Top Bar */}
+      <div className="app-shell">
+        {/* Semantic Header Landmark */}
         <header className="top-bar">
-          <button className="brand-pill" onClick={goHome}>
-            <span className="brand-z">Z</span>
+          <button type="button" className="brand-pill" onClick={requestGoHome}>
+            <span className="brand-z" aria-hidden="true">Z</span>
             <span>Z世代検定 2026</span>
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            {screen !== 'dictionary' && (
-              <button className="icon-btn" onClick={openDictionary} title="2026トレンド図鑑">
-                <BookOpen size={14} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+            {/* Hide Dictionary during Quiz/Top30 so users never lose progress or spoil answers */}
+            {screen !== 'dictionary' && screen !== 'quiz' && screen !== 'top30' && (
+              <button type="button" className="icon-btn" onClick={openDictionary} title="2026トレンド図鑑">
+                <BookOpen size={15} aria-hidden="true" />
                 <span>図鑑</span>
               </button>
             )}
             <button
+              type="button"
               className="icon-btn"
               onClick={toggleSound}
-              aria-label={muted ? '効果音をオンにする' : '効果音をオフにする'}
-              style={{ background: muted ? '#EAEAEA' : '#C8FF2E' }}
+              aria-pressed={!muted}
+              aria-label={muted ? '効果音をオンにする' : '効果音をミュートにする'}
+              style={{ background: muted ? '#FFFFFF' : 'var(--lime)' }}
             >
-              {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-              <span>{muted ? 'OFF' : 'ON'}</span>
+              {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
+              <span>{muted ? '音OFF' : '音ON'}</span>
             </button>
           </div>
         </header>
 
-        {/* Screens */}
-        {screen === 'home' && (
-          <HomeView
-            nickname={nickname}
-            onNicknameChange={setNickname}
-            challenge={challenge}
-            onStartStandard={() => startQuiz('standard')}
-            onStartHard={() => startQuiz('hard')}
-            onStartTop30={startTop30}
-            onOpenDictionary={openDictionary}
-          />
-        )}
+        {/* Semantic Main Landmark */}
+        <main ref={mainRef} tabIndex={-1} style={{ outline: 'none' }}>
+          {screen === 'home' && (
+            <HomeView
+              challenge={challenge}
+              mastery={mastery}
+              relaxedMode={relaxedMode}
+              onToggleRelaxedMode={toggleRelaxedMode}
+              onStartMode={startMode}
+              onOpenDictionary={openDictionary}
+            />
+          )}
 
-        {screen === 'quiz' && (
-          <QuizView
-            key={quizMode}
-            questions={activeQuestions}
-            mode={quizMode}
-            onFinish={handleFinishQuiz}
-          />
-        )}
+          {screen === 'quiz' && (
+            <QuizView
+              key={`${quizMode}-${sessionId}`}
+              questions={activeQuestions}
+              mode={quizMode}
+              relaxedMode={relaxedMode}
+              onProgressChange={setInProgress}
+              onFinish={handleFinishQuiz}
+            />
+          )}
 
-        {screen === 'top30' && <Top30CheckerView onComplete={handleFinishTop30} />}
+          <Suspense
+            fallback={
+              <div className="neo-card" style={{ textAlign: 'center', padding: '32px 16px', fontWeight: 800 }}>
+                読み込み中…✨
+              </div>
+            }
+          >
+            {screen === 'top30' && (
+              <Top30CheckerView
+                key={`top30-${sessionId}`}
+                onProgressChange={setInProgress}
+                onComplete={handleFinishTop30}
+              />
+            )}
 
-        {screen === 'result' && result && (
-          <ResultView
-            result={result}
-            challenge={challenge}
-            onRetry={goHome}
-            onTryHard={() => startQuiz('hard')}
-            onOpenDictionary={openDictionary}
-            onToast={showToast}
-          />
-        )}
+            {screen === 'result' && result && (
+              <ResultView
+                result={result}
+                allMastered={allMastered}
+                challenge={challenge}
+                onNicknameChange={handleResultNicknameChange}
+                onReplaySameMode={() => startMode(result.mode)}
+                onRetryHome={() => {
+                  playTap();
+                  navigateTo('home');
+                }}
+                onTryHard={() => startMode('hard')}
+                onTrySameChallengeMode={(m) => startMode(m)}
+                onOpenDictionary={openDictionary}
+                onToast={showToast}
+              />
+            )}
 
-        {screen === 'dictionary' && (
-          <DictionaryView
-            onBack={() => {
-              setScreen(prevScreenBeforeDict);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
-        )}
+            {screen === 'dictionary' && (
+              <DictionaryView
+                onBack={() => {
+                  navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
+                }}
+              />
+            )}
+          </Suspense>
+        </main>
 
-        {/* Attribution Footer */}
+        {/* Semantic Footer Landmark */}
         <footer className="source-footer">
           <div>
             データ出典：株式会社サイバーエージェント 次世代生活研究所
@@ -192,17 +349,62 @@ export const App: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
             >
-              「Z世代ヒットトレンドランキング2026」
+              <span>「Z世代ヒットトレンドランキング2026」</span>
+              <ExternalLink size={12} aria-hidden="true" />
+              <span className="sr-only">（新しいタブで開く）</span>
             </a>
             （2026年11月調査／全国17〜59歳男女 1,114名）
           </div>
-          <div style={{ marginTop: 4, opacity: 0.75 }}>
+          <div style={{ marginTop: 4 }}>
             ※本サイトは上記公開調査データをもとに制作されたエンタメ検定アプリです。
           </div>
         </footer>
-      </main>
+      </div>
 
-      {toast && <div className="toast-pill pop-in">{toast}</div>}
+      {/* Safe Mid-Quiz Exit Confirmation Modal */}
+      {confirmExitOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="exit-modal-title"
+          onClick={() => setConfirmExitOpen(false)}
+        >
+          <div className="modal-card pop-in" onClick={(e) => e.stopPropagation()}>
+            <h2 id="exit-modal-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 900 }}>
+              診断を中断してトップに戻りますか？
+            </h2>
+            <p className="body-copy" style={{ margin: '0 0 16px', fontSize: 13.5 }}>
+              現在までの回答・チェック状況はリセットされます。
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                onClick={() => {
+                  playTap();
+                  setConfirmExitOpen(false);
+                }}
+              >
+                診断を続ける
+              </button>
+              <button
+                type="button"
+                className="neo-btn neo-btn-pink neo-btn-sm"
+                onClick={confirmGoHome}
+              >
+                トップへ戻る
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className="toast-pill" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </>
   );
 };
