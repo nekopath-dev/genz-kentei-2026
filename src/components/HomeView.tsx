@@ -394,7 +394,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                 </div>
               </div>
-              <div className="mono-font" style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--pink-text)' }}>
+              <div
+                className="mono-font"
+                style={{ fontSize: 13.5, fontWeight: 900, color: 'var(--pink-text)', whiteSpace: 'nowrap', flexShrink: 0 }}
+              >
                 +{item.gapPt}pt
               </div>
             </div>

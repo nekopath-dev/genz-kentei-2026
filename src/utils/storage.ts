@@ -19,6 +19,7 @@ export interface CollectionState {
   ownedIds: string[];
   cardCounts: Record<string, number>;
   zPoints: number;
+  xp: number;
   totalPulls: number;
   equippedCardId: string | null;
   dailyFreeDate: string;
@@ -148,6 +149,7 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
     ownedIds: [],
     cardCounts: {},
     zPoints: 60, // Enough for 1 multi-pull right after clearing a quiz!
+    xp: 0,
     totalPulls: 0,
     equippedCardId: null,
     dailyFreeDate: today,
@@ -173,6 +175,7 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
         ownedIds,
         cardCounts,
         zPoints: typeof parsed?.zPoints === 'number' ? parsed.zPoints : 60,
+        xp: typeof parsed?.xp === 'number' ? parsed.xp : 0,
         totalPulls: typeof parsed?.totalPulls === 'number' ? parsed.totalPulls : 0,
         equippedCardId: typeof parsed?.equippedCardId === 'string' ? parsed.equippedCardId : null,
         dailyFreeDate: typeof parsed?.dailyFreeDate === 'string' ? parsed.dailyFreeDate : today,
@@ -193,7 +196,7 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
     base.dailyFreeUsed = 0;
   }
 
-  // Daily Login Bonus (+30 Z-PT once per day, streak tracking!)
+  // Daily Login Bonus (+30 Z-PT & +40 XP once per day, streak tracking!)
   let loginBonusAwarded = 0;
   if (base.lastLoginDate !== today) {
     base.loginStreak = base.lastLoginDate === yesterday ? base.loginStreak + 1 : 1;
@@ -202,6 +205,7 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
       // Award login bonus on returning days (first visit already starts with 60 PT)
       loginBonusAwarded = 30;
       base.zPoints += loginBonusAwarded;
+      base.xp += 40;
     }
     saveCollection(base);
   }

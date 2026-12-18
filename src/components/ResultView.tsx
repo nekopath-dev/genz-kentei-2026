@@ -7,36 +7,38 @@ import {
   Dices,
   Download,
   ExternalLink,
-  IdCard,
   Maximize2,
   MessageCircle,
   PackageOpen,
-  Receipt,
   RefreshCw,
   RotateCcw,
   Share2,
   Skull,
+  Smartphone,
   Sparkles,
   Star,
   Swords,
   Trophy,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   buildChallengeUrl,
   buildShareText,
+  buildStoryCaption,
   ChallengeData,
   DiagnosisResult,
   MODE_LABELS,
   RANDOM_NICKNAMES,
+  SHARE_COPY_PRESETS,
+  ShareCopyStyle,
 } from '../utils/scoring';
+import { getLevelProgress, LastXpEvent } from '../utils/level';
 import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
 import { CollectionState, hasSeenRevealOnce, markRevealSeen } from '../utils/storage';
 import {
-  renderArchetypeCardAsset,
-  renderChallengeVsCardAsset,
   renderLicenseCardAsset,
-  renderReceiptCardAsset,
+  renderStoryCardAsset,
   RenderedCardAsset,
 } from '../utils/shareCard';
 import { copyTextSafely } from '../utils/clipboard';
@@ -51,6 +53,7 @@ interface ResultViewProps {
   rewardPts: number;
   unlockedCardsCount: number;
   remainingUnseenCount?: number;
+  lastXpEvent: LastXpEvent | null;
   challenge: ChallengeData | null;
   onNicknameChange: (nextName: string) => void;
   onEquipCard: (cardId: string | null) => void;
@@ -63,7 +66,7 @@ interface ResultViewProps {
   onToast: (msg: string) => void;
 }
 
-type CardTab = 'license' | 'archetype' | 'receipt' | 'vs';
+type CardTab = 'x' | 'story';
 
 export const ResultView: React.FC<ResultViewProps> = ({
   result,
@@ -72,6 +75,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   rewardPts,
   unlockedCardsCount,
   remainingUnseenCount = 0,
+  lastXpEvent,
   challenge,
   onNicknameChange,
   onEquipCard,
@@ -87,13 +91,16 @@ export const ResultView: React.FC<ResultViewProps> = ({
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-  // Quick 0.65s reveal ONLY on the very first result; instant thereafter!
+  const levelInfo = useMemo(() => getLevelProgress(collection.xp), [collection.xp]);
+
+  // Quick 0.62s reveal ONLY on the very first result; instant thereafter!
   const [revealing, setRevealing] = useState(() => !prefersReduced && !hasSeenRevealOnce());
-  const [cardTab, setCardTab] = useState<CardTab>(challenge ? 'vs' : 'license');
+  const [cardTab, setCardTab] = useState<CardTab>('x');
+  const [copyStyle, setCopyStyle] = useState<ShareCopyStyle>(() =>
+    challenge ? 'challenge' : result.passed ? 'viral' : 'roast'
+  );
   const [licenseAsset, setLicenseAsset] = useState<RenderedCardAsset | null>(null);
-  const [archetypeAsset, setArchetypeAsset] = useState<RenderedCardAsset | null>(null);
-  const [receiptAsset, setReceiptAsset] = useState<RenderedCardAsset | null>(null);
-  const [vsAsset, setVsAsset] = useState<RenderedCardAsset | null>(null);
+  const [storyAsset, setStoryAsset] = useState<RenderedCardAsset | null>(null);
   const [rendering, setRendering] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [editName, setEditName] = useState(result.nickname === '名無しのZ民' ? '' : result.nickname);
@@ -101,6 +108,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
   const [dispDev, setDispDev] = useState(prefersReduced ? result.deviation : 30);
+  const [animatedXpPct, setAnimatedXpPct] = useState(prefersReduced ? levelInfo.pct : 0);
 
   const celebratedRef = useRef(false);
   const nameDebounceRef = useRef<number | null>(null);
@@ -130,15 +138,14 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
     if (!celebratedRef.current) {
       celebratedRef.current = true;
-      // Confetti ONLY when passed!
       if (result.passed) {
         playFanfare();
         if (!prefersReduced) {
           import('canvas-confetti')
             .then((mod) => {
               mod.default({
-                particleCount: result.purity >= 90 ? 95 : 65,
-                spread: 72,
+                particleCount: result.purity >= 90 || lastXpEvent?.leveledUp ? 95 : 65,
+                spread: 74,
                 origin: { y: 0.55 },
                 colors: ['#FFE600', '#C8FF2E', '#FF2E93', '#00D4FF'],
                 disableForReducedMotion: true,
@@ -154,8 +161,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
     if (prefersReduced) {
       setDispPurity(result.purity);
       setDispDev(result.deviation);
+      setAnimatedXpPct(levelInfo.pct);
       return;
     }
+
+    const xpTimer = window.setTimeout(() => {
+      setAnimatedXpPct(levelInfo.pct);
+    }, 180);
 
     const start = performance.now();
     const duration = 560;
@@ -168,32 +180,31 @@ export const ResultView: React.FC<ResultViewProps> = ({
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [revealing, result.purity, result.deviation, result.passed, prefersReduced]);
+    return () => {
+      window.clearTimeout(xpTimer);
+      cancelAnimationFrame(raf);
+    };
+  }, [revealing, result.purity, result.deviation, result.passed, prefersReduced, levelInfo.pct, lastXpEvent?.leveledUp]);
 
+  // Render ONLY the 2 purpose-built share cards (X 16:9 License + Instagram Story 9:16!)
   useEffect(() => {
     let cancelled = false;
     const created: RenderedCardAsset[] = [];
 
     setRendering(true);
-    const jobs: Promise<RenderedCardAsset | null>[] = [
-      renderLicenseCardAsset(result, allMastered, equippedCard),
-      renderArchetypeCardAsset(result, equippedCard),
-      renderReceiptCardAsset(result, equippedCard),
-      challenge ? renderChallengeVsCardAsset(result, challenge) : Promise.resolve(null),
-    ];
-
-    Promise.all(jobs)
-      .then(([lic, arch, rec, vs]) => {
+    Promise.all([
+      renderLicenseCardAsset(result, allMastered, equippedCard, levelInfo.level, challenge),
+      renderStoryCardAsset(result, equippedCard, levelInfo.level, challenge),
+    ])
+      .then(([lic, story]) => {
         if (cancelled) {
-          [lic, arch, rec, vs].forEach((a) => a && URL.revokeObjectURL(a.objectUrl));
+          URL.revokeObjectURL(lic.objectUrl);
+          URL.revokeObjectURL(story.objectUrl);
           return;
         }
-        [lic, arch, rec, vs].forEach((a) => a && created.push(a));
+        created.push(lic, story);
         setLicenseAsset(lic);
-        setArchetypeAsset(arch);
-        setReceiptAsset(rec);
-        setVsAsset(vs);
+        setStoryAsset(story);
         setRendering(false);
       })
       .catch(() => {
@@ -204,7 +215,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
       cancelled = true;
       created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
     };
-  }, [result, allMastered, equippedCard, challenge]);
+  }, [result, allMastered, equippedCard, levelInfo.level, challenge]);
 
   const handleNameInput = (val: string) => {
     setEditName(val);
@@ -221,18 +232,36 @@ export const ResultView: React.FC<ResultViewProps> = ({
     onNicknameChange(pick);
   };
 
-  const activeAsset =
-    cardTab === 'license'
-      ? licenseAsset
-      : cardTab === 'archetype'
-        ? archetypeAsset
-        : cardTab === 'vs'
-          ? vsAsset
-          : receiptAsset;
+  const activeAsset = cardTab === 'x' ? licenseAsset : storyAsset;
+  const currentXText = useMemo(
+    () => buildShareText(result, challenge, copyStyle, levelInfo.level),
+    [result, challenge, copyStyle, levelInfo.level]
+  );
+  const currentStoryCaption = useMemo(
+    () => buildStoryCaption(result, levelInfo.level),
+    [result, levelInfo.level]
+  );
 
   const canNativeFileShare =
     typeof navigator !== 'undefined' &&
     Boolean(activeAsset && navigator.canShare?.({ files: [activeAsset.file] }));
+
+  const handleDownload = (tab: CardTab = cardTab) => {
+    playTap();
+    const asset = tab === 'x' ? licenseAsset : storyAsset;
+    if (!asset) return;
+    const a = document.createElement('a');
+    a.href = asset.objectUrl;
+    a.download = asset.file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    onToast(
+      tab === 'x'
+        ? '𝕏ポスト用免許証（PNG）を保存しました！'
+        : 'ストーリー用9:16画像（PNG）を保存しました！'
+    );
+  };
 
   const handleNativeShareImage = async () => {
     playTap();
@@ -240,7 +269,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
     try {
       await navigator.share({
         title: 'Z世代検定 2026',
-        text: buildShareText(result, challenge),
+        text: cardTab === 'x' ? currentXText : currentStoryCaption,
         url: buildChallengeUrl(result),
         files: [activeAsset.file],
       });
@@ -251,202 +280,211 @@ export const ResultView: React.FC<ResultViewProps> = ({
     }
   };
 
-  const handleDownload = (type: CardTab) => {
-    playTap();
-    const asset =
-      type === 'license'
-        ? licenseAsset
-        : type === 'archetype'
-          ? archetypeAsset
-          : type === 'vs'
-            ? vsAsset
-            : receiptAsset;
-    if (!asset) return;
-    const a = document.createElement('a');
-    a.href = asset.objectUrl;
-    a.download = asset.file.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    onToast('PNG画像を保存しました！スマホは画像タップ→長押しでも保存OK');
-  };
-
   const handleShareX = () => {
     playTap();
-    const text = buildShareText(result, challenge);
-    const challengeUrl = buildChallengeUrl(result);
-    const intent = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(challengeUrl)}`;
-    window.open(intent, '_blank', 'noopener,noreferrer');
+    const url = buildChallengeUrl(result);
+    window.open(
+      `https://x.com/intent/tweet?text=${encodeURIComponent(currentXText)}&url=${encodeURIComponent(url)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
   const handleShareLine = () => {
     playTap();
-    const text = `${buildShareText(result, challenge)}\n${buildChallengeUrl(result)}`;
-    window.open(`https://line.me/R/share?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    const url = buildChallengeUrl(result);
+    window.open(
+      `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(currentXText)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
-  const handleCopyChallenge = async () => {
+  const handleCopyChallengeUrl = async () => {
+    playTap();
+    const ok = await copyTextSafely(buildChallengeUrl(result));
+    onToast(ok ? '挑戦状URLをコピーしました！' : 'コピーできませんでした');
+  };
+
+  const handleCopyShareText = async () => {
     playTap();
     const url = buildChallengeUrl(result);
-    const msg = challenge
-      ? `${buildShareText(result, challenge)}\n${url}`
-      : `【Z世代検定2026 挑戦状】\n${result.nickname}：純度${result.purity}%（[${result.archetype.code}] ${result.archetype.name}）\nこの記録、超えられる？👇\n${url}`;
-    const ok = await copyTextSafely(msg);
-    onToast(ok ? '挑戦状URLをコピーしました！' : 'コピーに失敗しました');
-  };
-
-  const handleCopyText = async () => {
-    playTap();
-    const ok = await copyTextSafely(buildShareText(result, challenge));
-    onToast(ok ? '結果テキストをコピーしました！' : 'コピーに失敗しました');
+    const body = cardTab === 'x' ? `${currentXText}\n${url}` : `${currentStoryCaption}\n${url}`;
+    const ok = await copyTextSafely(body);
+    onToast(
+      ok
+        ? cardTab === 'x'
+          ? '𝕏用シェア文面＋URLをコピーしました！'
+          : 'ストーリー用文面＋URLをコピーしました！'
+        : 'コピーできませんでした'
+    );
   };
 
   if (revealing) {
     return (
-      <section
-        className="neo-card pop-in"
-        aria-live="polite"
-        style={{
-          background: '#141414',
-          color: '#FFFFFF',
-          textAlign: 'center',
-          padding: '44px 20px',
-          maxWidth: 460,
-          margin: '0 auto',
-        }}
-      >
-        <div style={{ fontSize: 44, marginBottom: 10 }} className="pulse-urgent" aria-hidden="true">
-          ⚡
-        </div>
-        <h1 className="display-font" style={{ margin: 0, fontSize: 22, color: '#C8FF2E' }}>
-          結果を判定中…
+      <section className="neo-card pop-in" style={{ textAlign: 'center', padding: '52px 20px' }}>
+        <Sparkles size={40} color="#C80064" style={{ marginBottom: 10 }} aria-hidden="true" />
+        <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 22 }}>
+          結果カードを発行中…
         </h1>
+        <p style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
+          16タイプ診断＆Z世代認定免許証を作成しています
+        </p>
       </section>
     );
   }
 
-  const challengeDiff = challenge ? result.purity - challenge.purity : null;
-  const challengeModeMismatch = challenge && challenge.mode !== result.mode;
-
-  const tabCols = challenge ? 4 : 3;
+  const vsDiff = challenge ? result.purity - challenge.purity : 0;
 
   return (
-    <div className={`pop-in result-layout ${result.mode === 'hard' ? 'hard-stage' : ''}`}>
-      {/* AREA 1: COMPACT HERO RESULT */}
+    <div className="pop-in result-layout">
+      {/* AREA 1: HERO (Score + Archetype + Animated XP Level-Up!) */}
       <div className="result-area-hero" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {challenge && challengeDiff !== null && (
-          <section className="challenge-banner pop-in">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 900, fontSize: 15, color: '#FFE600' }}>
-              <Trophy size={18} aria-hidden="true" />
-              <span>
-                {challengeDiff > 0
-                  ? `${challenge.name}さんに +${challengeDiff}% 差で勝利！`
-                  : challengeDiff === 0
-                    ? `${challenge.name}さんと完全ドロー！`
-                    : `${challenge.name}さんに ${Math.abs(challengeDiff)}% 差で敗北…`}
-              </span>
+        {challenge && (
+          <section className="challenge-banner" aria-label="挑戦状バトル結果">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FFE600', fontWeight: 900, fontSize: 15 }}>
+                  <Trophy size={17} aria-hidden="true" />
+                  <span>
+                    {vsDiff > 0
+                      ? `${challenge.name}さんに +${vsDiff}% 差で勝利！`
+                      : vsDiff === 0
+                        ? `${challenge.name}さんと完全ドロー！`
+                        : `${challenge.name}さんに ${Math.abs(vsDiff)}% 差で敗北…`}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 3 }}>
+                  あなた：{result.purity}% vs {challenge.name}：{challenge.purity}%
+                </div>
+              </div>
+              {result.mode !== challenge.mode && (
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-yellow neo-btn-sm"
+                  style={{ width: 'auto' }}
+                  onClick={() => onTrySameChallengeMode(challenge.mode)}
+                >
+                  {MODE_LABELS[challenge.mode]}で勝負する
+                </button>
+              )}
             </div>
-            <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>
-              あなた：{result.purity}% vs {challenge.name}：{challenge.purity}%
-              {challengeModeMismatch && '（別モード参考記録）'}
-            </div>
-            {challengeModeMismatch && (
-              <button
-                type="button"
-                className="neo-btn neo-btn-yellow neo-btn-sm"
-                style={{ marginTop: 9 }}
-                onClick={() => onTrySameChallengeMode(challenge.mode)}
-              >
-                <Swords size={15} aria-hidden="true" />
-                <span>同じ「{MODE_LABELS[challenge.mode]}」で再戦する</span>
-              </button>
-            )}
           </section>
         )}
 
-        <section className="neo-card" style={{ textAlign: 'center', padding: '18px 16px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+        <section className="neo-card" style={{ textAlign: 'center', padding: '22px 18px' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 7, flexWrap: 'wrap', marginBottom: 10 }}>
             <span
               className="sticker-tag"
               style={{
                 background: result.passed ? '#007A33' : '#141414',
                 color: result.passed ? '#FFFFFF' : '#FFE600',
-                fontSize: 12.5,
-                padding: '4px 12px',
               }}
             >
               {result.passed ? '検定 合格' : '検定 不合格'}
             </span>
             <span
               className="sticker-tag mono-font"
-              style={{
-                background: result.archetype.primaryColor,
-                color: '#FFFFFF',
-                fontSize: 12.5,
-                padding: '4px 11px',
-              }}
+              style={{ background: result.archetype.primaryColor, color: '#FFFFFF' }}
             >
               TYPE: {result.archetype.code}
             </span>
             <span
               className="sticker-tag"
-              style={{
-                background: result.gradeColor,
-                color: result.gradeTextColor,
-                fontSize: 12,
-                padding: '4px 11px',
-              }}
+              style={{ background: result.gradeColor, color: result.gradeTextColor }}
             >
               {result.grade}
             </span>
           </div>
 
-          <h1 className="display-font" style={{ margin: '0 0 4px', fontSize: 23, lineHeight: 1.28 }}>
-            {result.title}
+          <h1 className="display-font" style={{ margin: '0 0 6px', fontSize: 'clamp(1.65rem, 6.2vw, 2.25rem)', lineHeight: 1.2 }}>
+            {result.archetype.name}
           </h1>
-          <p style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 800, color: 'var(--pink-text)' }}>
-            {result.subtitle}
-          </p>
-          <p style={{ margin: '0 0 12px', fontSize: 12.5, fontWeight: 900 }}>
+          <div style={{ fontSize: 14, fontWeight: 900, color: 'var(--pink-text)', marginBottom: 6 }}>
+            {result.archetype.tagline}
+          </div>
+          <div style={{ fontSize: 13.5, fontWeight: 800, marginBottom: 14 }}>
             {result.viralHook}
-          </p>
+          </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
-            <div style={{ background: '#141414', color: '#C8FF2E', borderRadius: 14, padding: '10px 6px', border: '2px solid #141414' }}>
-              <div style={{ fontSize: 11, fontWeight: 800, color: '#FFFFFF' }}>Z世代純度</div>
-              <div className="mono-font" style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.15 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            <div style={{ background: '#141414', color: '#FFFFFF', borderRadius: 14, padding: '11px 6px', border: '2px solid #141414' }}>
+              <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>Z世代純度</div>
+              <div className="mono-font" style={{ fontSize: 'clamp(1.5rem, 5vw, 1.95rem)', fontWeight: 900, color: '#C8FF2E', lineHeight: 1.15 }}>
                 {dispPurity}%
               </div>
             </div>
-            <div style={{ background: '#FFE600', color: '#141414', borderRadius: 14, padding: '10px 6px', border: '2px solid #141414' }}>
+            <div style={{ background: '#FFE600', color: '#141414', borderRadius: 14, padding: '11px 6px', border: '2px solid #141414' }}>
               <div style={{ fontSize: 11, fontWeight: 800 }}>Z世代偏差値</div>
-              <div className="mono-font" style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.15 }}>
+              <div className="mono-font" style={{ fontSize: 'clamp(1.5rem, 5vw, 1.95rem)', fontWeight: 900, lineHeight: 1.15 }}>
                 {dispDev}
               </div>
             </div>
-            <div style={{ background: '#E0FAFF', color: '#141414', borderRadius: 14, padding: '10px 6px', border: '2px solid #141414' }}>
+            <div style={{ background: '#E0FAFF', color: '#141414', borderRadius: 14, padding: '11px 6px', border: '2px solid #141414' }}>
               <div style={{ fontSize: 11, fontWeight: 800 }}>トレンド体感</div>
-              <div style={{ fontSize: 14.5, fontWeight: 900, lineHeight: 2.1 }}>
+              <div style={{ fontSize: 'clamp(0.95rem, 3.2vw, 1.15rem)', fontWeight: 900, lineHeight: 1.35, marginTop: 4 }}>
                 {result.trendEraLabel}
               </div>
             </div>
           </div>
 
+          {/* GAME-GRADE XP & LEVEL-UP PROGRESSION PANEL */}
+          <div className={`xp-card ${lastXpEvent?.leveledUp ? 'xp-card-levelup' : ''}`}>
+            {lastXpEvent?.leveledUp && (
+              <div className="levelup-pill pop-in">
+                <Zap size={14} aria-hidden="true" />
+                <span>
+                  LEVEL UP! Lv.{lastXpEvent.prevLevel} → Lv.{lastXpEvent.nextLevel}（+{lastXpEvent.levelUpBonusPts} Z-PT！）
+                </span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span className="mono-font level-badge">Lv.{levelInfo.level}</span>
+                <span style={{ fontWeight: 900, fontSize: 13.5 }}>{levelInfo.title}</span>
+              </div>
+              <div className="mono-font" style={{ fontSize: 12, fontWeight: 900, color: 'var(--green-text)' }}>
+                {lastXpEvent ? `+${lastXpEvent.gainedXp} XP 獲得！` : `累計 ${levelInfo.totalXp} XP`}
+              </div>
+            </div>
+
+            <div className="bar-track" style={{ height: 11 }}>
+              <div
+                className="bar-fill xp-bar-fill"
+                style={{ width: `${animatedXpPct}%`, background: 'linear-gradient(90deg, #C8FF2E 0%, #00C853 100%)' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 6, fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+              <span>
+                {levelInfo.remainingXp > 0
+                  ? `あと ${levelInfo.remainingXp} XP で Lv.${levelInfo.level + 1}！`
+                  : 'MAX LEVEL 到達！'}
+              </span>
+              {levelInfo.nextMilestone && (
+                <span>
+                  Lv.{levelInfo.nextMilestone.level}で「{levelInfo.nextMilestone.title}」解放
+                </span>
+              )}
+            </div>
+          </div>
+
           {(rewardPts > 0 || unlockedCardsCount > 0 || result.speedBonusPct > 0) && (
-            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+              {result.speedBonusPct > 0 && (
+                <span className="soft-panel" style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 900, color: 'var(--pink-text)' }}>
+                  早押し +{result.speedBonusPct}%
+                </span>
+              )}
               {rewardPts > 0 && (
-                <span className="soft-panel mono-font" style={{ padding: '3px 10px', fontSize: 11.5, fontWeight: 900 }}>
+                <span className="soft-panel" style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 900, color: 'var(--green-text)' }}>
                   報酬 +{rewardPts} Z-PT
                 </span>
               )}
               {unlockedCardsCount > 0 && (
-                <span className="soft-panel" style={{ padding: '3px 10px', fontSize: 11.5, fontWeight: 900, color: 'var(--green-text)' }}>
-                  新規トレカ {unlockedCardsCount}枚解放
-                </span>
-              )}
-              {result.speedBonusPct > 0 && (
-                <span className="soft-panel" style={{ padding: '3px 10px', fontSize: 11.5, fontWeight: 900, color: 'var(--pink-text)' }}>
-                  早押し +{result.speedBonusPct}%
+                <span className="soft-panel" style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 900 }}>
+                  図鑑 NEW ×{unlockedCardsCount}
                 </span>
               )}
             </div>
@@ -454,80 +492,54 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </section>
       </div>
 
-      {/* AREA 2: SHARE CARD STUDIO (Right sticky on PC / Immediately below Hero on Mobile!) */}
-      <section className="neo-card result-area-studio pc-sticky-col" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontWeight: 900, fontSize: 15.5 }}>シェア用カード（タップで拡大）</h2>
-          <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>QR・URL入り</span>
+      {/* AREA 2: STREAMLINED 2-FORMAT VIRAL SHARE STUDIO (Zero Decision Paralysis!) */}
+      <section className="neo-card result-area-studio" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+          <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 900 }}>
+            結果をシェアする（2種類から選択）
+          </h2>
+          <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+            タップで拡大・QR入り
+          </span>
         </div>
 
-        {/* Format Switch Tabs */}
+        {/* ONLY 2 PURPOSE-DRIVEN TABS: X (License 16:9) vs Story (9:16) */}
         <div
           role="tablist"
-          aria-label="シェアカードの種類"
-          style={{ display: 'grid', gridTemplateColumns: `repeat(${tabCols}, 1fr)`, gap: 6 }}
+          aria-label="シェア画像タイプ"
+          style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}
         >
           <button
             type="button"
             role="tab"
-            aria-selected={cardTab === 'license'}
-            className={`tab-btn ${cardTab === 'license' ? 'active' : ''}`}
-            style={{ fontSize: 11.5, padding: '8px 3px' }}
+            aria-selected={cardTab === 'x'}
+            className={`tab-btn ${cardTab === 'x' ? 'active' : ''}`}
+            style={{ fontSize: 13, padding: '10px 8px' }}
             onClick={() => {
               playTap();
-              setCardTab('license');
+              setCardTab('x');
             }}
           >
-            <CreditCard size={13} aria-hidden="true" />
-            <span>免許証</span>
+            <CreditCard size={15} aria-hidden="true" />
+            <span>𝕏 ポスト用（免許証）</span>
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={cardTab === 'archetype'}
-            className={`tab-btn ${cardTab === 'archetype' ? 'active' : ''}`}
-            style={{ fontSize: 11.5, padding: '8px 3px' }}
+            aria-selected={cardTab === 'story'}
+            className={`tab-btn ${cardTab === 'story' ? 'active' : ''}`}
+            style={{ fontSize: 13, padding: '10px 8px' }}
             onClick={() => {
               playTap();
-              setCardTab('archetype');
+              setCardTab('story');
             }}
           >
-            <IdCard size={13} aria-hidden="true" />
-            <span>16タイプ</span>
+            <Smartphone size={15} aria-hidden="true" />
+            <span>ストーリー用（9:16）</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={cardTab === 'receipt'}
-            className={`tab-btn ${cardTab === 'receipt' ? 'active' : ''}`}
-            style={{ fontSize: 11.5, padding: '8px 3px' }}
-            onClick={() => {
-              playTap();
-              setCardTab('receipt');
-            }}
-          >
-            <Receipt size={13} aria-hidden="true" />
-            <span>レシート</span>
-          </button>
-          {challenge && (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={cardTab === 'vs'}
-              className={`tab-btn ${cardTab === 'vs' ? 'active' : ''}`}
-              style={{ fontSize: 11.5, padding: '8px 3px' }}
-              onClick={() => {
-                playTap();
-                setCardTab('vs');
-              }}
-            >
-              <Swords size={13} aria-hidden="true" />
-              <span>VS比較</span>
-            </button>
-          )}
         </div>
 
-        {/* Click-to-Zoom Card Preview */}
+        {/* Big Tap-to-Zoom Card Preview */}
         <button
           type="button"
           onClick={() => {
@@ -553,8 +565,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
           <div
             style={{
               width: '100%',
-              maxWidth: cardTab === 'license' || cardTab === 'vs' ? 600 : 300,
-              aspectRatio: cardTab === 'license' || cardTab === 'vs' ? '1200 / 675' : '900 / 1600',
+              maxWidth: cardTab === 'x' ? 600 : 285,
+              aspectRatio: cardTab === 'x' ? '1200 / 675' : '1080 / 1920',
               background: '#E8E6DC',
               borderRadius: 10,
               display: 'flex',
@@ -566,7 +578,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             {activeAsset && !rendering ? (
               <img
                 src={activeAsset.objectUrl}
-                alt={`${result.nickname}の診断結果カード`}
+                alt={`${result.nickname}の${cardTab === 'x' ? 'Z世代認定免許証' : 'ストーリー用9:16カード'}`}
                 style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
               />
             ) : (
@@ -585,8 +597,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 background: 'rgba(20,20,20,0.82)',
                 color: '#FFFFFF',
                 borderRadius: 999,
-                padding: '4px 9px',
-                fontSize: 11,
+                padding: '4px 10px',
+                fontSize: 11.5,
                 fontWeight: 800,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -598,186 +610,205 @@ export const ResultView: React.FC<ResultViewProps> = ({
           )}
         </button>
 
-        {/* SINGLE DOMINANT PRIMARY ACTION + ALWAYS-AVAILABLE PNG DOWNLOAD */}
-        <div style={{ display: 'flex', gap: 8 }}>
-          {canNativeFileShare ? (
-            <>
-              <button type="button" className="neo-btn" style={{ flex: 1 }} onClick={handleNativeShareImage}>
+        {/* SHARE COPY PRESET SELECTOR (X 4 patterns / Story caption) */}
+        {cardTab === 'x' ? (
+          <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 900 }}>見た人が試したくなる投稿文を選ぶ</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)' }}>4パターン切替</span>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+              {SHARE_COPY_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={copyStyle === preset.id}
+                  className={`copy-preset-chip ${copyStyle === preset.id ? 'active' : ''}`}
+                  onClick={() => {
+                    playTap();
+                    setCopyStyle(preset.id);
+                  }}
+                >
+                  <span aria-hidden="true">{preset.emoji}</span>
+                  <span>{preset.label}</span>
+                </button>
+              ))}
+            </div>
+
+            <pre className="share-preview-box">{currentXText}</pre>
+
+            {/* Primary X Actions */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <button type="button" className="neo-btn" onClick={handleShareX}>
                 <Share2 size={18} aria-hidden="true" />
-                <span>画像ごとSNSへシェア</span>
+                <span>𝕏 でこの文面をポストする</span>
+                <ExternalLink size={14} aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                className="neo-btn neo-btn-white"
-                style={{ width: 54, padding: 0, flexShrink: 0 }}
-                onClick={() => handleDownload(cardTab)}
-                aria-label="PNG画像を保存する"
-                title="PNG画像を保存"
-              >
-                <Download size={18} aria-hidden="true" />
+
+              <div style={{ display: 'grid', gridTemplateColumns: canNativeFileShare ? '1fr 1fr' : '1fr', gap: 8 }}>
+                <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleDownload('x')}>
+                  <Download size={16} aria-hidden="true" />
+                  <span>免許証画像を保存（PNG）</span>
+                </button>
+                {canNativeFileShare && (
+                  <button type="button" className="neo-btn neo-btn-yellow neo-btn-sm" onClick={handleNativeShareImage}>
+                    <Share2 size={15} aria-hidden="true" />
+                    <span>画像ごとアプリへ送る</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Compact Utility Share Row */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7, paddingTop: 2 }}>
+              <button type="button" className="share-circle-btn" onClick={handleShareLine}>
+                <span className="share-circle-icon" style={{ background: '#06C755', color: '#FFFFFF' }}>
+                  <MessageCircle size={15} aria-hidden="true" />
+                </span>
+                <span>LINE</span>
               </button>
-            </>
-          ) : (
-            <button type="button" className="neo-btn" onClick={() => handleDownload(cardTab)}>
-              <Download size={18} aria-hidden="true" />
-              <span>
-                {cardTab === 'license'
-                  ? '免許証を保存（PNG）'
-                  : cardTab === 'archetype'
-                    ? '16タイプ縦長を保存（PNG）'
-                    : cardTab === 'vs'
-                      ? 'VS比較画像を保存（PNG）'
-                      : '脳内レシートを保存（PNG）'}
-              </span>
-            </button>
-          )}
-        </div>
+              <button type="button" className="share-circle-btn" onClick={handleCopyChallengeUrl}>
+                <span className="share-circle-icon" style={{ background: '#FFE600', color: '#141414' }}>
+                  <Swords size={15} aria-hidden="true" />
+                </span>
+                <span>挑戦状URL</span>
+              </button>
+              <button type="button" className="share-circle-btn" onClick={handleCopyShareText}>
+                <span className="share-circle-icon" style={{ background: 'var(--card-bg)', color: 'var(--ink)' }}>
+                  <Copy size={15} aria-hidden="true" />
+                </span>
+                <span>文面コピー</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 900 }}>
+              📱 Instagram ストーリーズにそのまま貼れる9:16サイズ！
+            </div>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+              下部の黄色枠に友達の <strong>@メンション</strong> とリンクスタンプを乗せると、友達にも挑戦の輪が広がります！
+            </p>
+            <pre className="share-preview-box">{currentStoryCaption}</pre>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {canNativeFileShare ? (
+                <button type="button" className="neo-btn" onClick={handleNativeShareImage}>
+                  <Share2 size={18} aria-hidden="true" />
+                  <span>9:16画像をストーリーへシェア</span>
+                </button>
+              ) : (
+                <button type="button" className="neo-btn" onClick={() => handleDownload('story')}>
+                  <Download size={18} aria-hidden="true" />
+                  <span>ストーリー用9:16画像を保存（PNG）</span>
+                </button>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: canNativeFileShare ? '1fr 1fr' : '1fr 1fr', gap: 8 }}>
+                <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={handleCopyShareText}>
+                  <Copy size={15} aria-hidden="true" />
+                  <span>文面＋URLコピー</span>
+                </button>
+                <button type="button" className="neo-btn neo-btn-yellow neo-btn-sm" onClick={() => handleDownload('story')}>
+                  <Download size={15} aria-hidden="true" />
+                  <span>PNGを保存</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
-        {/* COMPACT 4-ICON SHARE ROW (Replaces cluttered 10-button stack!) */}
-        <div className="share-circle-row">
-          <button type="button" className="share-circle-btn" onClick={handleShareX}>
-            <span className="share-circle-dot" style={{ background: '#141414', color: '#FFFFFF' }}>
-              <Share2 size={14} aria-hidden="true" />
-            </span>
-            <span>𝕏 ポスト</span>
-          </button>
-          <button type="button" className="share-circle-btn" onClick={handleShareLine}>
-            <span className="share-circle-dot" style={{ background: '#06C755', color: '#141414' }}>
-              <MessageCircle size={14} aria-hidden="true" />
-            </span>
-            <span>LINE</span>
-          </button>
-          <button type="button" className="share-circle-btn" onClick={handleCopyChallenge}>
-            <span className="share-circle-dot" style={{ background: '#FFE600', color: '#141414' }}>
-              <Swords size={14} aria-hidden="true" />
-            </span>
-            <span>挑戦状URL</span>
-          </button>
-          <button type="button" className="share-circle-btn" onClick={handleCopyText}>
-            <span className="share-circle-dot" style={{ background: '#FFFFFF', color: '#141414' }}>
-              <Copy size={14} aria-hidden="true" />
-            </span>
-            <span>文字コピー</span>
-          </button>
-        </div>
-
-        {/* Collapsible Customization Drawer (Name + Gacha Card Equip!) */}
-        <details className="soft-panel log-details" style={{ padding: '10px 12px' }}>
-          <summary
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontWeight: 900,
-              fontSize: 13,
-            }}
-          >
-            <span>名前変更・ガチャ推しトレカ装着（{ownedCards.length}/30）</span>
+        {/* Compact Collapsible Customization Drawer */}
+        <details className="log-details soft-panel" style={{ padding: '10px 12px' }}>
+          <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 900, fontSize: 13 }}>
+            <span>名前変更・ガチャ推しトレカ装着（{ownedCards.length}/{TREND_CARDS.length}）</span>
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-            <div>
-              <label htmlFor="result-name-input" style={{ display: 'block', fontSize: 11.5, fontWeight: 800, marginBottom: 5 }}>
-                カードに印字する名前（14文字まで）
-              </label>
-              <div style={{ display: 'flex', gap: 7 }}>
-                <input
-                  id="result-name-input"
-                  className="neo-input"
-                  style={{ minHeight: 42, padding: '7px 11px' }}
-                  type="text"
-                  maxLength={14}
-                  placeholder="例：渋谷のドパガキ"
-                  value={editName}
-                  onChange={(e) => handleNameInput(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  style={{ flexShrink: 0, borderRadius: 12 }}
-                  onClick={handleRandomName}
-                >
-                  <Dices size={15} aria-hidden="true" />
-                  <span>おまかせ</span>
-                </button>
-              </div>
+            <div style={{ display: 'flex', gap: 7 }}>
+              <input
+                id="result-name-input"
+                type="text"
+                className="neo-input"
+                maxLength={14}
+                placeholder="カードに載せる名前（任意）"
+                value={editName}
+                onChange={(e) => handleNameInput(e.target.value)}
+                aria-label="カードに表示するニックネーム"
+              />
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ width: 'auto', padding: '8px 11px', flexShrink: 0 }}
+                onClick={handleRandomName}
+                aria-label="ランダムなニックネームを入れる"
+              >
+                <Dices size={17} aria-hidden="true" />
+              </button>
             </div>
 
-            <div>
-              <div style={{ fontSize: 11.5, fontWeight: 800, marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Star size={13} color="#B87A00" aria-hidden="true" />
-                <span>推しトレカ装着（LRは虹ホロ枠・URは金枠に変化！）</span>
-              </div>
-              {ownedCards.length > 0 ? (
-                <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playTap();
-                      onEquipCard(null);
-                    }}
-                    style={{
-                      flexShrink: 0,
-                      minHeight: 34,
-                      padding: '4px 10px',
-                      borderRadius: 999,
-                      border: '2px solid #141414',
-                      background: !equippedCard ? '#141414' : '#FFFFFF',
-                      color: !equippedCard ? '#C8FF2E' : '#141414',
-                      fontSize: 11.5,
-                      fontWeight: 900,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    なし
-                  </button>
-                  {ownedCards.map((c) => {
-                    const isEq = equippedCard?.id === c.id;
-                    const rMeta = RARITY_META[c.rarity];
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => {
-                          playTap();
-                          onEquipCard(c.id);
-                          onToast(`[${c.rarity}] ${c.item.name} をカードに装着しました！`);
-                        }}
-                        style={{
-                          flexShrink: 0,
-                          minHeight: 34,
-                          padding: '4px 10px',
-                          borderRadius: 999,
-                          border: '2px solid #141414',
-                          background: isEq ? rMeta.frameBg : '#FFFFFF',
-                          color: '#141414',
-                          fontSize: 11.5,
-                          fontWeight: 900,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {c.emoji} [{c.rarity}] {c.item.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenGacha}>
-                  <PackageOpen size={14} aria-hidden="true" />
-                  <span>トレカガチャで推しカードを引く</span>
+            {ownedCards.length > 0 ? (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTap();
+                    onEquipCard(null);
+                  }}
+                  style={{
+                    borderRadius: 999,
+                    border: '2px solid #141414',
+                    padding: '4px 10px',
+                    fontSize: 11.5,
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    background: !equippedCard ? '#141414' : '#FFFFFF',
+                    color: !equippedCard ? '#C8FF2E' : '#141414',
+                  }}
+                >
+                  装着なし
                 </button>
-              )}
-            </div>
+                {ownedCards.slice(0, 10).map((c) => {
+                  const active = equippedCard?.id === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        playTap();
+                        onEquipCard(c.id);
+                      }}
+                      style={{
+                        borderRadius: 999,
+                        border: '2px solid #141414',
+                        padding: '4px 10px',
+                        fontSize: 11.5,
+                        fontWeight: 900,
+                        cursor: 'pointer',
+                        background: active ? RARITY_META[c.rarity].frameBg : '#FFFFFF',
+                        color: '#141414',
+                      }}
+                    >
+                      {c.emoji} [{c.rarity}] {c.item.name}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
+                <Star size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
+                ガチャで引いたトレカを装着すると、免許証や9:16カードが虹ホロ／金枠に進化します！
+              </div>
+            )}
           </div>
         </details>
       </section>
 
-      {/* AREA 3: DETAILS (Comment, Radar, Collapsible Log, Next Actions) */}
+      {/* AREA 3: DETAILS, LOGS & NEXT-STEP NAVIGATION */}
       <div className="result-area-details" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <section className="neo-card" style={{ padding: '16px' }}>
-          <h2 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 900 }}>詳しいタイプ解説</h2>
-          <p className="body-copy" style={{ margin: '0 0 12px' }}>
+        <section className="neo-card">
+          <h2 style={{ margin: '0 0 8px', fontSize: 15.5, fontWeight: 900 }}>詳しいタイプ解説</h2>
+          <p className="body-copy" style={{ margin: '0 0 10px', fontSize: 14 }}>
             {result.comment}
           </p>
           <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -867,7 +898,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </div>
         </details>
 
-        {/* Clean Secondary Next-Step Row */}
+        {/* Next-Step Motivation Row */}
         <div className="home-mini-links">
           <button type="button" className="home-sub-btn" onClick={onOpenGacha}>
             <span className="home-sub-icon" aria-hidden="true">
@@ -875,7 +906,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </span>
             <div>
               <div className="home-sub-title">トレカガチャ</div>
-              <div className="home-sub-desc">貯まったPTで引く</div>
+              <div className="home-sub-desc">新カードで +25XP＆装着</div>
             </div>
           </button>
 
@@ -886,7 +917,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </span>
               <div>
                 <div className="home-sub-title">裏・激ムズ検定</div>
-                <div className="home-sub-desc">深層モードに挑戦</div>
+                <div className="home-sub-desc">ボーナス +35XP＆+50PT</div>
               </div>
             </button>
           ) : (
@@ -918,7 +949,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </div>
       </div>
 
-      {/* Fullscreen Zoom Modal (Portal -> centered, Esc closes!) */}
+      {/* Fullscreen Zoom Modal */}
       <Modal
         open={zoomOpen && Boolean(activeAsset)}
         onClose={() => setZoomOpen(false)}
@@ -928,32 +959,29 @@ export const ResultView: React.FC<ResultViewProps> = ({
         {activeAsset && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 900, fontSize: 15 }}>拡大プレビュー（長押し保存もOK）</span>
+              <span style={{ fontWeight: 900, fontSize: 15 }}>
+                {cardTab === 'x' ? '𝕏ポスト用（Z世代認定免許証）' : 'ストーリー用（9:16 縦型カード）'}
+              </span>
               <button
                 type="button"
                 className="icon-btn"
-                style={{ minHeight: 36, padding: '4px 10px' }}
+                style={{ minHeight: 34, padding: '4px 9px' }}
                 onClick={() => setZoomOpen(false)}
                 aria-label="閉じる"
               >
-                <X size={15} />
+                <X size={16} />
               </button>
             </div>
-            <img
-              src={activeAsset.objectUrl}
-              alt="拡大されたシェアカード"
-              style={{
-                width: '100%',
-                maxHeight: '72vh',
-                objectFit: 'contain',
-                borderRadius: 12,
-                display: 'block',
-                margin: '0 auto',
-              }}
-            />
-            <button type="button" className="neo-btn neo-btn-sm" onClick={() => handleDownload(cardTab)}>
-              <Download size={16} aria-hidden="true" />
-              <span>この画像を保存する（PNG）</span>
+            <div style={{ maxHeight: '70vh', overflow: 'auto', display: 'flex', justifyContent: 'center' }}>
+              <img
+                src={activeAsset.objectUrl}
+                alt="拡大プレビュー"
+                style={{ maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain', borderRadius: 10 }}
+              />
+            </div>
+            <button type="button" className="neo-btn" onClick={() => handleDownload(cardTab)}>
+              <Download size={18} aria-hidden="true" />
+              <span>この高画質PNG画像を保存する</span>
             </button>
           </div>
         )}

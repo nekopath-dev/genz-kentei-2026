@@ -29,6 +29,12 @@ import {
   evaluateTop30,
   parseChallengeFromUrl,
 } from './utils/scoring';
+import {
+  calcLevelUpBonusPts,
+  calcQuizXpGain,
+  getLevelProgress,
+  LastXpEvent,
+} from './utils/level';
 import { playSoundOnChime, playTap, setSoundMuted } from './utils/sound';
 import {
   CollectionState,
@@ -99,6 +105,7 @@ export const App: React.FC = () => {
   const [collection, setCollection] = useState<CollectionState>(() => initialCollectionBundle.state);
   const [lastRewardPts, setLastRewardPts] = useState(0);
   const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
+  const [lastXpEvent, setLastXpEvent] = useState<LastXpEvent | null>(null);
   const [result, setResult] = useState<DiagnosisResult | null>(() => initialResult);
   const [prevScreenBeforeDict, setPrevScreenBeforeDict] = useState<Screen>('home');
   const [toast, setToast] = useState<string | null>(null);
@@ -289,13 +296,36 @@ export const App: React.FC = () => {
   const handleFinishQuiz = useCallback(
     (records: AnswerRecord[]) => {
       const diagnosed = evaluateQuiz(records, quizMode, nickname);
+      let freshCount = 0;
       if (quizMode === 'standard' || quizMode === 'hard') {
+        const seenBefore = loadSeenQuestionIds(quizMode);
+        freshCount = records.filter((r) => !seenBefore.has(r.question.id)).length;
         recordSeenQuestionIds(
           quizMode,
           records.map((r) => r.question.id),
           getModePoolCount(quizMode)
         );
+      } else {
+        freshCount = records.length;
       }
+
+      const prevXp = collection.xp ?? 0;
+      const xpBreakdown = calcQuizXpGain(records, quizMode, freshCount);
+      const nextXp = prevXp + xpBreakdown.total;
+      const prevLv = getLevelProgress(prevXp).level;
+      const nextLv = getLevelProgress(nextXp).level;
+      const levelUpBonusPts = calcLevelUpBonusPts(prevLv, nextLv);
+      setLastXpEvent({
+        prevXp,
+        nextXp,
+        gainedXp: xpBreakdown.total,
+        prevLevel: prevLv,
+        nextLevel: nextLv,
+        leveledUp: nextLv > prevLv,
+        levelUpBonusPts,
+        breakdown: xpBreakdown,
+      });
+
       setResult(diagnosed);
       saveLastResult(diagnosed);
       setMastery(recordModeClear(diagnosed));
@@ -303,7 +333,8 @@ export const App: React.FC = () => {
       const today = getTodayDateKey();
       const alreadyDaily = quizMode === 'daily' && collection.dailyQuizCompletedDate === today;
       const earnedPts =
-        quizMode === 'daily' ? (alreadyDaily ? 20 : 60) : quizMode === 'hard' ? 50 : 40;
+        (quizMode === 'daily' ? (alreadyDaily ? 20 : 60) : quizMode === 'hard' ? 50 : 40) +
+        levelUpBonusPts;
 
       const nextOwned = new Set(collection.ownedIds);
       const nextCounts = { ...collection.cardCounts };
@@ -325,6 +356,7 @@ export const App: React.FC = () => {
         ownedIds: Array.from(nextOwned),
         cardCounts: nextCounts,
         zPoints: collection.zPoints + earnedPts,
+        xp: nextXp,
         dailyQuizCompletedDate: quizMode === 'daily' ? today : collection.dailyQuizCompletedDate,
       });
 
@@ -338,11 +370,28 @@ export const App: React.FC = () => {
     (checked: Set<number>) => {
       playTap();
       const diagnosed = evaluateTop30(checked, nickname);
+      const prevXp = collection.xp ?? 0;
+      const xpBreakdown = calcQuizXpGain([], 'top30', 0);
+      const nextXp = prevXp + xpBreakdown.total;
+      const prevLv = getLevelProgress(prevXp).level;
+      const nextLv = getLevelProgress(nextXp).level;
+      const levelUpBonusPts = calcLevelUpBonusPts(prevLv, nextLv);
+      setLastXpEvent({
+        prevXp,
+        nextXp,
+        gainedXp: xpBreakdown.total,
+        prevLevel: prevLv,
+        nextLevel: nextLv,
+        leveledUp: nextLv > prevLv,
+        levelUpBonusPts,
+        breakdown: xpBreakdown,
+      });
+
       setResult(diagnosed);
       saveLastResult(diagnosed);
       setMastery(recordModeClear(diagnosed));
 
-      const earnedPts = 30;
+      const earnedPts = 30 + levelUpBonusPts;
       const nextOwned = new Set(collection.ownedIds);
       const nextCounts = { ...collection.cardCounts };
       let newlyUnlocked = 0;
@@ -364,6 +413,7 @@ export const App: React.FC = () => {
         ownedIds: Array.from(nextOwned),
         cardCounts: nextCounts,
         zPoints: collection.zPoints + earnedPts,
+        xp: nextXp,
       });
 
       setInProgress(false);
@@ -401,6 +451,7 @@ export const App: React.FC = () => {
 
   const allMastered = useMemo(() => isAllModesMastered(mastery), [mastery]);
   const ownedCount = useMemo(() => new Set(collection.ownedIds).size, [collection.ownedIds]);
+  const headerLevel = useMemo(() => getLevelProgress(collection.xp ?? 0), [collection.xp]);
   const isPlayingQuiz = screen === 'quiz' || screen === 'top30';
 
   const chooseSoundPreference = (enableSound: boolean) => {
@@ -464,8 +515,15 @@ export const App: React.FC = () => {
             )}
           </nav>
 
-          {/* Right Status (PT visible on BOTH Mobile & PC!) + Theme + Sound */}
+          {/* Right Status (Lv + PT visible on BOTH Mobile & PC!) + Theme + Sound */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span
+              className="status-chip mono-font"
+              title={`Lv.${headerLevel.level} ${headerLevel.title}（次まであと ${headerLevel.remainingXp} XP）`}
+              style={{ background: '#141414', color: '#C8FF2E', borderColor: '#141414', padding: '5px 9px' }}
+            >
+              Lv.{headerLevel.level}
+            </span>
             <button
               type="button"
               className="status-chip"
@@ -556,6 +614,7 @@ export const App: React.FC = () => {
               collection={collection}
               rewardPts={lastRewardPts}
               unlockedCardsCount={unlockedCardsCount}
+              lastXpEvent={lastXpEvent}
               remainingUnseenCount={
                 result.mode === 'standard' || result.mode === 'hard'
                   ? Math.max(0, getModePoolCount(result.mode) - loadSeenQuestionIds(result.mode).size)

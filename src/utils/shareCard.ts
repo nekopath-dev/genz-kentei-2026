@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import { AXES } from '../data/rankings';
 import { GenZArchetype } from '../data/archetypes';
 import { TrendCard } from '../data/cards';
+import { getLevelTitleAndStars } from './level';
 import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier } from './scoring';
 
 export interface RenderedCardAsset {
@@ -391,10 +392,12 @@ function getLicenseBandGradient(
 export async function renderLicenseCardAsset(
   result: DiagnosisResult,
   allMastered = false,
-  equippedCard: TrendCard | null = null
+  equippedCard: TrendCard | null = null,
+  level = 1,
+  challenge: ChallengeData | null = null
 ): Promise<RenderedCardAsset> {
   await ensureCanvasFonts(
-    `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${result.licenseCondition}${equippedCard?.item.name ?? ''}`
+    `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${result.licenseCondition}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}`
   );
 
   const W = 1200;
@@ -492,27 +495,39 @@ export async function renderLicenseCardAsset(
   ctx.fillText('Z世代認定免許証', pad + 28, pad + 59);
 
   // Tier Pill (clamped radius = height / 2 = 20!)
-  const tierText = result.licenseTier === 'gold' ? '★ 優良ゴールド免許' : result.licenseTierLabel;
+  const { stars } = getLevelTitleAndStars(level);
+  const starStr = stars > 0 ? ' ' + '★'.repeat(stars) : '';
+  const tierText =
+    challenge
+      ? result.purity > challenge.purity
+        ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利!`
+        : result.purity === challenge.purity
+          ? `⚔️ ${challenge.name}と完全ドロー!`
+          : `💀 ${challenge.name}に-${challenge.purity - result.purity}%敗北`
+      : result.licenseTier === 'gold'
+        ? `★ 優良ゴールド免許${starStr}`
+        : `${result.licenseTierLabel}${starStr}`;
+
   ctx.font = `900 17px ${fontSans}`;
-  const tierW = ctx.measureText(tierText).width + 34;
-  ctx.fillStyle = result.licenseTier === 'gold' ? '#141414' : '#FFFFFF';
+  const tierW = Math.min(350, ctx.measureText(tierText).width + 34);
+  ctx.fillStyle = challenge ? '#C80064' : result.licenseTier === 'gold' ? '#141414' : '#FFFFFF';
   roundRect(ctx, pad + 334, pad + 26, tierW, 40, 20);
   ctx.fill();
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = '#141414';
   ctx.stroke();
-  ctx.fillStyle = result.licenseTier === 'gold' ? '#FFE600' : '#141414';
+  ctx.fillStyle = challenge ? '#FFFFFF' : result.licenseTier === 'gold' ? '#FFE600' : '#141414';
   ctx.textAlign = 'center';
-  ctx.fillText(tierText, pad + 334 + tierW / 2, pad + 52);
+  drawFittedText(ctx, tierText, pad + 334 + tierW / 2, pad + 52, tierW - 18, 17, 13, '900', fontSans);
 
-  // Right serial code
-  const serialText = `TYPE:${result.archetype.code}  NO.${String(result.purity).padStart(3, '0')}`;
+  // Right level + type serial code
+  const serialText = `LV.${String(level).padStart(2, '0')}  TYPE:${result.archetype.code}`;
   ctx.fillStyle = '#141414';
-  roundRect(ctx, W - pad - 252, pad + 24, 224, 44, 12);
+  roundRect(ctx, W - pad - 266, pad + 24, 238, 44, 12);
   ctx.fill();
   ctx.fillStyle = '#C8FF2E';
   ctx.font = `800 17px ${fontMono}`;
-  ctx.fillText(serialText, W - pad - 140, pad + 52);
+  ctx.fillText(serialText, W - pad - 147, pad + 52);
   ctx.textAlign = 'left';
 
   // Left Portrait Column
@@ -1452,4 +1467,303 @@ export async function renderCompleteCardAsset(
   ctx.fillText(`${getShortShareDisplayUrl()}   #Z世代検定2026`, S / 2, 956);
 
   return canvasToAsset(canvas, `genz-complete-30-2026.png`);
+}
+
+/**
+ * 6. 📱 Instagram ストーリーズ専用「9:16 フルHD バズカード」（1080×1920）
+ * - 上下200〜240pxのストーリーUIセーフゾーンを厳守し、中央に主役要素を凝縮
+ * - 16タイプキャラ ＋ Lv ＋ 純度KPI ＋ レシート風○×ハイライト ＋ 相性◎/天敵 ＋ @メンション連鎖枠 ＋ 本物QR
+ */
+export async function renderStoryCardAsset(
+  result: DiagnosisResult,
+  equippedCard: TrendCard | null = null,
+  level = 1,
+  challenge: ChallengeData | null = null
+): Promise<RenderedCardAsset> {
+  await ensureCanvasFonts(
+    `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}次に挑戦してほしい友達をメンション`
+  );
+
+  const W = 1080;
+  const H = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable');
+
+  const fontSans = '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif';
+  const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
+  const fontMono = '"JetBrains Mono", monospace';
+  const arch = result.archetype;
+
+  // 1. Vibrant Story Backdrop (Safe-zone outer canvas)
+  const foil = ctx.createLinearGradient(0, 0, W, H);
+  if (equippedCard?.rarity === 'LR') {
+    foil.addColorStop(0, '#FF2E93');
+    foil.addColorStop(0.35, '#FFE600');
+    foil.addColorStop(0.68, '#C8FF2E');
+    foil.addColorStop(1, '#00D4FF');
+  } else if (equippedCard?.rarity === 'UR') {
+    foil.addColorStop(0, '#FFE600');
+    foil.addColorStop(0.5, '#FFB800');
+    foil.addColorStop(1, '#FF5EA8');
+  } else {
+    foil.addColorStop(0, arch.primaryColor);
+    foil.addColorStop(0.55, arch.accentColor);
+    foil.addColorStop(1, '#00D4FF');
+  }
+  ctx.fillStyle = foil;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle diagonal gloss stripes in background
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  for (let i = -H; i < W + H; i += 150) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 54, 0);
+    ctx.lineTo(i - 300, H);
+    ctx.lineTo(i - 354, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 2. Story Safe-Zone Card (y = 200 .. 1690 -> clears top Instagram profile bar & bottom reply bar!)
+  const cardX = 64;
+  const cardY = 200;
+  const cardW = W - cardX * 2;
+  const cardH = 1490;
+  const cx = W / 2;
+
+  ctx.fillStyle = '#141414';
+  roundRect(ctx, cardX + 14, cardY + 14, cardW, cardH, 38);
+  ctx.fill();
+
+  ctx.fillStyle = '#FFFDF5';
+  roundRect(ctx, cardX, cardY, cardW, cardH, 38);
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#141414';
+  ctx.stroke();
+
+  // Top Header Bar inside card
+  ctx.fillStyle = '#141414';
+  roundRect(ctx, cardX + 28, cardY + 28, cardW - 56, 72, 20);
+  ctx.fill();
+
+  ctx.fillStyle = '#C8FF2E';
+  ctx.font = `800 22px ${fontMono}`;
+  ctx.textAlign = 'left';
+  ctx.fillText('Z世代検定 2026 // STORY', cardX + 52, cardY + 72);
+
+  const rightHeaderLabel = challenge
+    ? result.purity > challenge.purity
+      ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利`
+      : result.purity === challenge.purity
+        ? `⚔️ ${challenge.name}とドロー`
+        : `💀 ${challenge.name}に-${challenge.purity - result.purity}%`
+    : `LV.${String(level).padStart(2, '0')}  ${result.gradeEmoji} ${result.grade}`;
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#FFE600';
+  drawFittedText(ctx, rightHeaderLabel, cardX + cardW - 52, cardY + 72, 410, 22, 16, '900', fontSans);
+  ctx.textAlign = 'left';
+
+  // 3. Hero Zone: Mascot + Code + Title + Tagline (stops thumbs in <1 second!)
+  drawArchetypeMascot(ctx, cx, cardY + 258, 128, arch);
+
+  // Code + Level Pill right under mascot
+  const codePillW = 310;
+  const codePillH = 52;
+  ctx.fillStyle = '#141414';
+  roundRect(ctx, cx - codePillW / 2, cardY + 362, codePillW, codePillH, 26);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.stroke();
+  ctx.fillStyle = '#FFE600';
+  ctx.font = `800 28px ${fontMono}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(`${arch.code}  /  LV.${String(level).padStart(2, '0')}`, cx, cardY + 398);
+
+  // Archetype Name & Tagline
+  ctx.fillStyle = '#141414';
+  drawFittedText(ctx, arch.name, cx, cardY + 480, cardW - 84, 54, 34, '400', fontDisplay);
+
+  ctx.fillStyle = '#C80064';
+  drawFittedText(ctx, formatTagline(arch.tagline), cx, cardY + 526, cardW - 88, 24, 17, '900', fontSans);
+
+  let yCursor = cardY + 556;
+
+  // Equipped Gacha Sticker (optional)
+  if (equippedCard) {
+    const eqW = cardW - 140;
+    const eqH = 48;
+    const eqGrad = ctx.createLinearGradient(cx - eqW / 2, yCursor, cx + eqW / 2, yCursor + eqH);
+    eqGrad.addColorStop(0, '#FFE600');
+    eqGrad.addColorStop(1, '#C8FF2E');
+    ctx.fillStyle = eqGrad;
+    roundRect(ctx, cx - eqW / 2, yCursor, eqW, eqH, 24);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#141414';
+    ctx.stroke();
+    ctx.fillStyle = '#141414';
+    drawFittedText(
+      ctx,
+      `${equippedCard.emoji} ★推し装備：[${equippedCard.rarity}] ${equippedCard.item.name}`,
+      cx,
+      yCursor + 32,
+      eqW - 28,
+      20,
+      15,
+      '900',
+      fontSans
+    );
+    yCursor += 66;
+  }
+
+  // 4. 3 Big KPI Boxes
+  const innerX = cardX + 36;
+  const innerW = cardW - 72;
+  const kpiGap = 16;
+  const kpiW = (innerW - kpiGap * 2) / 3;
+  const kpiH = 114;
+  const kpis = [
+    { label: 'Z世代純度', val: `${result.purity}%`, bg: '#141414', fg: '#C8FF2E', lfg: '#FFFFFF', isMono: true },
+    { label: 'Z世代偏差値', val: `${result.deviation}`, bg: '#FFE600', fg: '#141414', lfg: '#141414', isMono: true },
+    { label: 'トレンド感', val: result.trendEraLabel, bg: '#E0FAFF', fg: '#141414', lfg: '#141414', isMono: false },
+  ];
+
+  kpis.forEach((st, i) => {
+    const sx = innerX + i * (kpiW + kpiGap);
+    ctx.fillStyle = st.bg;
+    roundRect(ctx, sx, yCursor, kpiW, kpiH, 22);
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#141414';
+    ctx.stroke();
+    ctx.fillStyle = st.lfg;
+    ctx.font = `800 18px ${fontSans}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(st.label, sx + kpiW / 2, yCursor + 34);
+    ctx.fillStyle = st.fg;
+    drawFittedText(
+      ctx,
+      st.val,
+      sx + kpiW / 2,
+      yCursor + 88,
+      kpiW - 20,
+      st.isMono ? 44 : 25,
+      17,
+      '800',
+      st.isMono ? fontMono : fontSans
+    );
+  });
+
+  yCursor += kpiH + 22;
+
+  // 5. Receipt-Style Trend Log + Compatibility Panel (Triggers instant DM / ツッコミ!)
+  const mentionBoxH = 82;
+  const footerAreaH = 148;
+  const panelBottomY = cardY + cardH - footerAreaH - mentionBoxH - 36;
+  const panelH = Math.max(290, panelBottomY - yCursor);
+
+  ctx.fillStyle = '#FFFFFF';
+  roundRect(ctx, innerX, yCursor, innerW, panelH, 24);
+  ctx.fill();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = '#141414';
+  ctx.stroke();
+
+  // Panel header
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#666666';
+  ctx.font = `800 17px ${fontMono}`;
+  ctx.fillText(`RECEIPT LOG (${result.scoreCount}/${result.totalCount})`, innerX + 26, yCursor + 36);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = result.passed ? '#007A33' : '#C80064';
+  ctx.font = `900 18px ${fontSans}`;
+  ctx.fillText(result.viralHook, innerX + innerW - 26, yCursor + 36, innerW - 260);
+
+  // Pick up to 5–6 punchy highlight items (missed buzzwords first for maximum ツッコミ, then hits!)
+  const misses = result.receiptItems.filter((it) => !it.hit);
+  const hits = result.receiptItems.filter((it) => it.hit);
+  const maxLines = panelH >= 360 ? 6 : 5;
+  const pickedLog = [...misses.slice(0, 3), ...hits].slice(0, maxLines);
+
+  let rowY = yCursor + 72;
+  const rowStep = 38;
+  pickedLog.forEach((it) => {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = it.hit ? '#141414' : '#C80064';
+    ctx.font = `800 21px ${fontSans}`;
+    ctx.fillText(it.label, innerX + 26, rowY, innerW - 220);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = it.hit ? '#007A33' : '#C80064';
+    ctx.font = `800 19px ${fontMono}`;
+    ctx.fillText(it.hit ? it.rightText : '✕ 撃沈', innerX + innerW - 26, rowY);
+    rowY += rowStep;
+  });
+
+  // Dashed divider + Compatibility inside panel bottom
+  const compY = yCursor + panelH - 86;
+  ctx.save();
+  ctx.setLineDash([7, 7]);
+  ctx.strokeStyle = 'rgba(20, 20, 20, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(innerX + 24, compY);
+  ctx.lineTo(innerX + innerW - 24, compY);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#007A33';
+  ctx.font = `900 20px ${fontSans}`;
+  ctx.fillText(`💘 相性◎：${arch.bestPartnerName} (${arch.bestPartnerCode})`, innerX + 26, compY + 34, innerW - 52);
+  ctx.fillStyle = '#C80064';
+  ctx.fillText(`😈 天敵：${arch.frenemyName}`, innerX + 26, compY + 68, innerW - 52);
+
+  // 6. Baton-Relay Mention Box (Designed so users place Instagram @mention sticker right here!)
+  const mentionY = yCursor + panelH + 18;
+  ctx.fillStyle = '#FFF3B0';
+  roundRect(ctx, innerX, mentionY, innerW, mentionBoxH, 20);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#141414';
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#C80064';
+  ctx.font = `900 22px ${fontSans}`;
+  ctx.fillText('⚔️ 次に挑戦してほしい友達をメンション ▶ @______________', cx, mentionY + 50, innerW - 32);
+
+  // 7. Bottom Row: Player Info + Real Scannable QR!
+  const footY = cardY + cardH - 140;
+  const qrSize = 114;
+  drawQrCode(ctx, buildChallengeUrl(result), innerX + innerW - qrSize, footY, qrSize);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#141414';
+  drawFittedText(
+    ctx,
+    `🪪 ${result.nickname}（Lv.${level}）`,
+    innerX,
+    footY + 38,
+    innerW - qrSize - 24,
+    27,
+    18,
+    '900',
+    fontSans
+  );
+  ctx.fillStyle = '#555555';
+  ctx.font = `800 18px ${fontSans}`;
+  ctx.fillText('QRまたはリンクから1分で診断できるよ！', innerX, footY + 74, innerW - qrSize - 24);
+  ctx.fillStyle = '#141414';
+  ctx.font = `800 17px ${fontMono}`;
+  ctx.fillText(`${getShortShareDisplayUrl()}  #Z世代検定2026`, innerX, footY + 106, innerW - qrSize - 24);
+
+  return canvasToAsset(canvas, `genz-story-916-${arch.code}-${result.purity}pct.png`);
 }

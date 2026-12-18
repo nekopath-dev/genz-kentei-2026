@@ -26,6 +26,7 @@ import {
   DAILY_FREE_PULL_LIMIT,
   getRemainingFreePulls,
 } from '../utils/storage';
+import { calcLevelUpBonusPts, getLevelProgress } from '../utils/level';
 import { renderCompleteCardAsset, RenderedCardAsset } from '../utils/shareCard';
 import { playCorrect, playFanfare, playScanBeep, playTap } from '../utils/sound';
 import { Modal } from './Modal';
@@ -80,22 +81,32 @@ export const GachaView: React.FC<GachaViewProps> = ({
       const nextOwned = new Set(collection.ownedIds);
       const nextCounts = { ...collection.cardCounts };
       let dupeRefundTotal = 0;
+      let newCardsCount = 0;
 
       const detailed = cards.map((card) => {
         const isNew = !nextOwned.has(card.id);
+        if (isNew) newCardsCount += 1;
         nextOwned.add(card.id);
         nextCounts[card.id] = (nextCounts[card.id] ?? 0) + 1;
-        // Economy fix: ONLY duplicates refund small PT; new cards don't create infinite PT loop!
+        // Economy fix: ONLY duplicates refund small PT; new cards grant +25 XP!
         const refundPts = isNew ? 0 : RARITY_META[card.rarity].dupeRefundPts;
         dupeRefundTotal += refundPts;
         return { card, isNew, refundPts };
       });
 
+      const gainedXp = newCardsCount * 25;
+      const prevXp = collection.xp ?? 0;
+      const nextXp = prevXp + gainedXp;
+      const prevLv = getLevelProgress(prevXp).level;
+      const nextLv = getLevelProgress(nextXp).level;
+      const lvBonus = calcLevelUpBonusPts(prevLv, nextLv);
+
       const nextState: CollectionState = {
         ...collection,
         ownedIds: Array.from(nextOwned),
         cardCounts: nextCounts,
-        zPoints: Math.max(0, collection.zPoints - costPts + dupeRefundTotal),
+        zPoints: Math.max(0, collection.zPoints - costPts + dupeRefundTotal + lvBonus),
+        xp: nextXp,
         totalPulls: collection.totalPulls + count,
         dailyFreeDate: today,
         dailyFreeUsed: isDailyFree
@@ -112,7 +123,12 @@ export const GachaView: React.FC<GachaViewProps> = ({
       const parts: string[] = [];
       if (costPts > 0) parts.push(`-${costPts} PT`);
       else parts.push('本日無料枠');
-      if (dupeRefundTotal > 0) parts.push(`ダブり還元 +${dupeRefundTotal} PT`);
+      if (gainedXp > 0) parts.push(`+${gainedXp} XP`);
+      if (dupeRefundTotal > 0) parts.push(`還元 +${dupeRefundTotal} PT`);
+      if (nextLv > prevLv) {
+        parts.push(`🎉 Lv.${nextLv} UP (+${lvBonus}PT)`);
+        onToast(`🎉 LEVEL UP! Lv.${nextLv} 達成！ボーナス +${lvBonus} Z-PT！`);
+      }
       setLastDeltaLabel(parts.join(' ／ '));
 
       if (highest === 'LR' || highest === 'UR') {

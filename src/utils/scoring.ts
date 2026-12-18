@@ -472,7 +472,27 @@ export function parseChallengeFromUrl(): ChallengeData | null {
   }
 }
 
-export function buildShareText(result: DiagnosisResult, challenge?: ChallengeData | null): string {
+export type ShareCopyStyle = 'viral' | 'roast' | 'challenge' | 'archetype';
+
+export interface ShareCopyPresetMeta {
+  id: ShareCopyStyle;
+  label: string;
+  emoji: string;
+}
+
+export const SHARE_COPY_PRESETS: ShareCopyPresetMeta[] = [
+  { id: 'viral', label: '王道・煽り', emoji: '🔥' },
+  { id: 'roast', label: 'ツッコミ待ち', emoji: '😇' },
+  { id: 'challenge', label: '友達に挑戦状', emoji: '⚔️' },
+  { id: 'archetype', label: '相性募集', emoji: '💘' },
+];
+
+export function buildShareText(
+  result: DiagnosisResult,
+  challenge?: ChallengeData | null,
+  style: ShareCopyStyle = 'viral',
+  level = 1
+): string {
   const header =
     result.mode === 'hard'
       ? '【Z世代検定2026｜裏・激ムズ】'
@@ -482,7 +502,12 @@ export function buildShareText(result: DiagnosisResult, challenge?: ChallengeDat
           ? '【Z世代検定2026｜TOP30】'
           : '【Z世代検定2026】';
 
-  if (challenge) {
+  const lvTag = `Lv.${level}`;
+  const missed = result.receiptItems.find((r) => !r.hit);
+  const missedWord = missed ? missed.label.replace(/^Q\d+\s+/, '') : null;
+
+  // VS challenge reply overrides default when challenger exists and style is viral/challenge
+  if (challenge && (style === 'viral' || style === 'challenge')) {
     const diff = result.purity - challenge.purity;
     const vsLine =
       diff > 0
@@ -494,19 +519,75 @@ export function buildShareText(result: DiagnosisResult, challenge?: ChallengeDat
     return [
       header,
       vsLine,
-      `[${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%／偏差値${result.deviation}）`,
+      `${lvTag} [${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%）`,
+      `次は誰が挑戦する？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
+  if (style === 'roast') {
+    const line = missedWord
+      ? `「${missedWord}」が分からなくて無事滅😇`
+      : result.passed
+        ? `全問わかりすぎて逆にスマホ見すぎ疑惑ｗ`
+        : `2026年の流行ぜんぜん分からんくて健康脳確定したｗ`;
+    return [
+      `え、待って。Z世代検定やったら【${result.archetype.name}】だったんだけど合ってる？ｗ`,
+      `${line}（純度${result.purity}%・${lvTag}）`,
+      `フォロワーみんな何タイプだった？👇`,
+      `#Z世代検定2026`,
+    ].join('\n');
+  }
+
+  if (style === 'challenge') {
+    const targetCta =
+      result.purity >= 70
+        ? `私の記録【純度${result.purity}%／${result.grade}】超えたら勝ち⚔️`
+        : `この記録【純度${result.purity}%】なら余裕で勝てるはず…？⚔️`;
+    return [
+      `友達にマウント取りたい人これやってみて🔥`,
+      `${targetCta}`,
+      `${lvTag} [${result.archetype.code}] ${result.archetype.name}`,
+      `挑戦状から勝負待ってます👇`,
+      `#Z世代検定2026`,
+    ].join('\n');
+  }
+
+  if (style === 'archetype') {
+    return [
+      `私の2026年Z世代タイプは [${result.archetype.code}] ${result.archetype.name} でした🪪`,
+      `相性◎は「${result.archetype.bestPartnerName}」らしいんだけど周りにいる？👀`,
+      `純度${result.purity}%・偏差値${result.deviation}（${lvTag}）`,
+      `みんなも診断して教えて👇`,
+      `#Z世代検定2026`,
+    ].join('\n');
+  }
+
+  // Default: 'viral' (王道・煽り)
   const passLabel = result.passed ? '🎉合格' : '💀不合格';
-  const ctaLine = result.purity < 32 ? '逆にあなたは何問わかった？👇' : 'この記録、超えられる？👇';
+  const ctaLine =
+    result.purity < 35
+      ? '逆にあなたは何問わかる？👇'
+      : result.purity >= 85
+        ? 'この記録、超えられる猛者いる？👇'
+        : 'みんなは何%だった？👇';
 
   return [
-    `${header} ${passLabel}`,
+    `${header} ${passLabel}（${lvTag}）`,
     `[${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%／偏差値${result.deviation}）`,
     result.viralHook,
     ctaLine,
     `#Z世代検定2026`,
   ].join('\n');
+}
+
+export function buildStoryCaption(result: DiagnosisResult, level = 1): string {
+  const missed = result.receiptItems.find((r) => !r.hit);
+  const missedWord = missed ? missed.label.replace(/^Q\d+\s+/, '') : null;
+  const hook = missedWord
+    ? `「${missedWord}」で撃沈したｗ みんな分かる？`
+    : result.passed
+      ? `純度${result.purity}%で合格🔥 超えてみて！`
+      : `健康脳バレた😇 みんなもやってみて！`;
+  return `Z世代検定2026やったら [${result.archetype.code}] ${result.archetype.name}（Lv.${level}）だった🪪✨\n${hook}\nリンクから1分で診断できるよ👇\n#Z世代検定2026`;
 }
