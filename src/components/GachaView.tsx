@@ -67,7 +67,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const runPull = (count: number, costPts: number, isDailyFree: boolean, guaranteedNew = false) => {
     if (opening) return;
     if (!isDailyFree && collection.zPoints < costPts) {
-      onToast('Z-PTが足りません！検定クリア（+40〜60PT）や毎日のログボで貯めよう！');
+      onToast('Z-PTが足りません！検定クリア（+40〜60 Z-PT）や毎日のログボで貯めよう！');
       return;
     }
 
@@ -121,12 +121,12 @@ export const GachaView: React.FC<GachaViewProps> = ({
       setBurstKey((k) => k + 1);
 
       const parts: string[] = [];
-      if (costPts > 0) parts.push(`-${costPts} PT`);
+      if (costPts > 0) parts.push(`-${costPts} Z-PT`);
       else parts.push('本日無料枠');
       if (gainedXp > 0) parts.push(`+${gainedXp} XP`);
-      if (dupeRefundTotal > 0) parts.push(`還元 +${dupeRefundTotal} PT`);
+      if (dupeRefundTotal > 0) parts.push(`還元 +${dupeRefundTotal} Z-PT`);
       if (nextLv > prevLv) {
-        parts.push(`🎉 Lv.${nextLv} UP (+${lvBonus}PT)`);
+        parts.push(`🎉 Lv.${nextLv} UP (+${lvBonus} Z-PT)`);
         onToast(`🎉 LEVEL UP! Lv.${nextLv} 達成！ボーナス +${lvBonus} Z-PT！`);
       }
       setLastDeltaLabel(parts.join(' ／ '));
@@ -291,7 +291,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             className="soft-panel mono-font"
             style={{ padding: '7px 12px', textAlign: 'right' }}
           >
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>所持ポイント</div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>所持 Z-PT</div>
             <div style={{ fontSize: 16, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 4 }}>
               <Coins size={15} color="#B87A00" aria-hidden="true" />
               <span>{collection.zPoints} Z-PT</span>
@@ -394,7 +394,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                           : '💥 ビリビリッ…開封中!!'
                       : freeLeft > 0
                         ? `タップで無料開封（残${freeLeft}）`
-                        : 'タップで開封（15 PT）'}
+                        : 'タップで開封（15 Z-PT）'}
                   </div>
                 </div>
                 <div className="gacha-pack-crimp" aria-hidden="true" />
@@ -473,7 +473,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                             </span>
                           ) : (
                             <span className="mono-font" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                              +{refundPts}PT
+                              +{refundPts} Z-PT
                             </span>
                           )}
                         </div>
@@ -633,7 +633,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <div className="bar-fill" style={{ width: `${completePct}%`, background: '#10B981' }} />
           </div>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-            Z-PTは「検定クリア (+40〜60PT)」や「毎日ログボ (+30PT)」で貯まります！
+            Z-PTは「検定クリア (+40〜60 Z-PT)」や「毎日ログボ (+30 Z-PT)」で貯まります！
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 2 }}>
             <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenAlbum}>
@@ -655,7 +655,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             </span>
           </div>
           <p style={{ margin: '0 0 9px', fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-            ランキング順位と世代差をもとにレアリティを割り振っています。ダブり時のみPT還元されます。
+            ランキング順位と世代差をもとにレアリティを割り振っています。ダブり時のみ Z-PT が還元されます。
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
             {(['LR', 'UR', 'SSR', 'SR', 'R'] as Rarity[]).map((r) => {

@@ -9,6 +9,7 @@ import {
   Flag,
   Globe,
   Heart,
+  HourglassLow,
   Lightning,
   Play,
   PlayCircle,
@@ -17,6 +18,7 @@ import {
   Trophy,
   XCircle,
 } from '@phosphor-icons/react';
+import { AXES } from '../data/rankings';
 import { getTodayDateKey, QuizQuestion } from '../data/questions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
@@ -267,7 +269,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const urgent = hasSpeedLimit && speedStarted && !answered && timeLeft !== null && timeLeft <= 2.2;
 
   const displayPrompt = useRelaxedCopy && q.relaxedPrompt ? q.relaxedPrompt : q.prompt;
-  const displayBadge = useRelaxedCopy && q.relaxedBadge ? q.relaxedBadge : q.badge;
+  const axisMeta = AXES.find((a) => a.key === q.axis);
+  const categoryBadgeLabel = hasSpeedLimit
+    ? `${q.timeLimitSec}秒早押しボーナス`
+    : mode === 'hard'
+      ? `【裏】${axisMeta?.shortLabel ?? '深層トレンド'}`
+      : axisMeta
+        ? `${axisMeta.emoji} ${axisMeta.shortLabel}`
+        : q.badge;
   const correctSoFar = records.filter((r) => r.isCorrect).length;
   const liveBest = Math.max(bestSurvivalStreak, correctSoFar);
   const survivalStageLabel =
@@ -470,11 +479,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
               }}
             >
               {hasSpeedLimit && <Lightning size={13} weight="fill" aria-hidden="true" />}
-              {displayBadge}
+              {categoryBadgeLabel}
             </span>
-            <span className="sticker-tag" style={{ background: '#FFFFFF', color: '#121A18', fontSize: 11.5 }}>
-              {q.rankLabel}
-            </span>
+            {q.rankLabel && q.rankLabel !== categoryBadgeLabel && (
+              <span className="sticker-tag" style={{ background: '#FFFFFF', color: '#121A18', fontSize: 11.5 }}>
+                {q.rankLabel}
+              </span>
+            )}
           </div>
 
           {hasSpeedLimit && !speedStarted ? (
@@ -511,42 +522,48 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 {isSurvival ? '早押しボス問題！' : 'ラスト1問・早押しボーナス！'}
               </h1>
               <p style={{ margin: '0 0 18px', fontSize: 13.5, lineHeight: 1.65, fontWeight: 700, color: '#D6EDE5' }}>
-                この問題だけ制限時間 <strong className="mono-font" style={{ color: '#FDE68A', fontSize: 16 }}>{q.timeLimitSec}秒</strong>！
+                この最終問題だけ制限時間 <strong className="mono-font" style={{ color: '#FDE68A', fontSize: 16 }}>{q.timeLimitSec}秒</strong> の早押しを選べます！
                 <br />
-                ボタンを押すと問題が出てカウント開始します（素早く正解でボーナス！）
+                素早く正解すると純度＋2%ボーナス。ゆっくり解くこともできます。
               </p>
-              <button
-                type="button"
-                className="neo-btn"
-                style={{ maxWidth: 340, margin: '0 auto' }}
-                onClick={() => {
-                  playTap();
-                  setSpeedStarted(true);
-                }}
-              >
-                <Play size={18} weight="fill" aria-hidden="true" />
-                <span>最終問題をスタート！</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playTap();
-                  setSkipSpeedTimer(true);
-                }}
-                style={{
-                  marginTop: 12,
-                  background: 'none',
-                  border: 'none',
-                  color: '#BDBDC8',
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  textDecoration: 'underline',
-                  cursor: 'pointer',
-                  padding: '6px 10px',
-                }}
-              >
-                時間制限なしで普通に解く
-              </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340, margin: '0 auto' }}>
+                <button
+                  type="button"
+                  className="neo-btn"
+                  onClick={() => {
+                    playTap();
+                    setSpeedStarted(true);
+                  }}
+                >
+                  <Play size={18} weight="fill" aria-hidden="true" />
+                  <span>{q.timeLimitSec}秒早押しに挑戦する！</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTap();
+                    setSkipSpeedTimer(true);
+                  }}
+                  style={{
+                    minHeight: 44,
+                    padding: '10px 14px',
+                    borderRadius: 14,
+                    background: 'rgba(255,255,255,0.08)',
+                    border: '2px solid rgba(255,255,255,0.34)',
+                    color: '#ECFDF5',
+                    fontSize: 13.5,
+                    fontWeight: 900,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <HourglassLow size={16} aria-hidden="true" />
+                  <span>時間制限なしでじっくり解く</span>
+                </button>
+              </div>
             </div>
           ) : (
             <>

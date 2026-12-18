@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowSquareOut,
+  ClockCounterClockwise,
   Fire,
   Gift,
   Lock,
@@ -13,16 +15,39 @@ import {
 } from '@phosphor-icons/react';
 import { GAP_TOP10, TOP30_RANKING, TREND_DICTIONARY } from '../data/rankings';
 import { RARITY_META, Rarity, TREND_CARDS, TrendCard } from '../data/cards';
-import { CollectionState } from '../utils/storage';
+import { CollectionState, PlayMode, ResultHistoryEntry } from '../utils/storage';
 import { playTap } from '../utils/sound';
 import { Modal } from './Modal';
 
-export type DictTab = 'binder' | 'words' | 'gap' | 'top30';
+export type DictTab = 'binder' | 'history' | 'words' | 'gap' | 'top30';
+
+const HISTORY_MODE_LABEL: Record<PlayMode, string> = {
+  standard: 'ガチ10問',
+  hard: '裏・激ムズ',
+  daily: '今日の10問',
+  survival: 'サバイバル',
+  top30: 'TOP30診断',
+};
+
+function formatHistoryDate(iso: string): string {
+  try {
+    const d = new Date(iso);
+    const m = d.getMonth() + 1;
+    const day = d.getDate();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${m}/${day} ${hh}:${mm}`;
+  } catch {
+    return '';
+  }
+}
 
 interface DictionaryViewProps {
   collection: CollectionState;
+  history: ResultHistoryEntry[];
   initialTab?: DictTab;
   onEquipCard: (cardId: string | null) => void;
+  onOpenHistoryResult: (entry: ResultHistoryEntry) => void;
   onOpenGacha: () => void;
   onBack: () => void;
   onToast: (msg: string) => void;
@@ -30,8 +55,10 @@ interface DictionaryViewProps {
 
 export const DictionaryView: React.FC<DictionaryViewProps> = ({
   collection,
+  history,
   initialTab = 'binder',
   onEquipCard,
+  onOpenHistoryResult,
   onOpenGacha,
   onBack,
   onToast,
@@ -106,11 +133,12 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
       <div
         role="tablist"
-        aria-label="図鑑タブ"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}
+        aria-label="図鑑・履歴タブ"
+        className="dict-tab-bar"
       >
         {[
           { id: 'binder' as const, label: 'トレカ図鑑' },
+          { id: 'history' as const, label: `診断履歴 (${history.length})` },
           { id: 'words' as const, label: 'ワード解説' },
           { id: 'gap' as const, label: '世代差10' },
           { id: 'top30' as const, label: '総合TOP30' },
@@ -121,7 +149,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             role="tab"
             aria-selected={tab === t.id}
             className={`tab-btn ${tab === t.id ? 'active' : ''}`}
-            style={{ fontSize: 12, padding: '10px 4px' }}
+            style={{ fontSize: 12, padding: '10px 6px' }}
             onClick={() => {
               playTap();
               setTab(t.id);
@@ -131,6 +159,103 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           </button>
         ))}
       </div>
+
+      {/* TAB 2: Result History (Re-open ANY past diagnosis screen, analysis & share card!) */}
+      {tab === 'history' && (
+        <section role="tabpanel" className="neo-card" style={{ padding: '16px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15 }}>
+              <ClockCounterClockwise size={18} color="var(--pink-btn)" aria-hidden="true" />
+              <span>これまでの診断履歴（最新20件）</span>
+            </div>
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+              タップで結果画面・免許証を再表示
+            </span>
+          </div>
+
+          {history.length === 0 ? (
+            <div className="soft-panel" style={{ textAlign: 'center', padding: '26px 14px' }}>
+              <div style={{ fontSize: 14, fontWeight: 900, marginBottom: 6 }}>まだ診断履歴がありません</div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
+                検定を1回クリアすると、ここからいつでも結果画面や免許証を呼び出せます。
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {history.map((entry, idx) => {
+                const r = entry.result;
+                const isSurv = r.mode === 'survival';
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    className="history-row-btn"
+                    onClick={() => {
+                      playTap();
+                      onOpenHistoryResult(entry);
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
+                        {idx === 0 && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 900,
+                              background: 'var(--pink-btn)',
+                              color: '#FFFFFF',
+                              padding: '1px 7px',
+                              borderRadius: 999,
+                            }}
+                          >
+                            最新
+                          </span>
+                        )}
+                        <span
+                          style={{
+                            fontSize: 10.5,
+                            fontWeight: 900,
+                            background: '#121A18',
+                            color: '#4ADEAA',
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                          }}
+                        >
+                          {HISTORY_MODE_LABEL[r.mode]}
+                        </span>
+                        <span className="mono-font" style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                          {formatHistoryDate(entry.playedAt)}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.3 }}>
+                        {r.archetype.name}
+                        <span className="mono-font" style={{ fontSize: 11.5, marginLeft: 6, color: 'var(--ink-muted)' }}>
+                          ({r.archetype.code})
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)', marginTop: 2 }}>
+                        {r.nickname} ／ {r.grade} ／ {isSurv ? `🔥 ${r.survivalStreak ?? r.scoreCount}問突破` : `${r.scoreCount}/${r.totalCount}問正解`}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                          {isSurv ? '突破数' : 'Z世代純度'}
+                        </div>
+                        <div className="mono-font" style={{ fontSize: 19, fontWeight: 900, color: 'var(--green-text)', lineHeight: 1.1 }}>
+                          {isSurv ? `${r.survivalStreak ?? r.scoreCount}問` : `${r.purity}%`}
+                        </div>
+                      </div>
+                      <ArrowRight size={17} aria-hidden="true" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* TAB 1: Sequential No.01-30 Trading Card Binder with Owned Counts */}
       {tab === 'binder' && (

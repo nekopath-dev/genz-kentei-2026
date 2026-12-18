@@ -6,8 +6,9 @@ import {
   CaretDown,
   CheckCircle,
   CheckSquare,
+  ClockCounterClockwise,
   Fire,
-  HourglassLow,
+  IdentificationCard,
   Lightning,
   Play,
   Skull,
@@ -24,6 +25,7 @@ import {
   isAllModesMastered,
   MasteryBook,
   PlayMode,
+  ResultHistoryEntry,
   ThemeMode,
 } from '../utils/storage';
 
@@ -34,11 +36,12 @@ interface HomeViewProps {
   challenge: ChallengeData | null;
   mastery: MasteryBook;
   collection: CollectionState;
-  relaxedMode: boolean;
-  onToggleRelaxedMode: () => void;
+  latestHistory: ResultHistoryEntry | null;
+  historyCount: number;
+  onOpenLatestResult: () => void;
   onStartMode: (mode: PlayMode) => void;
   onOpenGacha: () => void;
-  onOpenDictionary: (tab?: 'binder' | 'words' | 'gap' | 'top30') => void;
+  onOpenDictionary: (tab?: 'binder' | 'history' | 'words' | 'gap' | 'top30') => void;
 }
 
 interface DanmakuSpec {
@@ -104,8 +107,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   challenge,
   mastery,
   collection,
-  relaxedMode,
-  onToggleRelaxedMode,
+  latestHistory,
+  historyCount,
+  onOpenLatestResult,
   onStartMode,
   onOpenDictionary,
 }) => {
@@ -304,24 +308,42 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </button>
 
           <p className="home-cta-note">{activeTheme.ctaNote}</p>
-
-          {selectedMode !== 'top30' && (
-            <div className="home-relaxed-inline">
-              <HourglassLow size={14} aria-hidden="true" />
-              <span>早押し時間制限なし（じっくり）</span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={relaxedMode}
-                onClick={onToggleRelaxedMode}
-                className={`home-switch ${relaxedMode ? 'on' : ''}`}
-                style={{ minHeight: 26, minWidth: 46, fontSize: 11 }}
-              >
-                {relaxedMode ? 'ON' : 'OFF'}
-              </button>
-            </div>
-          )}
         </section>
+
+        {/* Quick return to latest Result & History (visible only after playing at least once!) */}
+        {latestHistory && (
+          <div className="home-history-bar" aria-label="前回の診断結果">
+            <button
+              type="button"
+              className="home-history-main"
+              onClick={onOpenLatestResult}
+            >
+              <IdentificationCard size={19} color="var(--green-text)" aria-hidden="true" />
+              <div style={{ textAlign: 'left', minWidth: 0, flex: 1 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 900, color: 'var(--ink-muted)' }}>
+                  前回の結果をもう一度見る
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 900, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {latestHistory.result.archetype.name}（
+                  {latestHistory.result.mode === 'survival'
+                    ? `${latestHistory.result.survivalStreak ?? latestHistory.result.scoreCount}問突破`
+                    : `純度${latestHistory.result.purity}%`}
+                  ）
+                </div>
+              </div>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ minHeight: 38, padding: '6px 11px', fontSize: 12, flexShrink: 0 }}
+              onClick={() => onOpenDictionary('history')}
+            >
+              <ClockCounterClockwise size={15} aria-hidden="true" />
+              <span>履歴 ({historyCount})</span>
+            </button>
+          </div>
+        )}
 
         <div className="home-scroll-cue" aria-hidden="true">
           <CaretDown size={14} weight="bold" />

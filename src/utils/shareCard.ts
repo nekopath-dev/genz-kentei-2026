@@ -12,6 +12,30 @@ export interface RenderedCardAsset {
 }
 
 /**
+ * 装着アニメーションのハイライト枠をCanvas描画位置と0.0pxズレなく同期するための単一座標定義
+ */
+const LICENSE_W = 1200;
+const LICENSE_H = 675;
+const LICENSE_STICKER_RECT = { x: 80, y: 388, w: 258, h: 46 } as const;
+const STORY_W = 1080;
+const STORY_H = 1920;
+const STORY_STICKER_RECT = { x: 134, y: 756, w: 812, h: 50 } as const;
+
+export const LICENSE_STICKER_PCT = {
+  left: `${((LICENSE_STICKER_RECT.x / LICENSE_W) * 100).toFixed(2)}%`,
+  top: `${((LICENSE_STICKER_RECT.y / LICENSE_H) * 100).toFixed(2)}%`,
+  width: `${((LICENSE_STICKER_RECT.w / LICENSE_W) * 100).toFixed(2)}%`,
+  height: `${((LICENSE_STICKER_RECT.h / LICENSE_H) * 100).toFixed(2)}%`,
+};
+
+export const STORY_STICKER_PCT = {
+  left: `${((STORY_STICKER_RECT.x / STORY_W) * 100).toFixed(2)}%`,
+  top: `${((STORY_STICKER_RECT.y / STORY_H) * 100).toFixed(2)}%`,
+  width: `${((STORY_STICKER_RECT.w / STORY_W) * 100).toFixed(2)}%`,
+  height: `${((STORY_STICKER_RECT.h / STORY_H) * 100).toFixed(2)}%`,
+};
+
+/**
  * 半径を必ず Math.min(r, w/2, h/2) でクランプした安全な角丸矩形
  * （旧版で r=999 が高さの半分を超えて巨大な弧・黒い星形を描画していたバグを根本修正）
  */
@@ -75,18 +99,75 @@ function drawFittedText(
   ctx.fillText(text, x, y, maxWidth);
 }
 
-function drawSparkle(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, color: string) {
-  ctx.save();
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - size);
-  ctx.quadraticCurveTo(cx, cy, cx + size, cy);
-  ctx.quadraticCurveTo(cx, cy, cx, cy + size);
-  ctx.quadraticCurveTo(cx, cy, cx - size, cy);
-  ctx.quadraticCurveTo(cx, cy, cx, cy - size);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
+/**
+ * 横潰れさせずにフォント縮小→収まらない分だけ綺麗に「…」省略する描画（ステッカー文字切れ・潰れ防止）
+ */
+function drawCleanTruncatedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  baseSize: number,
+  minSize: number,
+  weight: string,
+  family: string
+) {
+  let size = baseSize;
+  while (size > minSize) {
+    ctx.font = `${weight} ${size}px ${family}`;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    size -= 0.5;
+  }
+  ctx.font = `${weight} ${size}px ${family}`;
+  if (ctx.measureText(text).width <= maxWidth) {
+    ctx.fillText(text, x, y);
+    return;
+  }
+  const chars = Array.from(text);
+  let out = text;
+  while (chars.length > 1) {
+    chars.pop();
+    const candidate = `${chars.join('')}…`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      out = candidate;
+      break;
+    }
+  }
+  ctx.fillText(out, x, y);
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+) {
+  const imgRatio = img.naturalWidth / Math.max(1, img.naturalHeight);
+  const boxRatio = w / h;
+  let sx = 0;
+  let sy = 0;
+  let sw = img.naturalWidth;
+  let sh = img.naturalHeight;
+  if (imgRatio > boxRatio) {
+    sw = img.naturalHeight * boxRatio;
+    sx = (img.naturalWidth - sw) / 2;
+  } else {
+    sh = img.naturalWidth / boxRatio;
+    sy = (img.naturalHeight - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
 }
 
 /**
@@ -130,199 +211,245 @@ function getShortShareDisplayUrl(): string {
 }
 
 /**
- * 16タイプ専用のY2Kポップ・キャラクターイラスト（ベクター描画）
+ * 本物の証明写真 × ストリートID風ポートレート描画（安っぽい丸顔クリップアートを卒業！）
+ * - ユーザーが自分のX/インスタ写真などを選んだ場合はそのまま証明写真枠へ綺麗にフィット
+ * - 未設定時は、証明写真スタジオ風の高さ目盛り＋ミニマルなエディトリアルシルエット＆属性ギアを描画
+ */
+function drawIdPhotoPortrait(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+  archetype: GenZArchetype,
+  customImg: HTMLImageElement | null = null
+) {
+  ctx.save();
+  roundRect(ctx, x, y, w, h, radius);
+  ctx.clip();
+
+  if (customImg) {
+    drawCoverImage(ctx, customImg, x, y, w, h);
+    // Subtle photographic gloss in upper-left
+    const gloss = ctx.createLinearGradient(x, y, x + w * 0.6, y + h * 0.5);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.18)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(x, y, w, h);
+  } else {
+    // 1. Real Japanese ID-photo booth studio backdrop (clean tinted sky/mint gradient)
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    if (archetype.group === 'god') {
+      bg.addColorStop(0, '#B9F5E3');
+      bg.addColorStop(1, '#5EEAD4');
+    } else if (archetype.group === 'active') {
+      bg.addColorStop(0, '#D8F1FF');
+      bg.addColorStop(1, '#93C5FD');
+    } else if (archetype.group === 'retro') {
+      bg.addColorStop(0, '#FCE7F3');
+      bg.addColorStop(1, '#F9A8D4');
+    } else {
+      bg.addColorStop(0, '#E0F7FA');
+      bg.addColorStop(1, '#A7F3D0');
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    // 2. Subtle graphic studio dot-grid & diagonal stripe
+    ctx.fillStyle = 'rgba(18, 26, 24, 0.06)';
+    for (let gy = y + 14; gy < y + h; gy += 16) {
+      for (let gx = x + 14; gx < x + w - 26; gx += 16) {
+        ctx.fillRect(gx, gy, 2, 2);
+      }
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y + h * 0.42);
+    ctx.lineTo(x + w * 0.72, y - 10);
+    ctx.lineTo(x + w * 0.94, y - 10);
+    ctx.lineTo(x - 10, y + h * 0.64);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Official ID-booth height measurement scale ticks on right margin
+    ctx.strokeStyle = 'rgba(18, 26, 24, 0.24)';
+    ctx.fillStyle = 'rgba(18, 26, 24, 0.38)';
+    ctx.lineWidth = 1.4;
+    ctx.font = '800 9px "JetBrains Mono", monospace';
+    ctx.textAlign = 'right';
+    const marks = ['180', '170', '160', '150'];
+    marks.forEach((m, idx) => {
+      const my = y + h * (0.2 + idx * 0.21);
+      ctx.beginPath();
+      ctx.moveTo(x + w - 16, my);
+      ctx.lineTo(x + w - 4, my);
+      ctx.stroke();
+      ctx.fillText(m, x + w - 19, my + 3);
+    });
+    ctx.textAlign = 'left';
+
+    // 4. Clean editorial silhouette bust (minimalist streetwear graphic portrait)
+    const cx = x + w * 0.47;
+    const headCy = y + h * 0.42;
+    const headR = Math.min(w, h) * 0.215;
+
+    // Accent halo ring behind silhouette
+    ctx.fillStyle = archetype.primaryColor;
+    ctx.globalAlpha = 0.22;
+    ctx.beginPath();
+    ctx.arc(cx, headCy + 4, headR * 1.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Stylized shoulders / hoodie bust
+    ctx.fillStyle = '#121A18';
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.4, y + h + 6);
+    ctx.quadraticCurveTo(cx - w * 0.37, y + h * 0.66, cx - headR * 0.56, y + h * 0.64);
+    ctx.lineTo(cx + headR * 0.56, y + h * 0.64);
+    ctx.quadraticCurveTo(cx + w * 0.37, y + h * 0.66, cx + w * 0.4, y + h + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Accent streetwear collar / tee V-stripe
+    ctx.fillStyle = archetype.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(cx - headR * 0.44, y + h * 0.65);
+    ctx.lineTo(cx, y + h * 0.84);
+    ctx.lineTo(cx + headR * 0.44, y + h * 0.65);
+    ctx.closePath();
+    ctx.fill();
+
+    // Neck + crisp flat graphic head silhouette
+    ctx.fillStyle = '#121A18';
+    ctx.fillRect(cx - headR * 0.28, headCy + headR * 0.68, headR * 0.56, headR * 0.52);
+
+    ctx.beginPath();
+    ctx.ellipse(cx, headCy, headR * 0.94, headR * 1.04, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rim highlight on silhouette edge (gives editorial pop instead of flat blob)
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(2, w * 0.011);
+    ctx.beginPath();
+    ctx.arc(cx, headCy, headR * 0.96, Math.PI * 1.08, Math.PI * 1.62);
+    ctx.stroke();
+
+    // Archetype-specific sleek geometric street accessory (visor / headphones / crown / bolt / star)
+    if (
+      archetype.motif === 'radar-glasses' ||
+      archetype.motif === 'clock-zen' ||
+      archetype.motif === 'fast-forward' ||
+      archetype.motif === 'lightning-bolt'
+    ) {
+      // Sleek cyber-street visor sunglasses
+      const vx = cx - headR * 0.92;
+      const vy = headCy - headR * 0.16;
+      const vw = headR * 1.84;
+      const vh = headR * 0.48;
+      ctx.fillStyle = archetype.accentColor;
+      roundRect(ctx, vx, vy, vw, vh, 8);
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(vx + vw * 0.16, vy + 3);
+      ctx.lineTo(vx + vw * 0.34, vy + 3);
+      ctx.lineTo(vx + vw * 0.22, vy + vh - 3);
+      ctx.lineTo(vx + vw * 0.06, vy + vh - 3);
+      ctx.closePath();
+      ctx.fill();
+    } else if (archetype.motif === 'galaxy-crown' || archetype.motif === 'crown-phone') {
+      // Minimal geometric gold crown hovering cleanly above silhouette
+      ctx.fillStyle = '#FDE68A';
+      ctx.strokeStyle = '#121A18';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - headR * 0.62, headCy - headR * 0.98);
+      ctx.lineTo(cx - headR * 0.72, headCy - headR * 1.48);
+      ctx.lineTo(cx - headR * 0.24, headCy - headR * 1.18);
+      ctx.lineTo(cx, headCy - headR * 1.56);
+      ctx.lineTo(cx + headR * 0.24, headCy - headR * 1.18);
+      ctx.lineTo(cx + headR * 0.72, headCy - headR * 1.48);
+      ctx.lineTo(cx + headR * 0.62, headCy - headR * 0.98);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (archetype.motif === 'gamepad-cat' || archetype.motif === 'night-owl') {
+      // Sleek cyber cat-ear headset
+      ctx.fillStyle = archetype.primaryColor;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - headR * 0.78, headCy - headR * 0.64);
+      ctx.lineTo(cx - headR * 0.96, headCy - headR * 1.32);
+      ctx.lineTo(cx - headR * 0.22, headCy - headR * 0.96);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + headR * 0.78, headCy - headR * 0.64);
+      ctx.lineTo(cx + headR * 0.96, headCy - headR * 1.32);
+      ctx.lineTo(cx + headR * 0.22, headCy - headR * 0.96);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Studio over-ear headphones (iconic Gen-Z streetwear motif!)
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = Math.max(4.5, headR * 0.14);
+      ctx.beginPath();
+      ctx.arc(cx, headCy - headR * 0.04, headR * 1.16, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+      ctx.fillStyle = archetype.primaryColor;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.2;
+      roundRect(ctx, cx - headR * 1.28, headCy - headR * 0.26, headR * 0.34, headR * 0.64, 8);
+      ctx.fill();
+      ctx.stroke();
+      roundRect(ctx, cx + headR * 0.94, headCy - headR * 0.26, headR * 0.34, headR * 0.64, 8);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 5. Crisp bottom-left Type Monogram Tag inside photo booth
+    const tagH = Math.max(20, Math.round(h * 0.115));
+    const tagW = Math.min(w - 20, Math.round(w * 0.56));
+    ctx.fillStyle = 'rgba(18, 26, 24, 0.9)';
+    roundRect(ctx, x + 10, y + h - tagH - 10, tagW, tagH, 7);
+    ctx.fill();
+    ctx.fillStyle = '#4ADEAA';
+    ctx.font = `800 ${Math.max(10, Math.round(tagH * 0.54))}px "JetBrains Mono", monospace`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`ID // ${archetype.code}`, x + 18, y + h - 10 - tagH * 0.3);
+  }
+
+  ctx.restore();
+
+  // Crisp outer photo frame border
+  ctx.save();
+  roundRect(ctx, x, y, w, h, radius);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = '#121A18';
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * 旧カード互換用（16タイプSVG以外の補助描画）
  */
 function drawArchetypeMascot(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   r: number,
-  archetype: GenZArchetype
+  archetype: GenZArchetype,
+  customImg: HTMLImageElement | null = null
 ) {
-  ctx.save();
-
-  // Clipped backdrop circle
-  const aura = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
-  aura.addColorStop(0, '#FFFFFF');
-  aura.addColorStop(0.68, archetype.accentColor);
-  aura.addColorStop(1, archetype.primaryColor);
-  ctx.fillStyle = aura;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineWidth = Math.max(3, r * 0.055);
-  ctx.strokeStyle = '#141414';
-  ctx.stroke();
-
-  // Confine internal sparkles inside circle
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
-  ctx.clip();
-  drawSparkle(ctx, cx - r * 0.64, cy - r * 0.52, r * 0.14, '#FFFFFF');
-  drawSparkle(ctx, cx + r * 0.62, cy - r * 0.44, r * 0.12, '#FFE600');
-  drawSparkle(ctx, cx + r * 0.55, cy + r * 0.52, r * 0.1, '#FFFFFF');
-  ctx.restore();
-
-  const headR = r * 0.54;
-  const hy = cy + r * 0.1;
-
-  ctx.lineWidth = Math.max(2.5, r * 0.045);
-  ctx.strokeStyle = '#141414';
-
-  // Headgear
-  if (archetype.motif === 'gamepad-cat' || archetype.motif === 'night-owl') {
-    ctx.fillStyle = archetype.primaryColor;
-    ctx.beginPath();
-    ctx.moveTo(cx - headR * 0.8, hy - headR * 0.35);
-    ctx.lineTo(cx - headR * 0.92, hy - headR * 1.08);
-    ctx.lineTo(cx - headR * 0.24, hy - headR * 0.82);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(cx + headR * 0.8, hy - headR * 0.35);
-    ctx.lineTo(cx + headR * 0.92, hy - headR * 1.08);
-    ctx.lineTo(cx + headR * 0.24, hy - headR * 0.82);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (archetype.motif === 'dino-book') {
-    ctx.fillStyle = '#C8FF2E';
-    for (let i = -1; i <= 1; i++) {
-      ctx.beginPath();
-      ctx.arc(cx + i * headR * 0.42, hy - headR * 0.9, headR * 0.19, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-  } else if (archetype.motif === 'galaxy-crown' || archetype.motif === 'crown-phone') {
-    ctx.fillStyle = '#FFE600';
-    ctx.beginPath();
-    ctx.moveTo(cx - headR * 0.5, hy - headR * 0.78);
-    ctx.lineTo(cx - headR * 0.58, hy - headR * 1.2);
-    ctx.lineTo(cx - headR * 0.18, hy - headR * 0.95);
-    ctx.lineTo(cx, hy - headR * 1.28);
-    ctx.lineTo(cx + headR * 0.18, hy - headR * 0.95);
-    ctx.lineTo(cx + headR * 0.58, hy - headR * 1.2);
-    ctx.lineTo(cx + headR * 0.5, hy - headR * 0.78);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (archetype.motif === 'fast-forward' || archetype.motif === 'lightning-bolt') {
-    ctx.fillStyle = '#FFE600';
-    ctx.beginPath();
-    ctx.moveTo(cx + headR * 0.04, hy - headR * 0.84);
-    ctx.lineTo(cx - headR * 0.18, hy - headR * 1.22);
-    ctx.lineTo(cx + headR * 0.1, hy - headR * 1.14);
-    ctx.lineTo(cx - headR * 0.02, hy - headR * 1.4);
-    ctx.lineTo(cx + headR * 0.32, hy - headR * 1.02);
-    ctx.lineTo(cx + headR * 0.1, hy - headR * 1.04);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (archetype.motif === 'donut-sparkle' || archetype.motif === 'mirror-compact') {
-    ctx.fillStyle = '#FF2E93';
-    ctx.beginPath();
-    ctx.ellipse(cx - headR * 0.3, hy - headR * 0.94, headR * 0.3, headR * 0.17, -0.22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(cx + headR * 0.3, hy - headR * 0.94, headR * 0.3, headR * 0.17, 0.22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#FFE600';
-    ctx.beginPath();
-    ctx.arc(cx, hy - headR * 0.94, headR * 0.13, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    ctx.strokeStyle = '#141414';
-    ctx.lineWidth = Math.max(4, r * 0.075);
-    ctx.beginPath();
-    ctx.arc(cx, hy - headR * 0.05, headR * 1.04, Math.PI * 1.12, Math.PI * 1.88);
-    ctx.stroke();
-    ctx.fillStyle = archetype.accentColor;
-    ctx.lineWidth = Math.max(2.5, r * 0.042);
-    roundRect(ctx, cx - headR * 1.14, hy - headR * 0.26, headR * 0.24, headR * 0.52, 8);
-    ctx.fill();
-    ctx.stroke();
-    roundRect(ctx, cx + headR * 0.9, hy - headR * 0.26, headR * 0.24, headR * 0.52, 8);
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Head
-  ctx.fillStyle = '#FFFFFF';
-  ctx.lineWidth = Math.max(3, r * 0.05);
-  ctx.strokeStyle = '#141414';
-  ctx.beginPath();
-  ctx.arc(cx, hy, headR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Blush
-  ctx.fillStyle = 'rgba(255, 46, 147, 0.28)';
-  ctx.beginPath();
-  ctx.ellipse(cx - headR * 0.52, hy + headR * 0.18, headR * 0.19, headR * 0.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.ellipse(cx + headR * 0.52, hy + headR * 0.18, headR * 0.19, headR * 0.1, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Eyes
-  ctx.fillStyle = '#141414';
-  if (archetype.motif === 'radar-glasses' || archetype.motif === 'clock-zen') {
-    roundRect(ctx, cx - headR * 0.64, hy - headR * 0.24, headR * 0.52, headR * 0.34, 6);
-    ctx.fill();
-    roundRect(ctx, cx + headR * 0.12, hy - headR * 0.24, headR * 0.52, headR * 0.34, 6);
-    ctx.fill();
-    ctx.fillRect(cx - headR * 0.14, hy - headR * 0.12, headR * 0.28, headR * 0.08);
-    ctx.fillStyle = archetype.accentColor;
-    ctx.fillRect(cx - headR * 0.54, hy - headR * 0.16, headR * 0.15, headR * 0.07);
-    ctx.fillRect(cx + headR * 0.22, hy - headR * 0.16, headR * 0.15, headR * 0.07);
-  } else if (archetype.motif === 'lightstick' || archetype.motif === 'heart-star') {
-    drawSparkle(ctx, cx - headR * 0.34, hy - headR * 0.08, headR * 0.21, '#141414');
-    drawSparkle(ctx, cx + headR * 0.34, hy - headR * 0.08, headR * 0.21, '#141414');
-    drawSparkle(ctx, cx - headR * 0.34, hy - headR * 0.08, headR * 0.09, '#FFE600');
-    drawSparkle(ctx, cx + headR * 0.34, hy - headR * 0.08, headR * 0.09, '#FFE600');
-  } else {
-    ctx.beginPath();
-    ctx.ellipse(cx - headR * 0.34, hy - headR * 0.08, headR * 0.12, headR * 0.16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(cx + headR * 0.34, hy - headR * 0.08, headR * 0.12, headR * 0.16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(cx - headR * 0.38, hy - headR * 0.13, headR * 0.05, 0, Math.PI * 2);
-    ctx.arc(cx + headR * 0.3, hy - headR * 0.13, headR * 0.05, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Mouth
-  ctx.strokeStyle = '#141414';
-  ctx.lineWidth = Math.max(2.5, r * 0.044);
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  if (archetype.group === 'god') {
-    ctx.fillStyle = '#FF2E93';
-    ctx.arc(cx, hy + headR * 0.2, headR * 0.2, 0, Math.PI);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (archetype.group === 'retro') {
-    ctx.arc(cx, hy + headR * 0.24, headR * 0.15, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-  } else {
-    ctx.arc(cx - headR * 0.1, hy + headR * 0.22, headR * 0.1, 0, Math.PI);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx + headR * 0.1, hy + headR * 0.22, headR * 0.1, 0, Math.PI);
-    ctx.stroke();
-  }
-
-  ctx.restore();
+  drawIdPhotoPortrait(ctx, cx - r, cy - r, r * 2, r * 2, Math.round(r * 0.32), archetype, customImg);
 }
 
 function canvasToAsset(canvas: HTMLCanvasElement, filename: string): Promise<RenderedCardAsset> {
@@ -394,14 +521,18 @@ export async function renderLicenseCardAsset(
   allMastered = false,
   equippedCard: TrendCard | null = null,
   level = 1,
-  challenge: ChallengeData | null = null
+  challenge: ChallengeData | null = null,
+  customAvatarUrl: string | null = null
 ): Promise<RenderedCardAsset> {
-  await ensureCanvasFonts(
-    `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${result.licenseCondition}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}`
-  );
+  const [customImg] = await Promise.all([
+    customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
+    ensureCanvasFonts(
+      `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${result.licenseCondition}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}`
+    ),
+  ]);
 
-  const W = 1200;
-  const H = 675;
+  const W = LICENSE_W;
+  const H = LICENSE_H;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -546,63 +677,90 @@ export async function renderLicenseCardAsset(
   ctx.strokeStyle = '#121A18';
   ctx.stroke();
 
-  // Mascot portrait
-  drawArchetypeMascot(ctx, leftX + photoW / 2, contentY + 132, 92, result.archetype);
+  // Editorial ID Photo Portrait (supports custom user photo OR sharp Neo-Tokyo ID silhouette!)
+  drawIdPhotoPortrait(
+    ctx,
+    leftX + 20,
+    contentY + 18,
+    photoW - 40,
+    208,
+    16,
+    result.archetype,
+    customImg
+  );
 
   // Red Stamp at Top-Right of photo frame
   ctx.save();
-  ctx.translate(leftX + photoW - 44, contentY + 42);
+  ctx.translate(leftX + photoW - 38, contentY + 38);
   ctx.rotate(0.14);
-  ctx.fillStyle = 'rgba(200, 0, 100, 0.11)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
   ctx.beginPath();
-  ctx.arc(0, 0, 38, 0, Math.PI * 2);
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(200, 0, 100, 0.12)';
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#C80064';
   ctx.stroke();
   ctx.fillStyle = '#C80064';
-  ctx.font = `900 15px ${fontSans}`;
+  ctx.font = `900 14px ${fontSans}`;
   ctx.textAlign = 'center';
   ctx.fillText(allMastered ? '3冠' : result.passed ? '検定' : '健康脳', 0, -2);
-  ctx.fillText(allMastered ? '制覇' : result.passed ? '合格' : '認定', 0, 17);
+  ctx.fillText(allMastered ? '制覇' : result.passed ? '合格' : '認定', 0, 15);
   ctx.restore();
 
-  // Equipped Gacha Card visual sticker badge right on bottom-left of portrait frame!
+  // Equipped Gacha Card visual sticker badge (2-zone crisp design — NEVER squishes or overflows!)
   if (equippedCard) {
     ctx.save();
-    const sx = leftX + 14;
-    const sy = contentY + 236;
-    const sw = photoW - 28;
-    const sh = 46;
+    const { x: sx, y: sy, w: sw, h: sh } = LICENSE_STICKER_RECT;
     const eqGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
     if (equippedCard.rarity === 'LR') {
-      eqGrad.addColorStop(0, '#FF2E93');
-      eqGrad.addColorStop(0.5, '#FFE600');
-      eqGrad.addColorStop(1, '#00D4FF');
+      eqGrad.addColorStop(0, '#FF3B8D');
+      eqGrad.addColorStop(0.5, '#FDE68A');
+      eqGrad.addColorStop(1, '#4ADEAA');
     } else if (equippedCard.rarity === 'UR') {
-      eqGrad.addColorStop(0, '#FFE600');
-      eqGrad.addColorStop(1, '#FFB800');
+      eqGrad.addColorStop(0, '#FDE68A');
+      eqGrad.addColorStop(1, '#FBBF24');
+    } else if (equippedCard.rarity === 'SSR') {
+      eqGrad.addColorStop(0, '#F9A8D4');
+      eqGrad.addColorStop(1, '#C4B5FD');
     } else {
-      eqGrad.addColorStop(0, '#C8FF2E');
-      eqGrad.addColorStop(1, '#7BF1A8');
+      eqGrad.addColorStop(0, '#A7F3D0');
+      eqGrad.addColorStop(1, '#6EE7B7');
     }
     ctx.fillStyle = eqGrad;
     roundRect(ctx, sx, sy, sw, sh, 12);
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#141414';
+    ctx.strokeStyle = '#121A18';
     ctx.stroke();
 
+    // Left dark rarity pill (fixed 46px width)
+    const pillW = 46;
+    const pillH = 28;
+    const pillX = sx + 8;
+    const pillY = sy + (sh - pillH) / 2;
+    ctx.fillStyle = '#121A18';
+    roundRect(ctx, pillX, pillY, pillW, pillH, 7);
+    ctx.fill();
+    ctx.fillStyle = equippedCard.rarity === 'LR' || equippedCard.rarity === 'UR' ? '#FDE68A' : '#4ADEAA';
+    ctx.font = `800 13px ${fontMono}`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#141414';
-    drawFittedText(
+    ctx.fillText(equippedCard.rarity, pillX + pillW / 2, pillY + 19);
+
+    // Right card name slot (generous 188px width, ZERO horizontal distortion!)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#121A18';
+    drawCleanTruncatedText(
       ctx,
-      `${equippedCard.emoji} ★推し[${equippedCard.rarity}] ${equippedCard.item.name}`,
-      sx + sw / 2,
+      `${equippedCard.emoji} ${equippedCard.item.name}`,
+      pillX + pillW + 8,
       sy + 29,
-      sw - 18,
-      16,
-      12,
+      sw - pillW - 24,
+      15.5,
+      11.5,
       '900',
       fontSans
     );
@@ -759,18 +917,14 @@ export async function renderLicenseCardAsset(
   // Scannable QR linking to Challenge URL!
   drawQrCode(ctx, buildChallengeUrl(result), rightX + condW + 16, condY, qrSize);
 
-  // Footer
+  // Footer (Clean ID bar — NO survey citation text on the share card!)
   const footerY = H - pad - 18;
-  ctx.fillStyle = '#555555';
-  ctx.font = `700 13px ${fontSans}`;
-  ctx.fillText(
-    '調査データ引用：サイバーエージェント次世代生活研究所 2026（非公式エンタメ検定）',
-    leftX,
-    footerY
-  );
+  ctx.fillStyle = '#526560';
+  ctx.font = `800 13px ${fontMono}`;
+  ctx.fillText('GEN-Z LICENSE // 2026', leftX, footerY);
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   ctx.font = `800 14px ${fontMono}`;
   ctx.fillText(`${getShortShareDisplayUrl()}  #Z世代検定2026`, W - pad - 32, footerY);
   ctx.textAlign = 'left';
@@ -1487,14 +1641,18 @@ export async function renderStoryCardAsset(
   result: DiagnosisResult,
   equippedCard: TrendCard | null = null,
   level = 1,
-  challenge: ChallengeData | null = null
+  challenge: ChallengeData | null = null,
+  customAvatarUrl: string | null = null
 ): Promise<RenderedCardAsset> {
-  await ensureCanvasFonts(
-    `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}次に挑戦してほしい友達をメンション`
-  );
+  const [customImg] = await Promise.all([
+    customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
+    ensureCanvasFonts(
+      `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}次に挑戦してほしい友達をメンション`
+    ),
+  ]);
 
-  const W = 1080;
-  const H = 1920;
+  const W = STORY_W;
+  const H = STORY_H;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -1585,8 +1743,8 @@ export async function renderStoryCardAsset(
   drawFittedText(ctx, rightHeaderLabel, cardX + cardW - 52, cardY + 72, 410, 22, 16, '900', fontSans);
   ctx.textAlign = 'left';
 
-  // 3. Hero Zone: Mascot + Code + Title + Tagline (stops thumbs in <1 second!)
-  drawArchetypeMascot(ctx, cx, cardY + 258, 128, arch);
+  // 3. Hero Zone: Editorial ID Portrait (or custom photo!) + Code + Title + Tagline
+  drawIdPhotoPortrait(ctx, cx - 122, cardY + 124, 244, 244, 34, arch, customImg);
 
   // Code + Level Pill right under mascot
   const codePillW = 310;
@@ -1611,32 +1769,52 @@ export async function renderStoryCardAsset(
 
   let yCursor = cardY + 556;
 
-  // Equipped Gacha Sticker (optional)
+  // Equipped Gacha Sticker (exact STORY_STICKER_RECT coords & crisp 2-zone badge!)
   if (equippedCard) {
-    const eqW = cardW - 140;
-    const eqH = 48;
-    const eqGrad = ctx.createLinearGradient(cx - eqW / 2, yCursor, cx + eqW / 2, yCursor + eqH);
-    eqGrad.addColorStop(0, '#FDE68A');
-    eqGrad.addColorStop(1, '#4ADEAA');
+    const { x: eqX, y: eqY, w: eqW, h: eqH } = STORY_STICKER_RECT;
+    const eqGrad = ctx.createLinearGradient(eqX, eqY, eqX + eqW, eqY + eqH);
+    if (equippedCard.rarity === 'LR') {
+      eqGrad.addColorStop(0, '#FF3B8D');
+      eqGrad.addColorStop(0.5, '#FDE68A');
+      eqGrad.addColorStop(1, '#4ADEAA');
+    } else if (equippedCard.rarity === 'UR') {
+      eqGrad.addColorStop(0, '#FDE68A');
+      eqGrad.addColorStop(1, '#FBBF24');
+    } else {
+      eqGrad.addColorStop(0, '#A7F3D0');
+      eqGrad.addColorStop(1, '#4ADEAA');
+    }
     ctx.fillStyle = eqGrad;
-    roundRect(ctx, cx - eqW / 2, yCursor, eqW, eqH, 24);
+    roundRect(ctx, eqX, eqY, eqW, eqH, 25);
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#121A18';
     ctx.stroke();
+
+    const pillW = 78;
+    const pillH = 32;
     ctx.fillStyle = '#121A18';
-    drawFittedText(
+    roundRect(ctx, eqX + 12, eqY + (eqH - pillH) / 2, pillW, pillH, 16);
+    ctx.fill();
+    ctx.fillStyle = equippedCard.rarity === 'LR' || equippedCard.rarity === 'UR' ? '#FDE68A' : '#4ADEAA';
+    ctx.font = `800 18px ${fontMono}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(equippedCard.rarity, eqX + 12 + pillW / 2, eqY + 32);
+
+    ctx.fillStyle = '#121A18';
+    ctx.textAlign = 'left';
+    drawCleanTruncatedText(
       ctx,
-      `${equippedCard.emoji} ★推し装備：[${equippedCard.rarity}] ${equippedCard.item.name}`,
-      cx,
-      yCursor + 32,
-      eqW - 28,
-      20,
+      `${equippedCard.emoji} 推しカード：${equippedCard.item.name}`,
+      eqX + 12 + pillW + 14,
+      eqY + 33,
+      eqW - pillW - 44,
+      21,
       15,
       '900',
       fontSans
     );
-    yCursor += 66;
+    yCursor = eqY + eqH + 18;
   }
 
   // 4. 3 Big KPI Boxes (Survival shows Cleared / Max Combo / Best!)

@@ -903,8 +903,8 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     axis: 'subculture',
     badge: '8秒早押しチャレンジ',
     relaxedBadge: 'ゲーム4位・世代差10位',
-    prompt: '【8秒以内】2026年7月発売で世代差10位に入った任天堂リズムゲーム新作は？',
-    relaxedPrompt: '2026年7月発売で世代差10位に入った任天堂リズムゲーム新作は？',
+    prompt: '【8秒以内】2026年7月発売で世代差10位に入った任天堂の音楽ゲーム新作は？',
+    relaxedPrompt: '2026年7月発売で世代差10位に入った任天堂の音楽ゲーム新作は？',
     subPrompt: 'リズムに乗って即タップ！',
     options: [
       'リズム天国 ミラクルスターズ',
@@ -1069,8 +1069,8 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     axis: 'lifestyle',
     badge: '8秒早押しチャレンジ',
     relaxedBadge: '食部門 4位タイ',
-    prompt: '【8秒以内】食部門4位タイ「よくばりフェス」を開催したアイス店は？',
-    relaxedPrompt: '食部門4位タイ「よくばりフェス」を開催したアイス店は？',
+    prompt: '【8秒以内】食部門4位タイ「よくばりフェス」を開催したスイーツチェーンは？',
+    relaxedPrompt: '食部門4位タイ「よくばりフェス」を開催したスイーツチェーンは？',
     subPrompt: 'ポップ10の思い出で即タップ！',
     options: [
       'サーティワン アイスクリーム',
@@ -1706,7 +1706,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     kind: 'meaning',
     axis: 'lifestyle',
     badge: '食べ物・飲み物 7位',
-    prompt: '2026年6月10日の「スムージーの日」1日限定セール等で食部門7位に入ったコンビニ企画は？',
+    prompt: '2026年6月10日の1日限定セール等でSNSが盛り上がり、食部門7位に入ったコンビニ企画は？',
     options: [
       'セブンイレブンスムージー半額',
       'ローソン盛りすぎスイーツ半額',
@@ -2003,7 +2003,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     kind: 'origin',
     axis: 'oshi',
     badge: 'IP・キャラ 9位',
-    prompt: '2026年に誕生30周年を迎え、新作『Tamagotchi Paradise』と共にキャラ部門9位に入った「まるっち」の作品は？',
+    prompt: '2026年に誕生30周年を迎え、おなじみのキャラ「まるっち」がIP・キャラ部門9位に入った育成トイシリーズは？',
     options: [
       'たまごっち',
       'ちいかわ',

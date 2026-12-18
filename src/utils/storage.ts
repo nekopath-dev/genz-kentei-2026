@@ -259,6 +259,103 @@ export function loadLastResult(): DiagnosisResult | null {
 }
 
 const KEY_QUESTION_HISTORY = 'genz2026_q_history_v2';
+const KEY_RESULT_HISTORY = 'genz2026_result_history_v1';
+const KEY_CUSTOM_AVATAR = 'genz2026_custom_avatar_v1';
+
+export interface ResultHistoryEntry {
+  id: string;
+  playedAt: string;
+  result: DiagnosisResult;
+}
+
+export function loadResultHistory(): ResultHistoryEntry[] {
+  const raw = safeLocalGet(KEY_RESULT_HISTORY);
+  if (!raw) {
+    const legacy = loadLastResult();
+    if (legacy) {
+      return [
+        {
+          id: 'legacy-latest',
+          playedAt: new Date().toISOString(),
+          result: legacy,
+        },
+      ];
+    }
+    return [];
+  }
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(
+      (entry): entry is ResultHistoryEntry =>
+        Boolean(entry) &&
+        typeof entry.id === 'string' &&
+        typeof entry.playedAt === 'string' &&
+        Boolean(entry.result) &&
+        typeof entry.result.purity === 'number' &&
+        Boolean(entry.result.archetype?.code)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function appendResultHistory(
+  result: DiagnosisResult,
+  maxEntries = 20
+): { entries: ResultHistoryEntry[]; entryId: string } {
+  // Read strictly from KEY_RESULT_HISTORY without migrating KEY_LAST_RESULT to avoid duplicating the brand-new result
+  const raw = safeLocalGet(KEY_RESULT_HISTORY);
+  let existing: ResultHistoryEntry[] = [];
+  if (raw) {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) existing = arr;
+    } catch {
+      existing = [];
+    }
+  }
+  const entryId = `res_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const entry: ResultHistoryEntry = {
+    id: entryId,
+    playedAt: new Date().toISOString(),
+    result,
+  };
+  const next = [entry, ...existing].slice(0, maxEntries);
+  safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(next));
+  return { entries: next, entryId };
+}
+
+export function updateResultHistoryNickname(
+  entryId: string | null,
+  nickname: string
+): ResultHistoryEntry[] {
+  const existing = loadResultHistory();
+  if (existing.length === 0) return existing;
+  const targetId = entryId ?? existing[0].id;
+  const next = existing.map((e) =>
+    e.id === targetId ? { ...e, result: { ...e.result, nickname } } : e
+  );
+  safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(next));
+  return next;
+}
+
+export function loadCustomAvatar(): string | null {
+  const raw = safeLocalGet(KEY_CUSTOM_AVATAR);
+  return raw && raw.startsWith('data:image/') ? raw : null;
+}
+
+export function saveCustomAvatar(dataUrl: string | null): void {
+  if (!dataUrl) {
+    try {
+      window.localStorage.removeItem(KEY_CUSTOM_AVATAR);
+    } catch {
+      // Ignore
+    }
+    return;
+  }
+  safeLocalSet(KEY_CUSTOM_AVATAR, dataUrl);
+}
 
 /**
  * 全モード横断の出題履歴（古い順 → 新しい順の配列）を保存・読み込み

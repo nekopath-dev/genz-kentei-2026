@@ -40,28 +40,32 @@ import {
 } from './utils/level';
 import { playSoundOnChime, playTap, setSoundMuted } from './utils/sound';
 import {
+  appendResultHistory,
   CollectionState,
   hasSoundPreferenceSaved,
   isAllModesMastered,
   loadCollection,
+  loadCustomAvatar,
   loadLastResult,
   loadMasteryBook,
   loadNickname,
   loadQuestionHistory,
-  loadRelaxedMode,
+  loadResultHistory,
   loadSoundMuted,
   loadThemeMode,
   MasteryBook,
   PlayMode,
   recordModeClear,
   recordQuestionHistory,
+  ResultHistoryEntry,
   saveCollection,
+  saveCustomAvatar,
   saveLastResult,
   saveNickname,
-  saveRelaxedMode,
   saveSoundMuted,
   saveThemeMode,
   ThemeMode,
+  updateResultHistoryNickname,
 } from './utils/storage';
 import { HomeView } from './components/HomeView';
 import { QuizView } from './components/QuizView';
@@ -83,7 +87,8 @@ function parseHashScreen(): Screen {
 
 export const App: React.FC = () => {
   const initialCollectionBundle = useMemo(() => loadCollection(), []);
-  const initialResult = useMemo(() => loadLastResult(), []);
+  const initialHistory = useMemo(() => loadResultHistory(), []);
+  const initialResult = useMemo(() => initialHistory[0]?.result ?? loadLastResult(), [initialHistory]);
 
   const [screen, setScreen] = useState<Screen>(() => {
     const fromHash = parseHashScreen();
@@ -98,15 +103,17 @@ export const App: React.FC = () => {
   const [sessionId, setSessionId] = useState(1);
   const [dictInitialTab, setDictInitialTab] = useState<DictTab>('binder');
   const [nickname, setNickname] = useState(() => loadNickname());
+  const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(() => loadCustomAvatar());
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [muted, setMuted] = useState(() => {
     const initial = loadSoundMuted();
     setSoundMuted(initial);
     return initial;
   });
-  const [relaxedMode, setRelaxedMode] = useState(() => loadRelaxedMode());
   const [mastery, setMastery] = useState<MasteryBook>(() => loadMasteryBook());
   const [collection, setCollection] = useState<CollectionState>(() => initialCollectionBundle.state);
+  const [resultHistory, setResultHistory] = useState<ResultHistoryEntry[]>(() => initialHistory);
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(() => initialHistory[0]?.id ?? null);
   const [lastRewardPts, setLastRewardPts] = useState(0);
   const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
   const [lastXpEvent, setLastXpEvent] = useState<LastXpEvent | null>(null);
@@ -247,12 +254,23 @@ export const App: React.FC = () => {
     saveThemeMode(next);
   };
 
-  const toggleRelaxedMode = () => {
-    playTap();
-    const next = !relaxedMode;
-    setRelaxedMode(next);
-    saveRelaxedMode(next);
-  };
+  const handleCustomAvatarChange = useCallback((nextDataUrl: string | null) => {
+    setCustomAvatarUrl(nextDataUrl);
+    saveCustomAvatar(nextDataUrl);
+  }, []);
+
+  const openHistoryEntry = useCallback(
+    (entry: ResultHistoryEntry) => {
+      setResult(entry.result);
+      setActiveHistoryId(entry.id);
+      setLastRewardPts(0);
+      setUnlockedCardsCount(0);
+      setLastXpEvent(null);
+      saveLastResult(entry.result);
+      navigateTo('result');
+    },
+    [navigateTo]
+  );
 
   const requestNavigate = useCallback(
     (target: Screen, dictTab?: DictTab) => {
@@ -340,6 +358,9 @@ export const App: React.FC = () => {
 
       setResult(diagnosed);
       saveLastResult(diagnosed);
+      const savedHist = appendResultHistory(diagnosed);
+      setResultHistory(savedHist.entries);
+      setActiveHistoryId(savedHist.entryId);
       setMastery(recordModeClear(diagnosed));
 
       const today = getTodayDateKey();
@@ -413,6 +434,9 @@ export const App: React.FC = () => {
 
       setResult(diagnosed);
       saveLastResult(diagnosed);
+      const savedHist = appendResultHistory(diagnosed);
+      setResultHistory(savedHist.entries);
+      setActiveHistoryId(savedHist.entryId);
       setMastery(recordModeClear(diagnosed));
 
       const earnedPts = 30 + levelUpBonusPts;
@@ -446,20 +470,25 @@ export const App: React.FC = () => {
     [nickname, collection, updateCollection, navigateTo]
   );
 
-  const handleResultNicknameChange = useCallback((nextName: string) => {
-    const trimmed = nextName.slice(0, 14);
-    setNickname(trimmed);
-    saveNickname(trimmed);
-    setResult((prev) => {
-      if (!prev) return prev;
-      const updated: DiagnosisResult = {
-        ...prev,
-        nickname: trimmed.trim() || '名無しのZ民',
-      };
-      saveLastResult(updated);
-      return updated;
-    });
-  }, []);
+  const handleResultNicknameChange = useCallback(
+    (nextName: string) => {
+      const trimmed = nextName.slice(0, 14);
+      setNickname(trimmed);
+      saveNickname(trimmed);
+      const finalName = trimmed.trim() || '名無しのZ民';
+      setResult((prev) => {
+        if (!prev) return prev;
+        const updated: DiagnosisResult = {
+          ...prev,
+          nickname: finalName,
+        };
+        saveLastResult(updated);
+        return updated;
+      });
+      setResultHistory(updateResultHistoryNickname(activeHistoryId, finalName));
+    },
+    [activeHistoryId]
+  );
 
   const confirmLeave = () => {
     playTap();
@@ -476,7 +505,6 @@ export const App: React.FC = () => {
   const allMastered = useMemo(() => isAllModesMastered(mastery), [mastery]);
   const ownedCount = useMemo(() => new Set(collection.ownedIds).size, [collection.ownedIds]);
   const headerLevel = useMemo(() => getLevelProgress(collection.xp ?? 0), [collection.xp]);
-  const isPlayingQuiz = screen === 'quiz' || screen === 'top30';
 
   const officialCreditLinks = useMemo(() => {
     const seen = new Set<string>();
@@ -534,35 +562,35 @@ export const App: React.FC = () => {
               <Gift size={16} aria-hidden="true" />
               <span>ガチャ</span>
             </button>
-            {!isPlayingQuiz && (
-              <button
-                type="button"
-                className={`pc-nav-tab ${screen === 'dictionary' ? 'active' : ''}`}
-                onClick={() => requestNavigate('dictionary', 'binder')}
-              >
-                <BookOpen size={16} aria-hidden="true" />
-                <span>図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className={`pc-nav-tab ${screen === 'dictionary' ? 'active' : ''}`}
+              onClick={() => requestNavigate('dictionary', 'binder')}
+            >
+              <BookOpen size={16} aria-hidden="true" />
+              <span>図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
+            </button>
           </nav>
 
-          {/* Right Status (Lv + PT visible on BOTH Mobile & PC!) + Theme + Sound */}
+          {/* Right Status (Lv -> Result History + Z-PT visible on BOTH Mobile & PC!) + Theme + Sound */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span
+            <button
+              type="button"
               className="status-chip mono-font"
-              title={`Lv.${headerLevel.level} ${headerLevel.title}（次まであと ${headerLevel.remainingXp} XP）`}
+              onClick={() => requestNavigate('dictionary', 'history')}
+              title={`Lv.${headerLevel.level} ${headerLevel.title}（タップで診断履歴を見る）`}
               style={{ background: '#121A18', color: '#4ADEAA', borderColor: '#121A18', padding: '5px 9px' }}
             >
               Lv.{headerLevel.level}
-            </span>
+            </button>
             <button
               type="button"
               className="status-chip"
               onClick={() => requestNavigate('gacha')}
-              title="ガチャで使えるZ-PT"
+              title="ガチャで使える Z-PT"
             >
               <Coins size={15} color="#D97706" aria-hidden="true" />
-              <span>{collection.zPoints} PT</span>
+              <span>{collection.zPoints} Z-PT</span>
             </button>
             <button
               type="button"
@@ -605,8 +633,14 @@ export const App: React.FC = () => {
               challenge={challenge}
               mastery={mastery}
               collection={collection}
-              relaxedMode={relaxedMode}
-              onToggleRelaxedMode={toggleRelaxedMode}
+              latestHistory={resultHistory[0] ?? null}
+              historyCount={resultHistory.length}
+              onOpenLatestResult={() => {
+                if (resultHistory[0]) {
+                  playTap();
+                  openHistoryEntry(resultHistory[0]);
+                }
+              }}
               onStartMode={startMode}
               onOpenGacha={() => requestNavigate('gacha')}
               onOpenDictionary={(tab = 'binder') => requestNavigate('dictionary', tab)}
@@ -618,7 +652,7 @@ export const App: React.FC = () => {
               key={`${quizMode}-${sessionId}`}
               questions={activeQuestions}
               mode={quizMode}
-              relaxedMode={relaxedMode}
+              relaxedMode={false}
               bestSurvivalStreak={collection.bestSurvivalStreak ?? 0}
               onProgressChange={setInProgress}
               onFinish={handleFinishQuiz}
@@ -654,7 +688,10 @@ export const App: React.FC = () => {
               unlockedCardsCount={unlockedCardsCount}
               lastXpEvent={lastXpEvent}
               challenge={challenge}
+              customAvatarUrl={customAvatarUrl}
+              historyCount={resultHistory.length}
               onNicknameChange={handleResultNicknameChange}
+              onCustomAvatarChange={handleCustomAvatarChange}
               onEquipCard={handleEquipCard}
               onReplaySameMode={() => startMode(result.mode)}
               onRetryHome={() => requestNavigate('home')}
@@ -663,6 +700,7 @@ export const App: React.FC = () => {
               onTrySameChallengeMode={(m) => goToHomeWithMode(m)}
               onOpenGacha={() => requestNavigate('gacha')}
               onOpenDictionary={() => requestNavigate('dictionary', 'binder')}
+              onOpenHistory={() => requestNavigate('dictionary', 'history')}
               onToast={showToast}
             />
           )}
@@ -670,8 +708,10 @@ export const App: React.FC = () => {
           {screen === 'dictionary' && (
             <DictionaryView
               collection={collection}
+              history={resultHistory}
               initialTab={dictInitialTab}
               onEquipCard={handleEquipCard}
+              onOpenHistoryResult={openHistoryEntry}
               onOpenGacha={() => requestNavigate('gacha')}
               onBack={() => {
                 navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
@@ -752,35 +792,33 @@ export const App: React.FC = () => {
         </footer>
       </div>
 
-      {/* Mobile Bottom Navigation Dock (3-Tab: 検定 / ガチャ / 図鑑) */}
-      {!isPlayingQuiz && (
-        <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
-          <button
-            type="button"
-            className={`mobile-nav-btn ${screen === 'home' || screen === 'result' ? 'active' : ''}`}
-            onClick={() => requestNavigate('home')}
-          >
-            <Lightning size={20} aria-hidden="true" />
-            <span>検定</span>
-          </button>
-          <button
-            type="button"
-            className={`mobile-nav-btn ${screen === 'gacha' ? 'active' : ''}`}
-            onClick={() => requestNavigate('gacha')}
-          >
-            <Gift size={20} aria-hidden="true" />
-            <span>ガチャ</span>
-          </button>
-          <button
-            type="button"
-            className={`mobile-nav-btn ${screen === 'dictionary' ? 'active' : ''}`}
-            onClick={() => requestNavigate('dictionary', 'binder')}
-          >
-            <BookOpen size={20} aria-hidden="true" />
-            <span>図鑑 {ownedCount}/30</span>
-          </button>
-        </nav>
-      )}
+      {/* Mobile Bottom Navigation Dock (Always consistent 3-Tab: 検定 / ガチャ / 図鑑!) */}
+      <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
+        <button
+          type="button"
+          className={`mobile-nav-btn ${screen === 'home' || screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
+          onClick={() => requestNavigate('home')}
+        >
+          <Lightning size={20} aria-hidden="true" />
+          <span>検定</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-btn ${screen === 'gacha' ? 'active' : ''}`}
+          onClick={() => requestNavigate('gacha')}
+        >
+          <Gift size={20} aria-hidden="true" />
+          <span>ガチャ</span>
+        </button>
+        <button
+          type="button"
+          className={`mobile-nav-btn ${screen === 'dictionary' ? 'active' : ''}`}
+          onClick={() => requestNavigate('dictionary', 'binder')}
+        >
+          <BookOpen size={20} aria-hidden="true" />
+          <span>図鑑 {ownedCount}/30</span>
+        </button>
+      </nav>
 
       {/* Portal Modal: Initial Sound ON/OFF Selection */}
       <Modal

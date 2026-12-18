@@ -6,8 +6,10 @@ import {
   ArrowsOutSimple,
   ArrowSquareOut,
   BookOpen,
-  CaretDown,
+  Camera,
+  ChartBar,
   ChatCircleDots,
+  ClockCounterClockwise,
   Copy,
   DeviceMobile,
   DiceFive,
@@ -21,9 +23,11 @@ import {
   Sparkle,
   Star,
   Sword,
+  Trash,
   Trophy,
   X,
 } from '@phosphor-icons/react';
+import { AXES } from '../data/rankings';
 import {
   buildChallengeUrl,
   buildShareText,
@@ -37,9 +41,11 @@ import { getLevelProgress, LastXpEvent } from '../utils/level';
 import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
 import { CollectionState, hasSeenRevealOnce, markRevealSeen } from '../utils/storage';
 import {
+  LICENSE_STICKER_PCT,
   renderLicenseCardAsset,
   renderStoryCardAsset,
   RenderedCardAsset,
+  STORY_STICKER_PCT,
 } from '../utils/shareCard';
 import { copyTextSafely } from '../utils/clipboard';
 import { playCorrect, playFanfare, playRetroReveal, playTap } from '../utils/sound';
@@ -53,7 +59,10 @@ interface ResultViewProps {
   unlockedCardsCount: number;
   lastXpEvent: LastXpEvent | null;
   challenge: ChallengeData | null;
+  customAvatarUrl: string | null;
+  historyCount: number;
   onNicknameChange: (nextName: string) => void;
+  onCustomAvatarChange: (nextDataUrl: string | null) => void;
   onEquipCard: (cardId: string | null) => void;
   onReplaySameMode: () => void;
   onRetryHome: () => void;
@@ -62,10 +71,40 @@ interface ResultViewProps {
   onTrySameChallengeMode: (mode: ChallengeData['mode']) => void;
   onOpenGacha: () => void;
   onOpenDictionary: () => void;
+  onOpenHistory: () => void;
   onToast: (msg: string) => void;
 }
 
 type CardTab = 'x' | 'story';
+
+function compressAvatarFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read failed'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('decode failed'));
+      img.onload = () => {
+        const size = 320;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('canvas unavailable'));
+          return;
+        }
+        const minSide = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - minSide) / 2;
+        const sy = (img.naturalHeight - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.86));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export const ResultView: React.FC<ResultViewProps> = ({
   result,
@@ -75,7 +114,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
   unlockedCardsCount,
   lastXpEvent,
   challenge,
+  customAvatarUrl,
+  historyCount,
   onNicknameChange,
+  onCustomAvatarChange,
   onEquipCard,
   onReplaySameMode,
   onRetryHome,
@@ -84,6 +126,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   onTrySameChallengeMode,
   onOpenGacha,
   onOpenDictionary,
+  onOpenHistory,
   onToast,
 }) => {
   const prefersReduced =
@@ -111,6 +154,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const nameDebounceRef = useRef<number | null>(null);
   const equipAnimTimerRef = useRef<number | null>(null);
   const previewWrapRef = useRef<HTMLDivElement | null>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setEditName(result.nickname === '名無しのZ民' ? '' : result.nickname);
+  }, [result.nickname]);
 
   const ownedCards: TrendCard[] = useMemo(() => {
     const ownedSet = new Set(collection.ownedIds);
@@ -192,8 +240,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
     setRendering(true);
     Promise.all([
-      renderLicenseCardAsset(result, allMastered, equippedCard, levelInfo.level, challenge),
-      renderStoryCardAsset(result, equippedCard, levelInfo.level, challenge),
+      renderLicenseCardAsset(result, allMastered, equippedCard, levelInfo.level, challenge, customAvatarUrl),
+      renderStoryCardAsset(result, equippedCard, levelInfo.level, challenge, customAvatarUrl),
     ])
       .then(([lic, story]) => {
         if (cancelled) {
@@ -214,7 +262,21 @@ export const ResultView: React.FC<ResultViewProps> = ({
       cancelled = true;
       created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
     };
-  }, [result, allMastered, equippedCard, levelInfo.level, challenge]);
+  }, [result, allMastered, equippedCard, levelInfo.level, challenge, customAvatarUrl]);
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      playCorrect();
+      onCustomAvatarChange(dataUrl);
+      onToast('免許証のアイコン画像を変更しました！');
+    } catch {
+      onToast('画像を読み込めませんでした。別の画像をお試しください');
+    }
+  };
 
   const handleNameInput = (val: string) => {
     setEditName(val);
@@ -315,15 +377,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
       }
     }
   };
-
-  useEffect(() => {
-    if (!zoomOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [zoomOpen]);
 
   const handleShareX = () => {
     playTap();
@@ -580,23 +633,168 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </section>
       </div>
 
-      {/* AREA 2: STREAMLINED 2-FORMAT VIRAL SHARE & LIVE CUSTOMIZATION STUDIO */}
+      {/* AREA 2: AT-A-GLANCE ANALYSIS DASHBOARD (Always visible right below hero!) */}
+      <div className="result-area-details" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <section className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+            <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <ChartBar size={19} color="var(--pink-btn)" aria-hidden="true" />
+              <span>あなたのトレンド分析データ</span>
+            </h2>
+            <span className="mono-font" style={{ fontSize: 12, fontWeight: 900, color: 'var(--green-text)' }}>
+              {result.kaiwaiEmoji} {result.kaiwaiName}
+            </span>
+          </div>
+
+          {/* Side-by-side Radar Chart + 5-Axis Score Bars (1 glance!) */}
+          <div className="analysis-grid">
+            <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '8px 6px' }}>
+              <RadarChart scores={result.axisScores} />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 9 }}>
+              <div style={{ fontSize: 12, fontWeight: 900, color: 'var(--ink-muted)' }}>
+                5大界隈シンクロ度
+              </div>
+              {AXES.map((ax) => {
+                const val = result.axisScores[ax.key] ?? 0;
+                return (
+                  <div key={ax.key}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 900, marginBottom: 4 }}>
+                      <span>{ax.emoji} {ax.label}</span>
+                      <span className="mono-font" style={{ color: val >= 70 ? 'var(--green-text)' : val <= 35 ? 'var(--pink-text)' : 'var(--ink)' }}>
+                        {val}%
+                      </span>
+                    </div>
+                    <div className="bar-track" style={{ height: 9 }}>
+                      <div
+                        className="bar-fill"
+                        style={{
+                          width: `${Math.max(6, val)}%`,
+                          background: ax.color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Type Explanation + Compatibility + Condition */}
+          <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 900 }}>詳しいタイプ解説</div>
+            <p className="body-copy" style={{ margin: 0, fontSize: 13.5 }}>
+              {result.comment}
+            </p>
+            <div style={{ fontSize: 12.5, fontWeight: 800, paddingTop: 6, borderTop: '1px dashed rgba(128,128,128,0.28)' }}>
+              💘 相性◎：<strong>{result.bestMatch}</strong> ／ 😈 天敵：<strong>{result.frenemyMatch}</strong>
+            </div>
+            <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--pink-text)' }}>
+              ▼ 免許の条件等：{result.licenseCondition}
+            </div>
+          </div>
+
+          {/* At-a-glance ○× Quiz Log (tap any row to read explanation & source link!) */}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 900 }}>
+                今回の回答一覧（{result.scoreCount}/{result.totalCount}問正解）
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                タップで解説＆元ネタリンク
+              </span>
+            </div>
+            <div className="log-glance-grid">
+              {result.receiptItems.map((item, i) => {
+                const isOpen = expandedLogIdx === i;
+                return (
+                  <div
+                    key={`${item.label}-${i}`}
+                    className={`log-glance-item ${item.hit ? 'hit' : 'miss'} ${isOpen ? 'open' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => {
+                        playTap();
+                        setExpandedLogIdx(isOpen ? null : i);
+                      }}
+                      style={{
+                        width: '100%',
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        textAlign: 'left',
+                        color: 'inherit',
+                        fontSize: 12.5,
+                        fontWeight: 900,
+                      }}
+                    >
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {item.label}
+                      </span>
+                      <span
+                        className="mono-font"
+                        style={{
+                          color: item.hit ? 'var(--green-text)' : 'var(--pink-text)',
+                          fontSize: 11.5,
+                          flexShrink: 0,
+                        }}
+                      >
+                        {item.hit ? '○ 正解' : '✕ 撃沈'}
+                      </span>
+                    </button>
+                    {isOpen && item.explanation && (
+                      <div style={{ marginTop: 7, paddingTop: 7, borderTop: '1px dashed rgba(128,128,128,0.28)', display: 'flex', flexDirection: 'column', gap: 7 }}>
+                        <p className="body-copy" style={{ margin: 0, fontSize: 12.5 }}>
+                          {item.explanation}
+                        </p>
+                        {item.linkUrl && (
+                          <a
+                            href={item.linkUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="explain-link-btn"
+                            style={{ padding: '7px 11px', fontSize: 12 }}
+                            onClick={() => playTap()}
+                          >
+                            <span style={{ flex: 1 }}>{item.linkLabel || '公式・元ネタを見る'}</span>
+                            <ArrowSquareOut size={14} aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* AREA 3: VIRAL SHARE CARD & CUSTOMIZATION STUDIO (Cleanly placed at the bottom!) */}
       <section className="neo-card result-area-studio" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
           <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 900 }}>
-            あなたの結果カード＆シェア
+            結果をカードでシェア
           </h2>
           <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
             タップで全画面拡大・QR入り
           </span>
         </div>
 
-        {/* ALWAYS-VISIBLE NICKNAME INPUT RIGHT ABOVE THE CARD! */}
+        {/* ALWAYS-VISIBLE NICKNAME & CUSTOM PHOTO BAR RIGHT ABOVE THE CARD! */}
         <div className={`name-spotlight ${!editName.trim() ? 'needs-name' : ''}`}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <label htmlFor="result-name-input" style={{ fontSize: 12.5, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
               <IdentificationCard size={16} color="var(--green-text)" aria-hidden="true" />
-              <span>カードに載せる名前を入れる（すぐ反映）</span>
+              <span>カードに載せる名前＆アイコン（すぐ反映）</span>
             </label>
             {!editName.trim() && (
               <span
@@ -607,6 +805,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
                   color: '#FFFFFF',
                   padding: '2px 8px',
                   borderRadius: 999,
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 おすすめ
@@ -635,6 +835,47 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <DiceFive size={18} aria-hidden="true" />
               <span style={{ fontSize: 11.5 }}>おまかせ</span>
             </button>
+          </div>
+
+          {/* Local Custom Avatar Upload (Use X/Instagram icon or any camera roll photo — 100% browser-local!) */}
+          <div className="avatar-upload-bar">
+            <input
+              ref={avatarFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarFileChange}
+              style={{ display: 'none' }}
+              aria-label="免許証のアイコン画像を選択"
+            />
+            <button
+              type="button"
+              className="neo-btn neo-btn-white neo-btn-sm"
+              style={{ width: 'auto', flex: 1, minHeight: 38, padding: '6px 12px', fontSize: 12 }}
+              onClick={() => {
+                playTap();
+                avatarFileInputRef.current?.click();
+              }}
+            >
+              <Camera size={16} color="var(--pink-btn)" aria-hidden="true" />
+              <span>
+                {customAvatarUrl ? 'アイコン写真を変更する' : '自分のアイコン画像を使う（X・インスタ写真OK）'}
+              </span>
+            </button>
+            {customAvatarUrl && (
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 38, padding: '6px 10px', fontSize: 11.5, flexShrink: 0 }}
+                onClick={() => {
+                  playTap();
+                  onCustomAvatarChange(null);
+                  onToast('デフォルトのIDアイコンに戻しました');
+                }}
+              >
+                <Trash size={14} aria-hidden="true" />
+                <span>戻す</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -725,27 +966,27 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 </span>
               )}
 
-              {/* LIVE EQUIP ANIMATION: Shows EXACTLY where the sticker & border attached! */}
+              {/* LIVE EQUIP ANIMATION: Pixel-exact highlight synced with Canvas sticker coordinates! */}
               {equipAnim && (
                 <div key={equipAnim.key} className="equip-anim-overlay" aria-live="polite">
                   <div className="equip-anim-sweep" />
                   {equipAnim.isFullFrame && (
                     <div
                       className="equip-spot-ring"
-                      style={{ inset: '2px', borderRadius: 12 }}
+                      style={{ inset: '0px', borderRadius: 10 }}
                     />
                   )}
                   <div
                     className="equip-spot-ring"
                     style={
                       cardTab === 'x'
-                        ? { left: '7.2%', top: '52%', width: '22.8%', height: '10.2%' }
-                        : { left: '14%', top: '38%', width: '72%', height: '5.5%' }
+                        ? { ...LICENSE_STICKER_PCT, borderRadius: 8 }
+                        : { ...STORY_STICKER_PCT, borderRadius: 999 }
                     }
                   />
                   <div
                     className="equip-callout-pill"
-                    style={{ top: cardTab === 'x' ? '40%' : '29%' }}
+                    style={{ top: cardTab === 'x' ? '45%' : '31%' }}
                   >
                     {equipAnim.label}
                   </div>
@@ -987,100 +1228,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
         )}
       </section>
 
-      {/* AREA 3: DETAILS, LOGS & NEXT-STEP NAVIGATION */}
-      <div className="result-area-details" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <section className="neo-card">
-          <h2 style={{ margin: '0 0 8px', fontSize: 15.5, fontWeight: 900 }}>詳しいタイプ解説</h2>
-          <p className="body-copy" style={{ margin: '0 0 10px', fontSize: 14 }}>
-            {result.comment}
-          </p>
-          <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontSize: 13, fontWeight: 800 }}>
-              認定界隈：<strong>{result.kaiwaiEmoji} {result.kaiwaiName}</strong>
-            </div>
-            <div style={{ fontSize: 12.5, fontWeight: 700 }}>
-              相性◎：<strong>{result.bestMatch}</strong> ／ 天敵：<strong>{result.frenemyMatch}</strong>
-            </div>
-            <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--pink-text)', paddingTop: 6, borderTop: '1px dashed rgba(128,128,128,0.3)' }}>
-              免許の条件等：{result.licenseCondition}
-            </div>
-          </div>
-        </section>
-
-        <details className="neo-card log-details" style={{ padding: '14px 16px' }}>
-          <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 900, fontSize: 15 }}>
-            <span>5大界隈レーダーを見る</span>
-            <CaretDown size={18} aria-hidden="true" />
-          </summary>
-          <div style={{ marginTop: 10 }}>
-            <RadarChart scores={result.axisScores} />
-          </div>
-        </details>
-
-        <details className="neo-card log-details" style={{ padding: '14px 16px' }}>
-          <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 900, fontSize: 15 }}>
-            <span>今回の診断ログを見る（{result.scoreCount}/{result.totalCount}）</span>
-            <CaretDown size={18} aria-hidden="true" />
-          </summary>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 10 }}>
-            {result.receiptItems.map((item, i) => {
-              const isOpen = expandedLogIdx === i;
-              return (
-                <div key={`${item.label}-${i}`} className="soft-panel" style={{ padding: '9px 11px' }}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => {
-                      playTap();
-                      setExpandedLogIdx(isOpen ? null : i);
-                    }}
-                    style={{
-                      width: '100%',
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                      textAlign: 'left',
-                      color: 'inherit',
-                      fontSize: 13,
-                      fontWeight: 800,
-                    }}
-                  >
-                    <span>{item.label}</span>
-                    <span className="mono-font" style={{ color: item.hit ? 'var(--green-text)' : 'var(--ink-muted)', fontSize: 12, flexShrink: 0 }}>
-                      {item.rightText}
-                    </span>
-                  </button>
-                  {isOpen && item.explanation && (
-                    <div style={{ marginTop: 7, paddingTop: 7, borderTop: '1px dashed rgba(128,128,128,0.28)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <p className="body-copy" style={{ margin: 0, fontSize: 13 }}>
-                        {item.explanation}
-                      </p>
-                      {item.linkUrl && (
-                        <a
-                          href={item.linkUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="explain-link-btn"
-                          style={{ padding: '7px 11px', fontSize: 12 }}
-                          onClick={() => playTap()}
-                        >
-                          <span style={{ flex: 1 }}>{item.linkLabel || '公式・元ネタを見る'}</span>
-                          <ArrowSquareOut size={14} aria-hidden="true" />
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </details>
-
+      {/* AREA 4: NEXT-STEP NAVIGATION & REPLAY */}
+      <div className="result-area-actions" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {/* Next-Step Motivation Row: Navigates to Home pre-selected to Survival/Hard so user starts calmly! */}
         {result.mode !== 'survival' && (
           <button
@@ -1143,11 +1292,16 @@ export const ResultView: React.FC<ResultViewProps> = ({
                     : '別の10問でもう1回'}
             </span>
           </button>
-          <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
-            <ArrowCounterClockwise size={16} aria-hidden="true" />
-            <span>トップへ戻る</span>
+          <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenHistory}>
+            <ClockCounterClockwise size={16} aria-hidden="true" />
+            <span>診断履歴 ({historyCount})</span>
           </button>
         </div>
+
+        <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
+          <ArrowCounterClockwise size={16} aria-hidden="true" />
+          <span>トップへ戻る</span>
+        </button>
       </div>
 
       {/* TRUE FULL-VIEWPORT LIGHTBOX ZOOM (Portaled to body — actually scales up huge!) */}

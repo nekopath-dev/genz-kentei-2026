@@ -653,8 +653,9 @@ main:focus-visible {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     'hero'
+    'details'
     'studio'
-    'details';
+    'actions';
   gap: 16px;
 }
 
@@ -663,13 +664,18 @@ main:focus-visible {
   min-width: 0;
   max-width: 100%;
 }
+.result-area-details {
+  grid-area: details;
+  min-width: 0;
+  max-width: 100%;
+}
 .result-area-studio {
   grid-area: studio;
   min-width: 0;
   max-width: 100%;
 }
-.result-area-details {
-  grid-area: details;
+.result-area-actions {
+  grid-area: actions;
   min-width: 0;
   max-width: 100%;
 }
@@ -2635,6 +2641,137 @@ html[data-theme='dark'] .equip-slot-inner {
   100% {
     opacity: 0;
   }
+}
+
+/* At-a-glance Analysis Grid (Radar + 5-axis bars side by side on PC!) */
+.analysis-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+@media (min-width: 640px) {
+  .analysis-grid {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+/* At-a-glance Quiz Log Chips */
+.log-glance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+
+@media (min-width: 640px) {
+  .log-glance-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.log-glance-item {
+  background: var(--surface-soft);
+  border: var(--border-subtle);
+  border-radius: 12px;
+  padding: 9px 11px;
+  transition: border-color 0.14s ease;
+}
+
+.log-glance-item.hit {
+  border-left: 4px solid #10b981;
+}
+
+.log-glance-item.miss {
+  border-left: 4px solid var(--pink-btn);
+}
+
+.log-glance-item.open {
+  grid-column: 1 / -1;
+}
+
+/* Avatar Upload Bar inside Name Spotlight */
+.avatar-upload-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+/* Home Quick Return to Latest Result Bar */
+.home-history-bar {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  background: var(--card-bg);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+html[data-theme='dark'] .home-history-bar {
+  border-color: rgba(74, 222, 170, 0.42);
+}
+
+.home-history-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: none;
+  border: none;
+  padding: 4px 6px;
+  cursor: pointer;
+  color: var(--ink);
+  border-radius: 10px;
+}
+
+.home-history-main:hover {
+  background: var(--surface-soft);
+}
+
+/* Dictionary 5-Tab Bar (wraps cleanly on narrow mobile, 5-up on PC!) */
+.dict-tab-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (min-width: 640px) {
+  .dict-tab-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* History Row Button inside Dictionary -> History Tab */
+.history-row-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-hard-sm);
+  cursor: pointer;
+  color: var(--ink);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.history-row-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--shadow-hard);
+}
+
+html[data-theme='dark'] .history-row-btn {
+  border-color: rgba(74, 222, 170, 0.42);
 }
 
 /* Persistent Equipped Card Status Banner (Gacha & Dictionary) */
