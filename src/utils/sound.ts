@@ -76,6 +76,11 @@ export function playTap() {
   playTone(640, 0.055, 'sine', 0.06, 0);
 }
 
+export function playSoundOnChime() {
+  playTone(523.25, 0.09, 'triangle', 0.1, 0); // C5
+  playTone(783.99, 0.18, 'sine', 0.1, 0.08); // G5
+}
+
 export function playCorrect() {
   playTone(587.33, 0.09, 'triangle', 0.1, 0); // D5
   playTone(880.0, 0.14, 'triangle', 0.11, 0.07); // A5
@@ -83,8 +88,10 @@ export function playCorrect() {
 }
 
 export function playWrong() {
-  playTone(260, 0.12, 'triangle', 0.08, 0);
-  playTone(195, 0.2, 'triangle', 0.08, 0.11);
+  playTone(235, 0.13, 'sawtooth', 0.065, 0);
+  playTone(235, 0.13, 'triangle', 0.09, 0);
+  playTone(175, 0.22, 'sawtooth', 0.065, 0.12);
+  playTone(175, 0.22, 'triangle', 0.095, 0.12);
 }
 
 export function playTick(urgent = false) {

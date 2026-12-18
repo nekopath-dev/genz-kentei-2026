@@ -61,6 +61,10 @@ export function saveNickname(name: string): void {
   safeLocalSet(KEY_NICKNAME, name.slice(0, 14));
 }
 
+export function hasSoundPreferenceSaved(): boolean {
+  return safeLocalGet(KEY_MUTED) !== null;
+}
+
 export function loadSoundMuted(): boolean {
   const raw = safeLocalGet(KEY_MUTED);
   if (raw === null) return true;

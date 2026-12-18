@@ -28,9 +28,10 @@ import {
   evaluateTop30,
   parseChallengeFromUrl,
 } from './utils/scoring';
-import { playTap, setSoundMuted } from './utils/sound';
+import { playSoundOnChime, playTap, setSoundMuted } from './utils/sound';
 import {
   CollectionState,
+  hasSoundPreferenceSaved,
   isAllModesMastered,
   loadCollection,
   loadLastResult,
@@ -102,6 +103,7 @@ export const App: React.FC = () => {
   const [inProgress, setInProgress] = useState(false);
   const [pendingNav, setPendingNav] = useState<Screen | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [soundPromptOpen, setSoundPromptOpen] = useState(() => !hasSoundPreferenceSaved());
 
   const mainRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -150,11 +152,33 @@ export const App: React.FC = () => {
       setScreen(target === 'result' && !result ? 'home' : target);
     };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const chooseSoundPreference = (enableSound: boolean) => {
+    const nextMuted = !enableSound;
+    setMuted(nextMuted);
+    setSoundMuted(nextMuted);
+    saveSoundMuted(nextMuted);
+    setSoundPromptOpen(false);
+    if (enableSound) {
+      playSoundOnChime();
+    }
+  };
+
+  return () => window.removeEventListener('popstate', onPopState);
   }, [result]);
 
   useEffect(() => {
-    return () => {
+    const chooseSoundPreference = (enableSound: boolean) => {
+    const nextMuted = !enableSound;
+    setMuted(nextMuted);
+    setSoundMuted(nextMuted);
+    saveSoundMuted(nextMuted);
+    setSoundPromptOpen(false);
+    if (enableSound) {
+      playSoundOnChime();
+    }
+  };
+
+  return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -366,6 +390,17 @@ export const App: React.FC = () => {
   const allMastered = useMemo(() => isAllModesMastered(mastery), [mastery]);
   const ownedCount = useMemo(() => new Set(collection.ownedIds).size, [collection.ownedIds]);
   const isPlayingQuiz = screen === 'quiz' || screen === 'top30';
+
+  const chooseSoundPreference = (enableSound: boolean) => {
+    const nextMuted = !enableSound;
+    setMuted(nextMuted);
+    setSoundMuted(nextMuted);
+    saveSoundMuted(nextMuted);
+    setSoundPromptOpen(false);
+    if (enableSound) {
+      playSoundOnChime();
+    }
+  };
 
   return (
     <>
@@ -614,6 +649,66 @@ export const App: React.FC = () => {
           </button>
         </nav>
       )}
+
+      {/* Portal Modal: Initial Sound ON/OFF Selection */}
+      <Modal
+        open={soundPromptOpen}
+        onClose={() => chooseSoundPreference(false)}
+        ariaLabelledBy="sound-prompt-title"
+        maxWidth={380}
+      >
+        <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: '50%',
+              background: '#C8FF2E',
+              color: '#141414',
+              border: '2.5px solid #141414',
+              boxShadow: '3px 3px 0 #141414',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            aria-hidden="true"
+          >
+            <Volume2 size={28} strokeWidth={2.5} />
+          </div>
+
+          <h2 id="sound-prompt-title" style={{ margin: '2px 0 0', fontSize: 19, fontWeight: 900 }}>
+            効果音をオンにしますか？
+          </h2>
+
+          <p className="body-copy" style={{ margin: 0, fontSize: 13 }}>
+            クイズの正解・不正解音や早押しカウントダウン、ガチャ演出が楽しめます！
+          </p>
+
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 9, marginTop: 6 }}>
+            <button
+              type="button"
+              className="neo-btn"
+              onClick={() => chooseSoundPreference(true)}
+            >
+              <Volume2 size={18} aria-hidden="true" />
+              <span>音ありで遊ぶ（おすすめ）</span>
+            </button>
+
+            <button
+              type="button"
+              className="neo-btn neo-btn-white neo-btn-sm"
+              onClick={() => chooseSoundPreference(false)}
+            >
+              <VolumeX size={16} aria-hidden="true" />
+              <span>ミュートで遊ぶ</span>
+            </button>
+          </div>
+
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)', marginTop: 2 }}>
+            ※ 右上のスピーカーボタンでいつでも切替できます
+          </div>
+        </div>
+      </Modal>
 
       {/* Portal Modal: Privacy & Disclaimer */}
       <Modal
