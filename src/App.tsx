@@ -3,7 +3,7 @@ import {
   BookOpen,
   Coins,
   ExternalLink,
-  Home,
+  FileText,
   Moon,
   PackageOpen,
   ShieldCheck,
@@ -18,6 +18,7 @@ import {
   getTodayDateKey,
   pickDailyQuestions,
   pickRandomQuestions,
+  QUIZ_QUESTIONS,
   QuizQuestion,
 } from './data/questions';
 import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
@@ -113,6 +114,7 @@ export const App: React.FC = () => {
   const [inProgress, setInProgress] = useState(false);
   const [pendingNav, setPendingNav] = useState<Screen | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const [soundPromptOpen, setSoundPromptOpen] = useState(() => !hasSoundPreferenceSaved());
 
   const mainRef = useRef<HTMLElement | null>(null);
@@ -454,6 +456,24 @@ export const App: React.FC = () => {
   const headerLevel = useMemo(() => getLevelProgress(collection.xp ?? 0), [collection.xp]);
   const isPlayingQuiz = screen === 'quiz' || screen === 'top30';
 
+  const officialCreditLinks = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{ label: string; url: string; trend: string }> = [];
+    for (const q of QUIZ_QUESTIONS) {
+      if (
+        !q.linkUrl ||
+        q.linkUrl.includes('youtube.com/results?') ||
+        q.linkUrl.includes('tiktok.com/search?')
+      ) {
+        continue;
+      }
+      if (seen.has(q.linkUrl)) continue;
+      seen.add(q.linkUrl);
+      list.push({ label: q.linkLabel.replace(/を見る$|で遊ぶ$|を聴く$/, ''), url: q.linkUrl, trend: q.trendName });
+    }
+    return list;
+  }, []);
+
   const chooseSoundPreference = (enableSound: boolean) => {
     const nextMuted = !enableSound;
     setMuted(nextMuted);
@@ -474,23 +494,12 @@ export const App: React.FC = () => {
             <span>Z世代検定 2026</span>
           </button>
 
-          {/* PC 4-Tab Nav (Includes 検定!) */}
+          {/* PC 3-Tab Nav: 検定 (= Home/Quiz) / ガチャ / 図鑑 */}
           <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
             <button
               type="button"
-              className={`pc-nav-tab ${screen === 'home' ? 'active' : ''}`}
+              className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
               onClick={() => requestNavigate('home')}
-            >
-              <Home size={15} aria-hidden="true" />
-              <span>ホーム</span>
-            </button>
-            <button
-              type="button"
-              className={`pc-nav-tab ${screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
-              onClick={() => {
-                if (isPlayingQuiz && inProgress) return;
-                startMode('standard');
-              }}
             >
               <Zap size={15} aria-hidden="true" />
               <span>検定</span>
@@ -680,7 +689,33 @@ export const App: React.FC = () => {
             </a>
             <button
               type="button"
-              onClick={() => setAboutOpen(true)}
+              onClick={() => {
+                playTap();
+                setCreditsOpen(true);
+              }}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                color: 'var(--ink)',
+                fontWeight: 800,
+                textDecoration: 'underline',
+                fontSize: 12,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <FileText size={13} aria-hidden="true" />
+              <span>クレジット</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playTap();
+                setAboutOpen(true);
+              }}
               style={{
                 background: 'none',
                 border: 'none',
@@ -702,21 +737,13 @@ export const App: React.FC = () => {
         </footer>
       </div>
 
-      {/* Mobile Bottom Navigation Dock */}
+      {/* Mobile Bottom Navigation Dock (3-Tab: 検定 / ガチャ / 図鑑) */}
       {!isPlayingQuiz && (
         <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
           <button
             type="button"
-            className={`mobile-nav-btn ${screen === 'home' ? 'active' : ''}`}
+            className={`mobile-nav-btn ${screen === 'home' || screen === 'result' ? 'active' : ''}`}
             onClick={() => requestNavigate('home')}
-          >
-            <Home size={19} aria-hidden="true" />
-            <span>ホーム</span>
-          </button>
-          <button
-            type="button"
-            className={`mobile-nav-btn ${screen === 'result' ? 'active' : ''}`}
-            onClick={() => startMode('standard')}
           >
             <Zap size={19} aria-hidden="true" />
             <span>検定</span>
@@ -796,6 +823,116 @@ export const App: React.FC = () => {
 
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)', marginTop: 2 }}>
             ※ 右上のスピーカーボタンでいつでも切替できます
+          </div>
+        </div>
+      </Modal>
+
+      {/* Portal Modal: Comprehensive Credits & References */}
+      <Modal
+        open={creditsOpen}
+        onClose={() => setCreditsOpen(false)}
+        ariaLabelledBy="credits-modal-title"
+        maxWidth={560}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <h2 id="credits-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <FileText size={18} color="var(--pink-btn)" aria-hidden="true" />
+            <span>クレジット・引用・参考資料一覧</span>
+          </h2>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ minHeight: 34, padding: '4px 9px' }}
+            onClick={() => setCreditsOpen(false)}
+            aria-label="閉じる"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div
+          className="body-copy"
+          style={{
+            fontSize: 12.5,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+            maxHeight: '68vh',
+            overflowY: 'auto',
+            paddingRight: 4,
+          }}
+        >
+          <div className="soft-panel">
+            <div style={{ fontWeight: 900, marginBottom: 4 }}>👤 企画・制作</div>
+            <a
+              href="https://x.com/tanasuke_fw"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'var(--pink-text)', fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            >
+              <span>@tanasuke_fw（https://x.com/tanasuke_fw）</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
+          </div>
+
+          <div className="soft-panel">
+            <div style={{ fontWeight: 900, marginBottom: 6 }}>📊 引用・参考にした公式調査・ランキングデータ</div>
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 5 }}>
+              <li>
+                <a href="https://www.cyberagent.co.jp/news/detail/id=34093" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社サイバーエージェント 次世代生活研究所「Z世代ヒットトレンドランキング2026」（2026年11月調査／全国17〜59歳男女1,114名）
+                </a>
+              </li>
+              <li>
+                <a href="https://simeji.me/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  バイドゥ株式会社「Simeji presents Z世代トレンドアワード2026」（13〜29歳・11,443名調査）
+                </a>
+              </li>
+              <li>
+                <a href="https://shibuya109lab.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社SHIBUYA109エンタテイメント「SHIBUYA109 lab. トレンド大賞2026」（15〜24歳女性676名調査）
+                </a>
+              </li>
+              <li>
+                <a href="https://cm-marketinglab.mynavi.jp/teenslab/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社マイナビ「マイナビティーンズラボ 2026年10代女子が選ぶトレンドランキング」
+                </a>
+              </li>
+              <li>
+                <a href="https://mery.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社MERY「2026年Z世代トレンドランキング」（Z世代男女1,000名調査）
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="soft-panel">
+            <div style={{ fontWeight: 900, marginBottom: 6 }}>
+              🔗 問題解説・元ネタ確認で参照した公式サイト・公式動画（{officialCreditLinks.length}件）
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {officialCreditLinks.map((item) => (
+                <li key={item.url}>
+                  <a
+                    href={item.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: 'inherit', fontWeight: 700, wordBreak: 'break-all' }}
+                  >
+                    {item.trend}：{item.label}（{item.url}）
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="soft-panel">
+            <div style={{ fontWeight: 900, marginBottom: 5 }}>🛠️ 使用技術・フォント・アイコン</div>
+            <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <li>Google Fonts（Dela Gothic One / Zen Maru Gothic / JetBrains Mono）</li>
+              <li>Lucide Icons / canvas-confetti / node-qrcode / React / Vite</li>
+              <li>効果音：Web Audio API によるブラウザ内オリジナル合成音</li>
+            </ul>
           </div>
         </div>
       </Modal>
