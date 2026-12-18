@@ -249,3 +249,35 @@ export function loadLastResult(): DiagnosisResult | null {
     return null;
   }
 }
+
+function seenKey(mode: 'standard' | 'hard'): string {
+  return `genz2026_seen_q_${mode}_v1`;
+}
+
+export function loadSeenQuestionIds(mode: 'standard' | 'hard'): Set<string> {
+  const raw = safeLocalGet(seenKey(mode));
+  if (!raw) return new Set();
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.filter((x): x is string => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordSeenQuestionIds(
+  mode: 'standard' | 'hard',
+  ids: string[],
+  poolSize: number
+): Set<string> {
+  const current = loadSeenQuestionIds(mode);
+  ids.forEach((id) => current.add(id));
+  // Reset cleanly once the player has seen virtually the entire pool so the next round stays fresh
+  if (current.size >= poolSize) {
+    const fresh = new Set(ids);
+    safeLocalSet(seenKey(mode), JSON.stringify(Array.from(fresh)));
+    return fresh;
+  }
+  safeLocalSet(seenKey(mode), JSON.stringify(Array.from(current)));
+  return current;
+}

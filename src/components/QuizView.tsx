@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
   CheckCircle2,
-  ChevronDown,
+  ExternalLink,
   Flame,
+  Globe,
   Keyboard,
   Play,
+  PlayCircle,
+  Sparkles,
   Timer,
   XCircle,
   Zap,
@@ -50,7 +54,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [selectedOrigIdx, setSelectedOrigIdx] = useState<number | null>(null);
   const [timedOut, setTimedOut] = useState(false);
   const [streak, setStreak] = useState(0);
-  const [showDetail, setShowDetail] = useState(false);
 
   const [speedStarted, setSpeedStarted] = useState(false);
   const [skipSpeedTimer, setSkipSpeedTimer] = useState(false);
@@ -188,7 +191,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
     setTimedOut(false);
     setSpeedStarted(false);
     setSkipSpeedTimer(false);
-    setShowDetail(false);
     setTimeLeft(null);
     setAnsweredRemaining(null);
     deadlineRef.current = null;
@@ -548,93 +550,121 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 {isCorrectNow ? q.roastCorrect : q.roastWrong}
               </div>
 
-              {/* Accurate survey comparison bar ("流行った回答率") */}
-              <div className="soft-panel" style={{ marginBottom: 10 }}>
+              {/* Explanation + Verified Official Site / Video Link Button */}
+              <div
+                className="soft-panel"
+                style={{
+                  marginBottom: 11,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 9,
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 900, color: 'var(--ink-muted)' }}>
+                  💡 解説：{q.trendName}
+                </div>
+                <p className="body-copy" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65 }}>
+                  {q.explanation}
+                </p>
+                {q.linkUrl && (
+                  <a
+                    href={q.linkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="explain-link-btn"
+                    onClick={() => playTap()}
+                  >
+                    {q.linkKind === 'video' ? (
+                      <PlayCircle size={16} aria-hidden="true" />
+                    ) : q.linkKind === 'tiktok' ? (
+                      <Sparkles size={15} aria-hidden="true" />
+                    ) : q.linkKind === 'survey' ? (
+                      <BarChart3 size={15} aria-hidden="true" />
+                    ) : (
+                      <Globe size={15} aria-hidden="true" />
+                    )}
+                    <span style={{ flex: 1 }}>{q.linkLabel}</span>
+                    <ExternalLink size={14} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+
+              {/* Accurate survey comparison bar OR Official Survey Citation */}
+              {typeof q.genZRate === 'number' && typeof q.olderRate === 'number' && typeof q.gapPt === 'number' ? (
+                <div className="soft-panel">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 6,
+                      marginBottom: 8,
+                      fontSize: 12.5,
+                      fontWeight: 900,
+                    }}
+                  >
+                    <span>「流行った」回答率：{q.trendName}</span>
+                    <span
+                      className="mono-font"
+                      style={{
+                        background: q.gapPt >= 15 ? 'var(--pink-btn)' : '#141414',
+                        color: '#fff',
+                        padding: '2px 9px',
+                        borderRadius: 999,
+                        fontSize: 11.5,
+                      }}
+                    >
+                      世代差 {q.gapPt >= 0 ? `+${q.gapPt}` : q.gapPt}pt
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
+                        <span>Z世代（17〜28歳）</span>
+                        <span className="mono-font" style={{ color: 'var(--green-text)' }}>{q.genZRate}%</span>
+                      </div>
+                      <div className="bar-track" style={{ height: 10 }}>
+                        <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate * 2)}%`, background: '#00C853' }} />
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
+                        <span>上世代（29〜59歳）</span>
+                        <span className="mono-font" style={{ color: 'var(--ink-muted)' }}>{q.olderRate}%</span>
+                      </div>
+                      <div className="bar-track" style={{ height: 10 }}>
+                        <div className="bar-fill" style={{ width: `${Math.min(100, q.olderRate * 2)}%`, background: '#94A3B8' }} />
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', textAlign: 'right', fontWeight: 700 }}>
+                      出典：{q.sourceOrg}（バーは50%を最大幅で表示）
+                    </div>
+                  </div>
+                </div>
+              ) : (
                 <div
+                  className="soft-panel"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     flexWrap: 'wrap',
-                    gap: 6,
-                    marginBottom: 8,
-                    fontSize: 12.5,
-                    fontWeight: 900,
+                    gap: 8,
+                    fontSize: 12,
+                    fontWeight: 800,
+                    color: 'var(--ink-muted)',
                   }}
                 >
-                  <span>「流行った」回答率：{q.trendName}</span>
-                  <span
-                    className="mono-font"
-                    style={{
-                      background: q.gapPt >= 15 ? 'var(--pink-btn)' : '#141414',
-                      color: '#fff',
-                      padding: '2px 9px',
-                      borderRadius: 999,
-                      fontSize: 11.5,
-                    }}
-                  >
-                    世代差 {q.gapPt >= 0 ? `+${q.gapPt}` : q.gapPt}pt
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <BarChart3 size={14} aria-hidden="true" />
+                    <span>出典：{q.sourceOrg}</span>
+                  </span>
+                  <span className="mono-font" style={{ color: 'var(--pink-text)', fontWeight: 900 }}>
+                    {q.rankLabel}
                   </span>
                 </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
-                      <span>Z世代（17〜28歳）</span>
-                      <span className="mono-font" style={{ color: 'var(--green-text)' }}>{q.genZRate}%</span>
-                    </div>
-                    <div className="bar-track" style={{ height: 10 }}>
-                      <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate * 2)}%`, background: '#00C853' }} />
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
-                      <span>上世代（29〜59歳）</span>
-                      <span className="mono-font" style={{ color: 'var(--ink-muted)' }}>{q.olderRate}%</span>
-                    </div>
-                    <div className="bar-track" style={{ height: 10 }}>
-                      <div className="bar-fill" style={{ width: `${Math.min(100, q.olderRate * 2)}%`, background: '#94A3B8' }} />
-                    </div>
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', textAlign: 'right', fontWeight: 700 }}>
-                    ※バーは50%を最大幅として拡大表示
-                  </div>
-                </div>
-              </div>
-
-              {/* Compact expandable detail ("もっと見る") */}
-              <button
-                type="button"
-                aria-expanded={showDetail}
-                onClick={() => {
-                  playTap();
-                  setShowDetail((v) => !v);
-                }}
-                style={{
-                  width: '100%',
-                  background: 'none',
-                  border: 'none',
-                  padding: '6px 2px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  cursor: 'pointer',
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: 'var(--ink-muted)',
-                }}
-              >
-                <span>詳しい解説を{showDetail ? '閉じる' : '読む'}</span>
-                <ChevronDown
-                  size={16}
-                  style={{ transform: showDetail ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}
-                  aria-hidden="true"
-                />
-              </button>
-              {showDetail && (
-                <p className="body-copy pop-in" style={{ margin: '6px 0 0', fontSize: 13.5 }}>
-                  {q.explanation}
-                </p>
               )}
             </section>
 

@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  getModePoolCount,
   getTodayDateKey,
   pickDailyQuestions,
   pickRandomQuestions,
@@ -38,11 +39,13 @@ import {
   loadMasteryBook,
   loadNickname,
   loadRelaxedMode,
+  loadSeenQuestionIds,
   loadSoundMuted,
   loadThemeMode,
   MasteryBook,
   PlayMode,
   recordModeClear,
+  recordSeenQuestionIds,
   saveCollection,
   saveLastResult,
   saveNickname,
@@ -80,7 +83,7 @@ export const App: React.FC = () => {
   });
   const [quizMode, setQuizMode] = useState<'standard' | 'hard' | 'daily'>('standard');
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
-    pickRandomQuestions('standard', 10)
+    pickRandomQuestions('standard', 10, loadSeenQuestionIds('standard'))
   );
   const [sessionId, setSessionId] = useState(1);
   const [dictInitialTab, setDictInitialTab] = useState<DictTab>('binder');
@@ -273,7 +276,9 @@ export const App: React.FC = () => {
       } else {
         setQuizMode(mode);
         setActiveQuestions(
-          mode === 'daily' ? pickDailyQuestions(getTodayDateKey(), 10) : pickRandomQuestions(mode, 10)
+          mode === 'daily'
+            ? pickDailyQuestions(getTodayDateKey(), 10)
+            : pickRandomQuestions(mode, 10, loadSeenQuestionIds(mode))
         );
         navigateTo('quiz');
       }
@@ -284,6 +289,13 @@ export const App: React.FC = () => {
   const handleFinishQuiz = useCallback(
     (records: AnswerRecord[]) => {
       const diagnosed = evaluateQuiz(records, quizMode, nickname);
+      if (quizMode === 'standard' || quizMode === 'hard') {
+        recordSeenQuestionIds(
+          quizMode,
+          records.map((r) => r.question.id),
+          getModePoolCount(quizMode)
+        );
+      }
       setResult(diagnosed);
       saveLastResult(diagnosed);
       setMastery(recordModeClear(diagnosed));
@@ -544,6 +556,11 @@ export const App: React.FC = () => {
               collection={collection}
               rewardPts={lastRewardPts}
               unlockedCardsCount={unlockedCardsCount}
+              remainingUnseenCount={
+                result.mode === 'standard' || result.mode === 'hard'
+                  ? Math.max(0, getModePoolCount(result.mode) - loadSeenQuestionIds(result.mode).size)
+                  : 0
+              }
               challenge={challenge}
               onNicknameChange={handleResultNicknameChange}
               onEquipCard={handleEquipCard}
@@ -573,18 +590,17 @@ export const App: React.FC = () => {
 
         <footer className="source-footer">
           <div>
-            調査データ引用：株式会社サイバーエージェント 次世代生活研究所
+            調査データ引用：サイバーエージェント次世代生活研究所／Simeji／SHIBUYA109 lab.／マイナビティーンズラボ 各2026年調査
             <br />
             <a
               href="https://www.cyberagent.co.jp/news/detail/id=34093"
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span>「Z世代ヒットトレンドランキング2026」</span>
+              <span>サイバーエージェント「Z世代ヒットトレンドランキング2026」</span>
               <ExternalLink size={12} aria-hidden="true" />
               <span className="sr-only">（新しいタブで開く）</span>
             </a>
-            （2026年11月調査／全国17〜59歳男女 1,114名）
           </div>
           <div style={{ marginTop: 6, display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
             <span>※本サイトは非公式の無料エンタメ検定アプリです。</span>

@@ -17,6 +17,9 @@ export interface ReceiptItem {
   rightText: string;
   hit: boolean;
   explanation?: string;
+  linkUrl?: string;
+  linkLabel?: string;
+  sourceOrg?: string;
 }
 
 export interface DiagnosisResult {
@@ -225,14 +228,15 @@ export function evaluateQuiz(
 
   let patternSeed = 0;
   records.forEach((r, idx) => {
-    const gapFactor = 1 + Math.max(0, r.question.gapPt) / 35;
+    const safeGap = r.question.gapPt ?? 8;
+    const gapFactor = 1 + Math.max(0, safeGap) / 35;
     maxWeight += gapFactor;
     axisTotal[r.question.axis] += 1;
     if (r.isCorrect) {
       earnedWeight += gapFactor;
-      clearedGapSum += Math.max(0, r.question.gapPt);
+      clearedGapSum += Math.max(0, safeGap);
       axisEarned[r.question.axis] += 1;
-      axisGapSum[r.question.axis] += Math.abs(r.question.gapPt);
+      axisGapSum[r.question.axis] += Math.abs(safeGap);
       patternSeed += (idx + 3) * 7;
       if (r.question.timeLimitSec && typeof r.timeRemaining === 'number' && r.timeRemaining >= 2.5) {
         speedBonusPct += 2;
@@ -260,7 +264,7 @@ export function evaluateQuiz(
   const passed = scoreCount >= 7;
   const wrongHighGap = records
     .filter((r) => !r.isCorrect)
-    .sort((a, b) => b.question.gapPt - a.question.gapPt)[0];
+    .sort((a, b) => (b.question.gapPt ?? 8) - (a.question.gapPt ?? 8))[0];
   const viralHook =
     scoreCount === totalCount
       ? `全${totalCount}問パーフェクトで完全勝利👑`
@@ -295,14 +299,19 @@ export function evaluateQuiz(
     avgGapCleared,
     receiptItems: records.map((r, i) => {
       const gapStr =
-        r.question.gapPt < 0
-          ? `逆GAP ${r.question.gapPt.toFixed(1)}pt`
-          : `+${r.question.gapPt.toFixed(1)}pt`;
+        typeof r.question.gapPt === 'number'
+          ? r.question.gapPt < 0
+            ? `逆GAP ${r.question.gapPt.toFixed(1)}pt`
+            : `+${r.question.gapPt.toFixed(1)}pt`
+          : '2026公式';
       return {
         label: `Q${String(i + 1).padStart(2, '0')} ${r.question.trendName}`,
         rightText: r.isCorrect ? `○ ${gapStr}` : '×  0.0pt',
         hit: r.isCorrect,
         explanation: r.question.explanation,
+        linkUrl: r.question.linkUrl,
+        linkLabel: r.question.linkLabel,
+        sourceOrg: r.question.sourceOrg,
       };
     }),
   };

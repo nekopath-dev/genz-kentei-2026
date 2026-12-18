@@ -1507,6 +1507,49 @@ html[data-theme='dark'] .home-more-drawer {
   border-color: rgba(255, 255, 255, 0.16);
 }
 
+/* Explanation External Official / Video Link Button */
+.explain-link-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #141414;
+  border: 2px solid #141414;
+  box-shadow: 2px 2px 0 #141414;
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+  transition: transform 0.1s ease, background-color 0.12s ease;
+}
+
+@media (hover: hover) {
+  .explain-link-btn:hover {
+    background: var(--lime);
+    transform: translate(-1px, -1px);
+  }
+}
+
+.explain-link-btn:active {
+  transform: translate(1px, 1px);
+}
+
+html[data-theme='dark'] .explain-link-btn,
+.hard-stage .explain-link-btn {
+  background: #23232f;
+  color: #c8ff2e;
+  border-color: rgba(200, 255, 46, 0.65);
+  box-shadow: 2px 2px 0 rgba(200, 255, 46, 0.35);
+}
+
+html[data-theme='dark'] .explain-link-btn:hover,
+.hard-stage .explain-link-btn:hover {
+  background: #c8ff2e;
+  color: #141414;
+}
+
 .home-cta-meta {
   display: flex;
   flex-wrap: wrap;

@@ -6,6 +6,7 @@ import {
   CreditCard,
   Dices,
   Download,
+  ExternalLink,
   IdCard,
   Maximize2,
   MessageCircle,
@@ -49,6 +50,7 @@ interface ResultViewProps {
   collection: CollectionState;
   rewardPts: number;
   unlockedCardsCount: number;
+  remainingUnseenCount?: number;
   challenge: ChallengeData | null;
   onNicknameChange: (nextName: string) => void;
   onEquipCard: (cardId: string | null) => void;
@@ -69,6 +71,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   collection,
   rewardPts,
   unlockedCardsCount,
+  remainingUnseenCount = 0,
   challenge,
   onNicknameChange,
   onEquipCard,
@@ -839,9 +842,24 @@ export const ResultView: React.FC<ResultViewProps> = ({
                     </span>
                   </button>
                   {isOpen && item.explanation && (
-                    <p className="body-copy" style={{ margin: '7px 0 0', fontSize: 13, paddingTop: 7, borderTop: '1px dashed rgba(128,128,128,0.28)' }}>
-                      {item.explanation}
-                    </p>
+                    <div style={{ marginTop: 7, paddingTop: 7, borderTop: '1px dashed rgba(128,128,128,0.28)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <p className="body-copy" style={{ margin: 0, fontSize: 13 }}>
+                        {item.explanation}
+                      </p>
+                      {item.linkUrl && (
+                        <a
+                          href={item.linkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="explain-link-btn"
+                          style={{ padding: '7px 11px', fontSize: 12 }}
+                          onClick={() => playTap()}
+                        >
+                          <span style={{ flex: 1 }}>{item.linkLabel || '公式・元ネタを見る'}</span>
+                          <ExternalLink size={13} aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -887,7 +905,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onReplaySameMode}>
             <RefreshCw size={15} aria-hidden="true" />
-            <span>別問題でもう1回</span>
+            <span>
+              {remainingUnseenCount > 0
+                ? `新問題であと${remainingUnseenCount}問！`
+                : '別問題でもう1回'}
+            </span>
           </button>
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
             <RotateCcw size={15} aria-hidden="true" />

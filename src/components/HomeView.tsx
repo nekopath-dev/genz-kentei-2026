@@ -90,7 +90,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 14 }}>
             <div className="home-eyebrow" style={{ marginBottom: 0 }}>
               <Sparkles size={13} aria-hidden="true" />
-              <span>無料・全10問・約1分</span>
+              <span>無料・10問出題（全76問収録）・約1分</span>
             </div>
             {collection.loginStreak >= 2 && (
               <span className="home-eyebrow" style={{ marginBottom: 0, color: 'var(--pink-text)' }}>
