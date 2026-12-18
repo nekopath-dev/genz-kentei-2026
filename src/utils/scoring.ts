@@ -27,6 +27,8 @@ export interface DiagnosisResult {
   deviation: number; // 35 - 79
   scoreCount: number;
   totalCount: number;
+  passed: boolean;
+  viralHook: string;
   speedBonusPct: number;
   grade: string;
   gradeColor: string;
@@ -304,6 +306,19 @@ export function evaluateQuiz(
   const archetype = resolveArchetype(purity, scoreCount, topAxis, patternSeed);
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 
+  const passed = scoreCount >= 7;
+  const wrongHighGap = records
+    .filter((r) => !r.isCorrect)
+    .sort((a, b) => b.question.gapPt - a.question.gapPt)[0];
+  const viralHook =
+    scoreCount === totalCount
+      ? `全${totalCount}問パーフェクトで完全勝利👑`
+      : scoreCount === 0
+        ? `1問も分からず健康脳が確定して滅😇`
+        : wrongHighGap
+          ? `${scoreCount}/${totalCount}問正解（「${wrongHighGap.question.trendName}」で撃沈ｗ）`
+          : `${scoreCount}/${totalCount}問正解！`;
+
   return {
     mode,
     nickname: nickname.trim().slice(0, 14) || '名無しのZ民',
@@ -312,6 +327,8 @@ export function evaluateQuiz(
     deviation,
     scoreCount,
     totalCount,
+    passed,
+    viralHook,
     speedBonusPct,
     ...profile,
     title: archetype.name,
@@ -402,6 +419,14 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
     .sort((a, b) => Number(b.hit) - Number(a.hit) || (b.item.gapPt ?? 0) - (a.item.gapPt ?? 0))
     .slice(0, 10);
 
+  const passed = scoreCount >= 12;
+  const viralHook =
+    scoreCount >= 24
+      ? `TOP30中${scoreCount}個知っててガチ現役すぎ🔥`
+      : scoreCount === 0
+        ? `30個中0個で完全な健康脳だった😇`
+        : `TOP30中 ${scoreCount}/30個 知ってた！`;
+
   return {
     mode: 'top30',
     nickname: nickname.trim().slice(0, 14) || '名無しのZ民',
@@ -410,6 +435,8 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
     deviation,
     scoreCount,
     totalCount,
+    passed,
+    viralHook,
     speedBonusPct: 0,
     ...profile,
     title: archetype.name,
@@ -500,20 +527,22 @@ export function buildShareText(result: DiagnosisResult, challenge?: ChallengeDat
     ].join('\n');
   }
 
+  const passLabel = result.passed ? '🎉合格' : '💀不合格';
+
   if (result.purity < 32) {
     return [
-      header,
-      `${result.gradeEmoji} ${result.grade}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
-      `ドパガキ耐性ゼロで滅…😇`,
-      `逆にあなたは何歳だった？👇`,
+      `${header} ${passLabel}`,
+      `[${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
+      result.viralHook,
+      `逆にあなたは何問わかった？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
   return [
-    header,
+    `${header} ${passLabel}`,
     `[${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
-    `${result.gradeEmoji} ${result.grade}・偏差値${result.deviation}`,
+    result.viralHook,
     `この記録、超えられる？👇`,
     `#Z世代検定2026`,
   ].join('\n');

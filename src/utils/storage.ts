@@ -134,7 +134,7 @@ export function loadLastResult(): DiagnosisResult | null {
     const raw = window.sessionStorage.getItem(KEY_LAST_RESULT);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DiagnosisResult;
-    if (!parsed || !parsed.archetype || !parsed.archetype.code) return null;
+    if (!parsed || !parsed.archetype || !parsed.archetype.code || typeof parsed.passed !== 'boolean') return null;
     return parsed;
   } catch {
     return null;

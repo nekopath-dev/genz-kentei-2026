@@ -432,6 +432,17 @@ export const ResultView: React.FC<ResultViewProps> = ({
         >
           <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
             <span
+              className="sticker-tag"
+              style={{
+                background: result.passed ? '#007A33' : '#141414',
+                color: result.passed ? '#FFFFFF' : '#FFE600',
+                fontSize: 12.5,
+                padding: '4px 12px',
+              }}
+            >
+              {result.passed ? '🎉 検定 合格！' : '💀 検定 不合格'}
+            </span>
+            <span
               className="sticker-tag mono-font"
               style={{
                 background: result.archetype.primaryColor,
@@ -453,16 +464,16 @@ export const ResultView: React.FC<ResultViewProps> = ({
             >
               {result.gradeEmoji} {result.grade}
             </span>
-            <span className="sticker-tag" style={{ background: '#FFE600', fontSize: 11.5, padding: '4px 10px' }}>
-              {result.licenseTierLabel}
-            </span>
           </div>
 
-          <h1 className="display-font" style={{ margin: '0 0 5px', fontSize: 23, lineHeight: 1.3 }}>
+          <h1 className="display-font" style={{ margin: '0 0 4px', fontSize: 23, lineHeight: 1.3 }}>
             {result.title}
           </h1>
-          <p style={{ margin: '0 0 14px', fontSize: 13, fontWeight: 800, color: 'var(--pink-text)' }}>
+          <p style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 800, color: 'var(--pink-text)' }}>
             {result.subtitle}
+          </p>
+          <p style={{ margin: '0 0 14px', fontSize: 12.5, fontWeight: 900, color: '#141414' }}>
+            {result.viralHook}
           </p>
 
           <div

@@ -5,14 +5,13 @@ import {
   ExternalLink,
   Home,
   PackageOpen,
-  Pause,
-  Play,
+  ShieldCheck,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react';
 import { QUIZ_QUESTIONS } from './data/questions';
-import { TOP30_RANKING } from './data/rankings';
 import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
 import {
   AnswerRecord,
@@ -70,7 +69,6 @@ export const App: React.FC = () => {
     return initial;
   });
   const [relaxedMode, setRelaxedMode] = useState(() => loadRelaxedMode());
-  const [tickerPaused, setTickerPaused] = useState(false);
   const [mastery, setMastery] = useState<MasteryBook>(() => loadMasteryBook());
   const [collection, setCollection] = useState<CollectionState>(() => loadCollection());
   const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
@@ -80,6 +78,7 @@ export const App: React.FC = () => {
   const [challenge, setChallenge] = useState<ChallengeData | null>(null);
   const [inProgress, setInProgress] = useState(false);
   const [pendingNav, setPendingNav] = useState<Screen | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   const mainRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -286,52 +285,25 @@ export const App: React.FC = () => {
     }
   };
 
-  const tickerItems = useMemo(() => {
-    const list = TOP30_RANKING.slice(0, 14).map((x) => `${x.rank}位 ${x.name} ${x.genZRate}%`);
-    return [...list, ...list];
-  }, []);
-
   const allMastered = useMemo(() => isAllModesMastered(mastery), [mastery]);
   const ownedCount = useMemo(() => new Set(collection.ownedIds).size, [collection.ownedIds]);
   const isPlayingQuiz = screen === 'quiz' || screen === 'top30';
 
   return (
     <>
-      {screen === 'home' && (
-        <div className="ticker-wrap">
-          <div className={`ticker-track ${tickerPaused ? 'paused' : ''}`} aria-hidden="true">
-            {tickerItems.map((text, idx) => (
-              <span key={idx} className="ticker-item">
-                <span className="ticker-dot">★</span>
-                <span>{text}</span>
-              </span>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="ticker-pause-btn"
-            aria-label={tickerPaused ? '速報テロップを再生' : '速報テロップを一時停止'}
-            aria-pressed={tickerPaused}
-            onClick={() => setTickerPaused((p) => !p)}
-          >
-            {tickerPaused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
-          </button>
-        </div>
-      )}
-
       <div className="app-shell">
-        {/* Adaptive Header: Mobile compact / PC full navigation bar + status chips */}
+        {/* Clean Adaptive Header: Brand + Quiet 3-Tab PC Nav + Subtle Sound Toggle */}
         <header className="top-bar">
           <button type="button" className="brand-pill" onClick={() => requestNavigate('home')}>
             <span className="brand-z" aria-hidden="true">Z</span>
             <span>Z世代検定 2026</span>
           </button>
 
-          {/* PC Navigation Tabs (>= 900px) */}
+          {/* PC Navigation Tabs (Quiet 3-tab structure, never competes with Home Primary CTA!) */}
           <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
             <button
               type="button"
-              className={`pc-nav-tab ${screen === 'home' ? 'active' : ''}`}
+              className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
               onClick={() => requestNavigate('home')}
             >
               <Home size={15} aria-hidden="true" />
@@ -339,22 +311,11 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`pc-nav-tab ${screen === 'quiz' || screen === 'top30' ? 'active' : ''}`}
-              onClick={() => {
-                if (screen === 'quiz' && inProgress) return;
-                startMode('standard');
-              }}
-            >
-              <Zap size={15} aria-hidden="true" />
-              <span>ガチ検定</span>
-            </button>
-            <button
-              type="button"
               className={`pc-nav-tab ${screen === 'gacha' ? 'active' : ''}`}
               onClick={() => requestNavigate('gacha')}
             >
               <PackageOpen size={15} aria-hidden="true" />
-              <span>トレンドガチャ</span>
+              <span>トレカガチャ</span>
             </button>
             {!isPlayingQuiz && (
               <button
@@ -363,12 +324,12 @@ export const App: React.FC = () => {
                 onClick={() => requestNavigate('dictionary')}
               >
                 <BookOpen size={15} aria-hidden="true" />
-                <span>トレカ図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
+                <span>図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
               </button>
             )}
           </nav>
 
-          {/* Right Status & Sound Controls */}
+          {/* Right Status & Subtle Sound Controls (No neon lime distraction!) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
               type="button"
@@ -385,9 +346,12 @@ export const App: React.FC = () => {
               onClick={toggleSound}
               aria-pressed={!muted}
               aria-label={muted ? '効果音をオンにする' : '効果音をミュートにする'}
-              style={{ background: muted ? '#FFFFFF' : 'var(--lime)' }}
             >
-              {muted ? <VolumeX size={15} aria-hidden="true" /> : <Volume2 size={15} aria-hidden="true" />}
+              {muted ? (
+                <VolumeX size={15} color="#666" aria-hidden="true" />
+              ) : (
+                <Volume2 size={15} color="#007A33" aria-hidden="true" />
+              )}
               <span>{muted ? '音OFF' : '音ON'}</span>
             </button>
           </div>
@@ -494,11 +458,77 @@ export const App: React.FC = () => {
             </a>
             （2026年11月調査／全国17〜59歳男女 1,114名）
           </div>
-          <div style={{ marginTop: 4 }}>
-            ※本サイトは上記公開調査データをもとに制作されたエンタメ検定＆トレカガチャアプリです。
+          <div style={{ marginTop: 6, display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
+            <span>※本サイトは非公式の無料エンタメ検定アプリです。</span>
+            <button
+              type="button"
+              onClick={() => setAboutOpen(true)}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                color: 'var(--ink)',
+                fontWeight: 800,
+                textDecoration: 'underline',
+                fontSize: 12,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <ShieldCheck size={13} aria-hidden="true" />
+              <span>免責・プライバシーポリシー</span>
+            </button>
           </div>
         </footer>
       </div>
+
+      {/* Privacy & Disclaimer Modal (Essential for safe public SNS launch!) */}
+      {aboutOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="about-modal-title"
+          onClick={() => setAboutOpen(false)}
+        >
+          <div className="modal-card pop-in" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <h2 id="about-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ShieldCheck size={18} color="#007A33" aria-hidden="true" />
+                <span>免責事項・プライバシーポリシー</span>
+              </h2>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 34, padding: '4px 9px' }}
+                onClick={() => setAboutOpen(false)}
+                aria-label="閉じる"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="body-copy" style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={{ margin: 0 }}>
+                <strong>1. 非公式エンタメサイトについて</strong>
+                <br />
+                本サイトは株式会社サイバーエージェント次世代生活研究所の公開調査「Z世代ヒットトレンドランキング2026」の数値・トレンド情報をもとに個人制作された非公式の無料エンタメサイトです。記載された企業・団体・個人・作品等とは一切関係ありません。
+              </p>
+              <p style={{ margin: 0 }}>
+                <strong>2. データ保存とプライバシー</strong>
+                <br />
+                ニックネーム・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、外部サーバーへ個人情報を送信・収集することはありません。
+              </p>
+              <p style={{ margin: 0 }}>
+                <strong>3. 挑戦状URLについて</strong>
+                <br />
+                「友達に挑戦状を送る」で生成されるURLには入力したニックネームとスコアのみがクエリパラメータとして含まれます。本名などの個人情報は入力しないでください。
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Bottom Navigation Dock (Hidden on PC >= 900px and during active quiz/top30) */}
       {!isPlayingQuiz && (
