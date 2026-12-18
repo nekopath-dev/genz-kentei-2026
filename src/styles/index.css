@@ -3,6 +3,7 @@
   --bg-cream: #f4fbf8;
   --surface-soft: #e9f6f0;
   --ink: #121a18;
+  --ink-fixed: #121a18;
   --ink-muted: #465d56;
   --lime: #4adeaa;
   --lime-hover: #34d399;
@@ -46,6 +47,49 @@ body {
   overflow-x: hidden;
   word-break: auto-phrase;
   overflow-wrap: anywhere;
+  transition: background-color 0.25s ease;
+}
+
+/* Subtle Per-Mode Page Background Atmosphere (Clear visual change without losing readability!) */
+html[data-mode='survival'],
+html[data-mode='survival'] body {
+  background-color: #fdf2f7;
+}
+
+html[data-mode='hard'],
+html[data-mode='hard'] body {
+  background-color: #f4f0fd;
+}
+
+html[data-mode='daily'],
+html[data-mode='daily'] body {
+  background-color: #eff8fe;
+}
+
+html[data-mode='top30'],
+html[data-mode='top30'] body {
+  background-color: #fef9ec;
+}
+
+/* Dark Mode Per-Mode Subtle Tint */
+html[data-theme='dark'][data-mode='survival'],
+html[data-theme='dark'][data-mode='survival'] body {
+  background-color: #160c12;
+}
+
+html[data-theme='dark'][data-mode='hard'],
+html[data-theme='dark'][data-mode='hard'] body {
+  background-color: #110d1b;
+}
+
+html[data-theme='dark'][data-mode='daily'],
+html[data-theme='dark'][data-mode='daily'] body {
+  background-color: #0a141c;
+}
+
+html[data-theme='dark'][data-mode='top30'],
+html[data-theme='dark'][data-mode='top30'] body {
+  background-color: #17130a;
 }
 
 /* Dark Mode Palette (Mint-Core x Cherry Pink glows crisply on deep mint-ink!) */
@@ -123,9 +167,87 @@ html[data-theme='dark'] .home-relaxed-row {
 }
 
 html[data-theme='dark'] .home-primary-cta,
-html[data-theme='dark'] .neo-btn:not(.neo-btn-white):not(.neo-btn-dark):not(.neo-btn-pink) {
+html[data-theme='dark'] .neo-btn:not(.neo-btn-white):not(.neo-btn-dark):not(.neo-btn-pink):not(.neo-btn-mode-dark) {
   color: #121a18;
   border-color: #040908;
+}
+
+html[data-theme='dark'] .neo-btn-dark {
+  background: #1b332d;
+  color: #4adeaa;
+  border-color: #4adeaa;
+}
+
+html[data-theme='dark'] .neo-btn-pink {
+  background: var(--pink-btn);
+  color: #ffffff;
+  border-color: #040908;
+}
+
+html[data-theme='dark'] .neo-btn-yellow {
+  background: var(--yellow);
+  color: #121a18;
+  border-color: #040908;
+}
+
+html[data-theme='dark'] .neo-btn-cyan {
+  background: var(--cyan);
+  color: #121a18;
+  border-color: #040908;
+}
+
+html[data-theme='dark'] .neo-input:focus {
+  background: #1c332d;
+  color: #eefaf5;
+  border-color: #4adeaa;
+}
+
+html[data-theme='dark'] .bar-track {
+  background: #0a1412;
+  border-color: rgba(110, 231, 183, 0.35);
+}
+
+html[data-theme='dark'] .tcg-card.locked {
+  background: #182925;
+  border-color: rgba(110, 231, 183, 0.24);
+  opacity: 0.88;
+}
+
+html[data-theme='dark'] .tcg-card.locked .tcg-card-inner {
+  background: #11201c;
+  color: #98bdb2;
+  border-color: rgba(110, 231, 183, 0.28);
+}
+
+html[data-theme='dark'] .challenge-banner {
+  background: #162b26;
+  color: #eefaf5;
+  border-color: #4adeaa;
+}
+
+html[data-theme='dark'] .toast-pill {
+  background: #10241f;
+  color: #4adeaa;
+  border-color: #4adeaa;
+}
+
+html[data-theme='dark'] .source-footer {
+  border-top-color: rgba(110, 231, 183, 0.22);
+}
+
+@media (hover: hover) {
+  html[data-theme='dark'] .option-btn:hover:not(:disabled) {
+    background: #1c352e;
+    color: #eefaf5;
+    border-color: #4adeaa;
+  }
+  html[data-theme='dark'] .home-sub-btn:hover {
+    background: #213a34;
+    border-color: #4adeaa;
+  }
+  html[data-theme='dark'] .pc-nav-tab:hover {
+    background: #1e352f;
+  }
 }
 
 html[data-theme='dark'] .brand-z {
@@ -179,37 +301,73 @@ html[data-theme='dark'] .option-btn.wrong {
 
 /* Hard Mode Exclusive Cyber-Dark Atmosphere */
 .hard-stage .neo-card {
-  background: #181422;
-  color: #f5f5f7;
-  border-color: #ff3b8d;
-  box-shadow: 4px 4px 0 #ff3b8d;
+  background: #181326;
+  color: #f5f3ff;
+  border-color: #a855f7;
+  box-shadow: 4px 4px 0 #7c3aed;
 }
 
 .hard-stage .option-btn {
-  background: #231d31;
-  color: #f5f5f7;
-  border-color: rgba(255, 59, 141, 0.55);
+  background: #241c38;
+  color: #f5f3ff;
+  border-color: rgba(168, 85, 247, 0.55);
+}
+
+.hard-stage .option-btn:hover:not(:disabled) {
+  background: #2f2448;
+  color: #ffffff;
+  border-color: #c4b5fd;
 }
 
 .hard-stage .option-key {
-  background: #14101d;
-  color: #ff77b7;
-  border-color: #ff77b7;
+  background: #140f21;
+  color: #c4b5fd;
+  border-color: #a855f7;
 }
 
 .hard-stage .option-btn.correct {
   background: #0e3326;
   border-color: #4adeaa;
+  color: #ffffff;
 }
 
 .hard-stage .option-btn.wrong {
   background: #421228;
   border-color: #ff3b8d;
+  color: #ffffff;
+}
+
+.hard-stage .soft-panel {
+  background: #221a35;
+  color: #f5f3ff;
+  border-color: rgba(196, 181, 253, 0.24);
+}
+
+.hard-stage .body-copy {
+  color: #e9e4f8;
+}
+
+.hard-stage .bar-track {
+  background: #0f0b19;
+  border-color: rgba(196, 181, 253, 0.4);
+}
+
+/* Daily Mode Sky Accent */
+.daily-stage .neo-card {
+  border-color: #0284c7;
+  box-shadow: 4px 4px 0 #0284c7;
+}
+
+/* TOP30 Mode Warm Amber Accent */
+.top30-stage .neo-card {
+  border-color: #d97706;
+  box-shadow: 4px 4px 0 #d97706;
 }
 
 /* Endless Survival Stage Accent */
 .survival-stage .neo-card {
-  border-color: #121a18;
+  border-color: #d61f6e;
+  box-shadow: 4px 4px 0 #d61f6e;
 }
 
 .survival-hud-bar {
@@ -625,7 +783,7 @@ html[data-theme='dark'] .gacha-theater {
   overflow: hidden;
   position: relative;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
-  color: var(--ink);
+  color: #121a18;
   animation: pack-float 3.2s ease-in-out infinite;
 }
 
@@ -892,7 +1050,7 @@ html[data-theme='dark'] .gacha-theater {
   padding: 13px 16px;
   font-weight: 900;
   font-size: 15.5px;
-  color: var(--ink);
+  color: #121a18;
   background: var(--lime);
   box-shadow: var(--shadow-hard);
   cursor: pointer;
@@ -955,21 +1113,21 @@ html[data-theme='dark'] .gacha-theater {
 
 .neo-btn-line {
   background: #06c755;
-  color: #141414;
+  color: #121a18;
 }
 
 .neo-btn-cyan {
   background: var(--cyan);
-  color: var(--ink);
+  color: #121a18;
 }
 
 .neo-btn-yellow {
   background: var(--yellow);
-  color: var(--ink);
+  color: #121a18;
 }
 
 .neo-btn-dark {
-  background: var(--ink);
+  background: #121a18;
   color: #ffffff;
 }
 
@@ -1030,8 +1188,8 @@ html[data-theme='dark'] .gacha-theater {
   font-size: 12px;
   font-weight: 900;
   background: var(--yellow);
-  color: var(--ink);
-  box-shadow: 2px 2px 0 var(--ink);
+  color: #121a18;
+  box-shadow: var(--shadow-hard-sm);
 }
 
 .display-font {
@@ -1492,9 +1650,9 @@ html[data-theme='dark'] .share-circle-btn {
 
 /* Sleek High-Contrast Challenge Banner */
 .challenge-banner {
-  background: var(--ink);
+  background: #121a18;
   color: #ffffff;
-  border: 2.5px solid var(--ink);
+  border: 2.5px solid #121a18;
   border-radius: 20px;
   padding: 15px 16px;
   box-shadow: var(--shadow-hard);
@@ -1606,18 +1764,108 @@ html[data-theme='dark'] .danmaku-item.tone-pink {
   position: relative;
   z-index: 2;
   width: 100%;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(7px);
   border: 3px solid var(--ink);
   border-radius: 28px;
   box-shadow: 7px 7px 0 var(--ink);
-  padding: 34px 22px 28px;
+  padding: 28px 20px 26px;
   text-align: center;
+  overflow: hidden;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
   animation: stage-enter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.hero-mode-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7px;
+  transition: background-color 0.22s ease;
+}
+
+/* Visible Hero Mode Switcher Pill Bar (Zero hidden modes, single focal CTA!) */
+.mode-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 auto 20px;
+  max-width: 580px;
+}
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 2px solid rgba(18, 26, 24, 0.2);
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.15s ease;
+}
+
+@media (hover: hover) {
+  .mode-pill:hover:not(.active) {
+    border-color: var(--ink);
+    transform: translateY(-1px);
+  }
+}
+
+.mode-pill.active {
+  border-color: #121a18;
+  box-shadow: 2.5px 2.5px 0 #121a18;
+  transform: translateY(-1px);
+}
+
+html[data-theme='dark'] .mode-pill {
+  background: #1a2f2a;
+  color: #d6ede5;
+  border-color: rgba(110, 231, 183, 0.22);
+}
+
+html[data-theme='dark'] .mode-pill.active {
+  border-color: #ffffff;
+  box-shadow: 2.5px 2.5px 0 rgba(0, 0, 0, 0.75);
+}
+
+.mode-subtitle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 900;
+  margin-bottom: 12px;
+  border: 1.5px solid currentColor;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+.home-relaxed-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: var(--border-subtle);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
 html[data-theme='dark'] .home-hero-card {
-  background: rgba(18, 33, 29, 0.92);
+  background: rgba(18, 33, 29, 0.93);
 }
 
 @media (min-width: 720px) {
@@ -1709,7 +1957,7 @@ html[data-theme='dark'] .home-scroll-cue {
   padding: 18px 24px;
   background: var(--lime);
   border: 3px solid var(--ink);
-  box-shadow: 6px 6px 0 var(--ink);
+  box-shadow: var(--shadow-hard-lg);
   border-radius: 20px;
   gap: 12px;
 }
@@ -2195,7 +2443,7 @@ html[data-theme='dark'] .share-preview-box {
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 24px);
-  background: var(--ink);
+  background: #121a18;
   color: var(--lime);
   border: 2.5px solid var(--lime);
   border-radius: 18px;

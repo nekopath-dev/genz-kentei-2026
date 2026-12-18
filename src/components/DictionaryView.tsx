@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  ExternalLink,
-  Flame,
+  ArrowSquareOut,
+  Fire,
+  Gift,
   Lock,
-  PackageOpen,
-  Search,
-  Share2,
+  MagnifyingGlass,
+  ShareNetwork,
   Star,
   Trophy,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { GAP_TOP10, TOP30_RANKING, TREND_DICTIONARY } from '../data/rankings';
 import { RARITY_META, Rarity, TREND_CARDS, TrendCard } from '../data/cards';
 import { CollectionState } from '../utils/storage';
@@ -146,9 +146,9 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     minHeight: 34,
                     padding: '4px 11px',
                     borderRadius: 999,
-                    border: '2px solid #141414',
-                    background: rarityFilter === r ? '#141414' : '#FFFFFF',
-                    color: rarityFilter === r ? '#4ADEAA' : '#121A18',
+                    border: '2px solid var(--ink)',
+                    background: rarityFilter === r ? 'var(--lime)' : 'var(--surface-soft)',
+                    color: rarityFilter === r ? '#121A18' : 'var(--ink)',
                     fontFamily: 'var(--font-mono)',
                     fontSize: 12,
                     fontWeight: 900,
@@ -166,7 +166,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
               style={{ width: 'auto' }}
               onClick={onOpenGacha}
             >
-              <PackageOpen size={15} aria-hidden="true" />
+              <Gift size={16} aria-hidden="true" />
               <span>ガチャで未所持を狙う</span>
             </button>
           </div>
@@ -255,8 +255,8 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       {tab === 'words' && (
         <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ position: 'relative' }}>
-            <Search
-              size={16}
+            <MagnifyingGlass
+              size={17}
               aria-hidden="true"
               style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }}
             />
@@ -282,13 +282,13 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                   width: 34,
                   height: 34,
                   borderRadius: '50%',
-                  border: '1.5px solid #141414',
-                  background: '#F0F0F0',
+                  border: '1.5px solid var(--ink-muted)',
+                  background: 'var(--surface-soft)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: 'pointer',
-                  color: '#141414',
+                  color: 'var(--ink)',
                 }}
               >
                 <X size={15} aria-hidden="true" />
@@ -345,7 +345,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       {tab === 'gap' && (
         <section role="tabpanel" className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15.5 }}>
-            <Flame size={18} color="var(--pink-btn)" aria-hidden="true" />
+            <Fire size={19} color="var(--pink-btn)" aria-hidden="true" />
             <span>ジェネレーションギャップ TOP10</span>
           </div>
           <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
@@ -495,9 +495,9 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
               </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
                 <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleShareCardX(selectedCard)}>
-                  <Share2 size={15} aria-hidden="true" />
+                  <ShareNetwork size={16} aria-hidden="true" />
                   <span>𝕏 でシェア</span>
-                  <ExternalLink size={12} aria-hidden="true" />
+                  <ArrowSquareOut size={13} aria-hidden="true" />
                 </button>
                 <button
                   type="button"

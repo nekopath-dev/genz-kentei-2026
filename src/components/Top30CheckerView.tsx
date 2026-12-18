@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, HelpCircle, Sparkles, X } from 'lucide-react';
+import { Check, Question, Sparkle, X } from '@phosphor-icons/react';
 import { TOP30_RANKING, Top30Item } from '../data/rankings';
 import { playTap } from '../utils/sound';
 import { Modal } from './Modal';
@@ -46,10 +46,10 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
   };
 
   return (
-    <div className="pop-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="pop-in top30-stage" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <section className="neo-card" style={{ padding: '16px 18px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA' }}>
+          <span className="sticker-tag" style={{ background: '#F59E0B', color: '#121A18' }}>
             TOP30 サクッと診断
           </span>
           <span className="mono-font" style={{ fontWeight: 900, fontSize: 14 }}>
@@ -128,7 +128,7 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
                         }}
                         aria-hidden="true"
                       >
-                        {isChecked && <Check size={14} strokeWidth={3.5} />}
+                        {isChecked && <Check size={14} weight="bold" />}
                       </span>
                     </div>
 
@@ -174,14 +174,14 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
                       borderRadius: 10,
                       border: 'none',
                       background: 'transparent',
-                      color: isChecked ? '#141414' : 'var(--ink-muted)',
+                      color: isChecked ? '#121A18' : 'var(--ink-muted)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       cursor: 'pointer',
                     }}
                   >
-                    <HelpCircle size={18} aria-hidden="true" />
+                    <Question size={20} aria-hidden="true" />
                   </button>
                 </div>
               );
@@ -201,7 +201,7 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
               className="bar-fill"
               style={{
                 width: `${Math.min(100, (checked.size / 22) * 100)}%`,
-                background: checked.size >= 16 ? '#FFE600' : 'var(--lime)',
+                background: checked.size >= 16 ? '#F59E0B' : 'var(--lime)',
               }}
             />
           </div>
@@ -211,7 +211,7 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
             onClick={() => onComplete(checked)}
             style={{ padding: '13px 16px', fontSize: 15 }}
           >
-            <Sparkles size={18} aria-hidden="true" />
+            <Sparkle size={19} aria-hidden="true" />
             <span>
               {checked.size > 0
                 ? `${checked.size}個選択完了！結果＆カードを発行 →`
@@ -230,7 +230,7 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
         {infoItem && (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <span className="sticker-tag" style={{ background: 'var(--lime)', color: '#141414' }}>
+              <span className="sticker-tag" style={{ background: 'var(--lime)', color: '#121A18' }}>
                 総合 {infoItem.rank}位（Z世代回答 {infoItem.genZRate}%）
               </span>
               <button

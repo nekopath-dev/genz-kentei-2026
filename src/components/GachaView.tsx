@@ -1,17 +1,17 @@
 import React, { useState } from 'react';
 import {
+  ArrowCounterClockwise,
+  ArrowSquareOut,
   BookOpen,
   Coins,
   Crown,
-  Download,
-  ExternalLink,
-  RotateCcw,
-  Share2,
-  Sparkles,
+  DownloadSimple,
+  Lightning,
+  ShareNetwork,
+  Sparkle,
   Star,
   X,
-  Zap,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import {
   drawRandomCards,
   getHighestRarity,
@@ -37,7 +37,7 @@ interface GachaViewProps {
   onUpdateCollection: (next: CollectionState) => void;
   onEquipCard: (cardId: string | null) => void;
   onOpenAlbum: () => void;
-  onStartQuiz: () => void;
+  onGoToQuizHome: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -47,7 +47,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   onUpdateCollection,
   onEquipCard,
   onOpenAlbum,
-  onStartQuiz,
+  onGoToQuizHome,
   onToast,
 }) => {
   const [opening, setOpening] = useState(false);
@@ -142,8 +142,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 origin: { y: 0.55 },
                 colors:
                   highest === 'LR'
-                    ? ['#FF2E93', '#FFE600', '#C8FF2E', '#00D4FF']
-                    : ['#FFE600', '#FFB800', '#FFFFFF'],
+                    ? ['#FF3B8D', '#FDE68A', '#4ADEAA', '#67E8F9']
+                    : ['#FDE68A', '#F59E0B', '#FFFFFF'],
                 disableForReducedMotion: true,
               });
             })
@@ -220,7 +220,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       <section className="neo-card gacha-stage-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <div>
-            <span className="sticker-tag" style={{ background: '#141414', color: '#C8FF2E', fontSize: 11.5 }}>
+            <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA', fontSize: 11.5 }}>
               本日無料 あと {freeLeft} / {DAILY_FREE_PULL_LIMIT} 回
             </span>
             <h1 className="display-font" style={{ margin: '7px 0 2px', fontSize: 23 }}>
@@ -321,8 +321,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   <div
                     style={{
                       marginTop: 10,
-                      background: '#141414',
-                      color: '#C8FF2E',
+                      background: '#121A18',
+                      color: '#4ADEAA',
                       borderRadius: 999,
                       padding: '5px 12px',
                       fontSize: 12,
@@ -503,7 +503,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                     textDecoration: 'underline',
                   }}
                 >
-                  <RotateCcw size={13} aria-hidden="true" />
+                  <ArrowCounterClockwise size={14} aria-hidden="true" />
                   <span>パック画面に戻す</span>
                 </button>
               </div>
@@ -519,7 +519,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             disabled={opening}
             onClick={() => runPull(1, singleCost, freeLeft > 0, false)}
           >
-            <Sparkles size={18} aria-hidden="true" />
+            <Sparkle size={19} aria-hidden="true" />
             <span>
               {pulled.length > 0
                 ? freeLeft > 0
@@ -540,7 +540,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               onClick={() => runPull(5, 50, false, false)}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Zap size={14} aria-hidden="true" />
+                <Lightning size={15} aria-hidden="true" />
                 5連開封
               </span>
               <span className="mono-font" style={{ fontSize: 11.5, opacity: 0.85 }}>50 Z-PT</span>
@@ -573,19 +573,19 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <span className="mono-font" style={{ color: 'var(--green-text)' }}>{completePct}%</span>
           </div>
           <div className="bar-track" style={{ height: 10 }}>
-            <div className="bar-fill" style={{ width: `${completePct}%`, background: '#00C853' }} />
+            <div className="bar-fill" style={{ width: `${completePct}%`, background: '#10B981' }} />
           </div>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
             Z-PTは「検定クリア (+40〜60PT)」や「毎日ログボ (+30PT)」で貯まります！
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 2 }}>
             <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenAlbum}>
-              <BookOpen size={14} aria-hidden="true" />
+              <BookOpen size={15} aria-hidden="true" />
               <span style={{ whiteSpace: 'nowrap' }}>トレカ図鑑</span>
             </button>
-            <button type="button" className="neo-btn neo-btn-cyan neo-btn-sm" onClick={onStartQuiz}>
-              <Zap size={14} aria-hidden="true" />
-              <span style={{ whiteSpace: 'nowrap' }}>検定で稼ぐ</span>
+            <button type="button" className="neo-btn neo-btn-cyan neo-btn-sm" onClick={onGoToQuizHome}>
+              <Lightning size={15} aria-hidden="true" />
+              <span style={{ whiteSpace: 'nowrap' }}>検定ページへ</span>
             </button>
           </div>
         </div>
@@ -716,9 +716,9 @@ export const GachaView: React.FC<GachaViewProps> = ({
               </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
                 <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleShareCardX(selectedCard)}>
-                  <Share2 size={15} aria-hidden="true" />
+                  <ShareNetwork size={16} aria-hidden="true" />
                   <span>𝕏 で自慢する</span>
-                  <ExternalLink size={12} aria-hidden="true" />
+                  <ArrowSquareOut size={13} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -763,7 +763,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 style={{ width: '100%', borderRadius: 12, display: 'block' }}
               />
               <button type="button" className="neo-btn neo-btn-yellow" onClick={handleDownloadComplete}>
-                <Download size={18} aria-hidden="true" />
+                <DownloadSimple size={19} aria-hidden="true" />
                 <span>コンプリート記念画像を保存（PNG）</span>
               </button>
             </>

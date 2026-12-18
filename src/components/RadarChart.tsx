@@ -52,11 +52,11 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
             <polygon
               key={lv}
               points={pts}
-              fill={lv === 1 ? '#F4FBF8' : 'none'}
-              stroke="#121A18"
+              fill={lv === 1 ? 'var(--surface-soft)' : 'none'}
+              stroke="var(--ink)"
               strokeWidth={lv === 1 ? 2 : 1}
               strokeDasharray={lv === 1 ? undefined : '3 3'}
-              strokeOpacity={lv === 1 ? 0.9 : 0.25}
+              strokeOpacity={lv === 1 ? 0.72 : 0.28}
             />
           );
         })}
@@ -71,7 +71,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
               y1={cy}
               x2={end.x}
               y2={end.y}
-              stroke="#141414"
+              stroke="var(--ink)"
               strokeWidth={1.2}
               strokeOpacity={0.28}
             />
@@ -81,8 +81,8 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
         {/* Data polygon */}
         <path
           d={dataPath}
-          fill="rgba(74, 222, 170, 0.62)"
-          stroke="#121A18"
+          fill="rgba(74, 222, 170, 0.58)"
+          stroke="var(--ink)"
           strokeWidth={3}
           strokeLinejoin="round"
         />
@@ -95,12 +95,12 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
             cy={p.y}
             r={5}
             fill={AXES[i].color}
-            stroke="#141414"
+            stroke="var(--ink)"
             strokeWidth={2}
           />
         ))}
 
-        {/* High-contrast Labels */}
+        {/* High-contrast Labels (Auto-adapts to Light & Dark mode!) */}
         {AXES.map((ax, i) => {
           const lp = getPoint(i, 1.38);
           const score = scores[ax.key] ?? 0;
@@ -112,7 +112,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
                 y={-8}
                 fontSize={12.5}
                 fontWeight={900}
-                fill="#141414"
+                fill="var(--ink)"
               >
                 {ax.emoji} {ax.shortLabel}
               </text>
@@ -123,7 +123,9 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
                   width={48}
                   height={19}
                   rx={9.5}
-                  fill="#141414"
+                  fill="#121A18"
+                  stroke="rgba(110, 231, 183, 0.45)"
+                  strokeWidth={1}
                 />
                 <circle cx={-14} cy={0} r={3.5} fill={ax.color} />
                 <text

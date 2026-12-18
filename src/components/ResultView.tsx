@@ -1,28 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowCounterClockwise,
+  ArrowsClockwise,
+  ArrowsOutSimple,
+  ArrowSquareOut,
   BookOpen,
-  ChevronDown,
+  CaretDown,
+  ChatCircleDots,
   Copy,
-  CreditCard,
-  Dices,
-  Download,
-  ExternalLink,
-  Flame,
-  Maximize2,
-  MessageCircle,
-  PackageOpen,
-  RefreshCw,
-  RotateCcw,
-  Share2,
+  DeviceMobile,
+  DiceFive,
+  DownloadSimple,
+  Fire,
+  Gift,
+  IdentificationCard,
+  Lightning,
+  ShareNetwork,
   Skull,
-  Smartphone,
-  Sparkles,
+  Sparkle,
   Star,
-  Swords,
+  Sword,
   Trophy,
   X,
-  Zap,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import {
   buildChallengeUrl,
   buildShareText,
@@ -326,7 +326,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   if (revealing) {
     return (
       <section className="neo-card pop-in" style={{ textAlign: 'center', padding: '52px 20px' }}>
-        <Sparkles size={40} color="#D61F6E" style={{ marginBottom: 10 }} aria-hidden="true" />
+        <Sparkle size={42} color="#D61F6E" style={{ marginBottom: 10 }} aria-hidden="true" />
         <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 22 }}>
           結果カードを発行中…
         </h1>
@@ -478,7 +478,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
           <div className={`xp-card ${lastXpEvent?.leveledUp ? 'xp-card-levelup' : ''}`}>
             {lastXpEvent?.leveledUp && (
               <div className="levelup-pill pop-in">
-                <Zap size={14} aria-hidden="true" />
+                <Lightning size={15} weight="fill" aria-hidden="true" />
                 <span>
                   LEVEL UP! Lv.{lastXpEvent.prevLevel} → Lv.{lastXpEvent.nextLevel}（+{lastXpEvent.levelUpBonusPts} Z-PT！）
                 </span>
@@ -566,7 +566,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               setCardTab('x');
             }}
           >
-            <CreditCard size={15} aria-hidden="true" />
+            <IdentificationCard size={17} aria-hidden="true" />
             <span>𝕏 ポスト用（免許証）</span>
           </button>
           <button
@@ -580,7 +580,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               setCardTab('story');
             }}
           >
-            <Smartphone size={15} aria-hidden="true" />
+            <DeviceMobile size={17} aria-hidden="true" />
             <span>ストーリー用（9:16）</span>
           </button>
         </div>
@@ -613,7 +613,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               width: '100%',
               maxWidth: cardTab === 'x' ? 600 : 285,
               aspectRatio: cardTab === 'x' ? '1200 / 675' : '1080 / 1920',
-              background: '#E8E6DC',
+              background: 'var(--surface-soft)',
               borderRadius: 10,
               display: 'flex',
               alignItems: 'center',
@@ -628,8 +628,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
               />
             ) : (
-              <span style={{ fontSize: 13, fontWeight: 800, color: '#555' }}>
-                <Sparkles size={15} style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
+              <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                <Sparkle size={16} style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
                 生成中…
               </span>
             )}
@@ -640,7 +640,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 position: 'absolute',
                 bottom: 16,
                 right: 16,
-                background: 'rgba(20,20,20,0.82)',
+                background: 'rgba(18,26,24,0.86)',
                 color: '#FFFFFF',
                 borderRadius: 999,
                 padding: '4px 10px',
@@ -651,7 +651,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 gap: 4,
               }}
             >
-              <Maximize2 size={12} aria-hidden="true" /> 拡大
+              <ArrowsOutSimple size={13} aria-hidden="true" /> 拡大
             </span>
           )}
         </button>
@@ -687,19 +687,19 @@ export const ResultView: React.FC<ResultViewProps> = ({
             {/* Primary X Actions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button type="button" className="neo-btn" onClick={handleShareX}>
-                <Share2 size={18} aria-hidden="true" />
+                <ShareNetwork size={19} aria-hidden="true" />
                 <span>𝕏 でこの文面をポストする</span>
-                <ExternalLink size={14} aria-hidden="true" />
+                <ArrowSquareOut size={15} aria-hidden="true" />
               </button>
 
               <div style={{ display: 'grid', gridTemplateColumns: canNativeFileShare ? '1fr 1fr' : '1fr', gap: 8 }}>
                 <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleDownload('x')}>
-                  <Download size={16} aria-hidden="true" />
+                  <DownloadSimple size={17} aria-hidden="true" />
                   <span>免許証画像を保存（PNG）</span>
                 </button>
                 {canNativeFileShare && (
                   <button type="button" className="neo-btn neo-btn-yellow neo-btn-sm" onClick={handleNativeShareImage}>
-                    <Share2 size={15} aria-hidden="true" />
+                    <ShareNetwork size={16} aria-hidden="true" />
                     <span>画像ごとアプリへ送る</span>
                   </button>
                 )}
@@ -709,20 +709,20 @@ export const ResultView: React.FC<ResultViewProps> = ({
             {/* Compact Utility Share Row */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7, paddingTop: 2 }}>
               <button type="button" className="share-circle-btn" onClick={handleShareLine}>
-                <span className="share-circle-icon" style={{ background: '#06C755', color: '#FFFFFF' }}>
-                  <MessageCircle size={15} aria-hidden="true" />
+                <span className="share-circle-dot" style={{ background: '#06C755', color: '#FFFFFF' }}>
+                  <ChatCircleDots size={16} aria-hidden="true" />
                 </span>
                 <span>LINE</span>
               </button>
               <button type="button" className="share-circle-btn" onClick={handleCopyChallengeUrl}>
-                <span className="share-circle-icon" style={{ background: '#FDE68A', color: '#121A18' }}>
-                  <Swords size={15} aria-hidden="true" />
+                <span className="share-circle-dot" style={{ background: '#FDE68A', color: '#121A18' }}>
+                  <Sword size={16} aria-hidden="true" />
                 </span>
                 <span>挑戦状URL</span>
               </button>
               <button type="button" className="share-circle-btn" onClick={handleCopyShareText}>
-                <span className="share-circle-icon" style={{ background: 'var(--card-bg)', color: 'var(--ink)' }}>
-                  <Copy size={15} aria-hidden="true" />
+                <span className="share-circle-dot" style={{ background: 'var(--card-bg)', color: 'var(--ink)' }}>
+                  <Copy size={16} aria-hidden="true" />
                 </span>
                 <span>文面コピー</span>
               </button>
@@ -734,28 +734,28 @@ export const ResultView: React.FC<ResultViewProps> = ({
               📱 Instagram ストーリーズにそのまま貼れる9:16サイズ！
             </div>
             <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-              下部の黄色枠に友達の <strong>@メンション</strong> とリンクスタンプを乗せると、友達にも挑戦の輪が広がります！
+              下部の枠に友達の <strong>@メンション</strong> とリンクスタンプを乗せると、友達にも挑戦の輪が広がります！
             </p>
             <pre className="share-preview-box">{currentStoryCaption}</pre>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {canNativeFileShare ? (
                 <button type="button" className="neo-btn" onClick={handleNativeShareImage}>
-                  <Share2 size={18} aria-hidden="true" />
+                  <ShareNetwork size={19} aria-hidden="true" />
                   <span>9:16画像をストーリーへシェア</span>
                 </button>
               ) : (
                 <button type="button" className="neo-btn" onClick={() => handleDownload('story')}>
-                  <Download size={18} aria-hidden="true" />
+                  <DownloadSimple size={19} aria-hidden="true" />
                   <span>ストーリー用9:16画像を保存（PNG）</span>
                 </button>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: canNativeFileShare ? '1fr 1fr' : '1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={handleCopyShareText}>
-                  <Copy size={15} aria-hidden="true" />
+                  <Copy size={16} aria-hidden="true" />
                   <span>文面＋URLコピー</span>
                 </button>
                 <button type="button" className="neo-btn neo-btn-yellow neo-btn-sm" onClick={() => handleDownload('story')}>
-                  <Download size={15} aria-hidden="true" />
+                  <DownloadSimple size={16} aria-hidden="true" />
                   <span>PNGを保存</span>
                 </button>
               </div>
@@ -767,7 +767,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         <details className="log-details soft-panel" style={{ padding: '10px 12px' }}>
           <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 900, fontSize: 13 }}>
             <span>名前変更・ガチャ推しトレカ装着（{ownedCards.length}/{TREND_CARDS.length}）</span>
-            <ChevronDown size={16} aria-hidden="true" />
+            <CaretDown size={16} aria-hidden="true" />
           </summary>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
@@ -789,7 +789,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 onClick={handleRandomName}
                 aria-label="ランダムなニックネームを入れる"
               >
-                <Dices size={17} aria-hidden="true" />
+                <DiceFive size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -873,7 +873,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         <details className="neo-card log-details" style={{ padding: '14px 16px' }}>
           <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 900, fontSize: 15 }}>
             <span>5大界隈レーダーを見る</span>
-            <ChevronDown size={18} aria-hidden="true" />
+            <CaretDown size={18} aria-hidden="true" />
           </summary>
           <div style={{ marginTop: 10 }}>
             <RadarChart scores={result.axisScores} />
@@ -883,7 +883,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         <details className="neo-card log-details" style={{ padding: '14px 16px' }}>
           <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 900, fontSize: 15 }}>
             <span>今回の診断ログを見る（{result.scoreCount}/{result.totalCount}）</span>
-            <ChevronDown size={18} aria-hidden="true" />
+            <CaretDown size={18} aria-hidden="true" />
           </summary>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 10 }}>
             {result.receiptItems.map((item, i) => {
@@ -933,7 +933,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                           onClick={() => playTap()}
                         >
                           <span style={{ flex: 1 }}>{item.linkLabel || '公式・元ネタを見る'}</span>
-                          <ExternalLink size={13} aria-hidden="true" />
+                          <ArrowSquareOut size={14} aria-hidden="true" />
                         </a>
                       )}
                     </div>
@@ -944,16 +944,16 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </div>
         </details>
 
-        {/* Next-Step Motivation Row: Featured Plan A Endless Survival Hook! */}
+        {/* Next-Step Motivation Row: Navigates to Home pre-selected to Survival/Hard so user starts calmly! */}
         {result.mode !== 'survival' && (
           <button
             type="button"
             className="neo-btn neo-btn-pink"
             onClick={onTrySurvival}
           >
-            <Flame size={19} aria-hidden="true" />
+            <Fire size={20} aria-hidden="true" />
             <span>
-              🔥 エンドレスサバイバルに挑戦！（ライフ3・全120問
+              エンドレスサバイバルを見に行く（ライフ3・全120問
               {collection.bestSurvivalStreak > 0 ? `／BEST ${collection.bestSurvivalStreak}問` : ''}）
             </span>
           </button>
@@ -962,7 +962,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         <div className="home-mini-links">
           <button type="button" className="home-sub-btn" onClick={onOpenGacha}>
             <span className="home-sub-icon" aria-hidden="true">
-              <PackageOpen size={15} color="#B87A00" />
+              <Gift size={16} color="#D97706" />
             </span>
             <div>
               <div className="home-sub-title">トレカガチャ</div>
@@ -973,17 +973,17 @@ export const ResultView: React.FC<ResultViewProps> = ({
           {result.mode !== 'hard' ? (
             <button type="button" className="home-sub-btn" onClick={onTryHard}>
               <span className="home-sub-icon" aria-hidden="true">
-                <Skull size={15} color="#D61F6E" />
+                <Skull size={16} color="#7C3AED" />
               </span>
               <div>
                 <div className="home-sub-title">裏・激ムズ検定</div>
-                <div className="home-sub-desc">ボーナス +35XP＆+50PT</div>
+                <div className="home-sub-desc">モードを選んで挑戦</div>
               </div>
             </button>
           ) : (
             <button type="button" className="home-sub-btn" onClick={onOpenDictionary}>
               <span className="home-sub-icon" aria-hidden="true">
-                <BookOpen size={15} />
+                <BookOpen size={16} />
               </span>
               <div>
                 <div className="home-sub-title">2026トレンド図鑑</div>
@@ -995,17 +995,17 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onReplaySameMode}>
-            <RefreshCw size={15} aria-hidden="true" />
+            <ArrowsClockwise size={16} aria-hidden="true" />
             <span>
               {result.mode === 'survival'
-                ? '🔥 もう1回サバイバル！'
+                ? 'もう1回サバイバル！'
                 : remainingUnseenCount > 0
                   ? `新問題であと${remainingUnseenCount}問！`
                   : '別問題でもう1回'}
             </span>
           </button>
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
-            <RotateCcw size={15} aria-hidden="true" />
+            <ArrowCounterClockwise size={16} aria-hidden="true" />
             <span>トップへ戻る</span>
           </button>
         </div>
@@ -1042,7 +1042,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               />
             </div>
             <button type="button" className="neo-btn" onClick={() => handleDownload(cardTab)}>
-              <Download size={18} aria-hidden="true" />
+              <DownloadSimple size={19} aria-hidden="true" />
               <span>この高画質PNG画像を保存する</span>
             </button>
           </div>

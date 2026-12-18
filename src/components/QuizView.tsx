@@ -1,22 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  BarChart3,
-  CheckCircle2,
-  ExternalLink,
+  ArrowSquareOut,
+  CalendarCheck,
+  ChartBar,
+  CheckCircle,
+  Fire,
   Flag,
-  Flame,
   Globe,
   Heart,
+  Lightning,
   Play,
   PlayCircle,
-  Sparkles,
+  Sparkle,
   Timer,
   Trophy,
   XCircle,
-  Zap,
-} from 'lucide-react';
-import { QuizQuestion } from '../data/questions';
+} from '@phosphor-icons/react';
+import { getTodayDateKey, QuizQuestion } from '../data/questions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
 
@@ -275,13 +276,22 @@ export const QuizView: React.FC<QuizViewProps> = ({
     mode === 'hard'
       ? '【裏】激ムズ検定'
       : mode === 'daily'
-        ? '今日の10問'
+        ? `今日の10問 (${getTodayDateKey().slice(5).replace('-', '/')})`
         : mode === 'survival'
-          ? '🔥 Z世代サバイバル'
+          ? 'Z世代サバイバル'
           : 'ガチZ世代検定';
 
+  const stageClass =
+    mode === 'hard'
+      ? 'hard-stage'
+      : mode === 'survival'
+        ? 'survival-stage'
+        : mode === 'daily'
+          ? 'daily-stage'
+          : '';
+
   return (
-    <div className={`pop-in quiz-layout ${mode === 'hard' ? 'hard-stage' : isSurvival ? 'survival-stage' : ''}`}>
+    <div className={`pop-in quiz-layout ${stageClass}`}>
       {/* Question Stage */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
         {/* Progress & Streak Bar (Or Survival Hearts HUD!) */}
@@ -319,10 +329,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   return (
                     <Heart
                       key={i}
-                      size={20}
-                      fill={alive ? '#FF3B8D' : 'transparent'}
+                      size={21}
+                      weight={alive ? 'fill' : 'regular'}
                       color={alive ? '#FF3B8D' : 'rgba(255,255,255,0.28)'}
-                      strokeWidth={2.5}
                       aria-hidden="true"
                     />
                   );
@@ -349,7 +358,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       fontSize: 11,
                     }}
                   >
-                    <Flame size={11} aria-hidden="true" /> {streak}連続
+                    <Fire size={12} aria-hidden="true" /> {streak}連続
                   </span>
                 )}
               </div>
@@ -396,7 +405,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 fontWeight: 900,
               }}
             >
-              <span className="mono-font">
+              <span className="mono-font" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                {mode === 'daily' && <CalendarCheck size={15} color="#0284C7" aria-hidden="true" />}
                 {modeHeaderLabel} Q{currentIdx + 1} / {questions.length}
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -405,7 +415,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     className="sticker-tag pop-in"
                     style={{ background: 'var(--pink-btn)', color: '#fff', fontSize: 11.5, padding: '2px 9px' }}
                   >
-                    <Flame size={12} aria-hidden="true" /> {streak}連続正解
+                    <Fire size={13} aria-hidden="true" /> {streak}連続正解
                   </span>
                 )}
                 <span className="mono-font" style={{ color: 'var(--green-text)' }}>
@@ -426,7 +436,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 className="bar-fill"
                 style={{
                   width: `${progressPct}%`,
-                  background: mode === 'hard' ? '#FF3B8D' : 'var(--lime)',
+                  background:
+                    mode === 'hard'
+                      ? '#A855F7'
+                      : mode === 'daily'
+                        ? '#0284C7'
+                        : 'var(--lime)',
                 }}
               />
             </div>
@@ -442,12 +457,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 background: hasSpeedLimit
                   ? '#FDE68A'
                   : mode === 'hard'
-                    ? 'var(--pink-btn)'
-                    : 'var(--lime)',
-                color: mode === 'hard' && !hasSpeedLimit ? '#FFFFFF' : '#121A18',
+                    ? '#7C3AED'
+                    : mode === 'daily'
+                      ? '#0284C7'
+                      : mode === 'survival'
+                        ? '#D61F6E'
+                        : 'var(--lime)',
+                color:
+                  !hasSpeedLimit && (mode === 'hard' || mode === 'daily' || mode === 'survival')
+                    ? '#FFFFFF'
+                    : '#121A18',
               }}
             >
-              {hasSpeedLimit && <Zap size={12} aria-hidden="true" />}
+              {hasSpeedLimit && <Lightning size={13} weight="fill" aria-hidden="true" />}
               {displayBadge}
             </span>
             <span className="sticker-tag" style={{ background: '#FFFFFF', color: '#121A18', fontSize: 11.5 }}>
@@ -502,7 +524,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   setSpeedStarted(true);
                 }}
               >
-                <Play size={18} aria-hidden="true" />
+                <Play size={18} weight="fill" aria-hidden="true" />
                 <span>最終問題をスタート！</span>
               </button>
               <button
@@ -663,9 +685,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {isCorrectNow ? (
-                    <CheckCircle2 size={24} color="#10B981" strokeWidth={2.8} aria-hidden="true" />
+                    <CheckCircle size={25} color="#10B981" aria-hidden="true" />
                   ) : (
-                    <XCircle size={24} color="#FF3B8D" strokeWidth={2.8} aria-hidden="true" />
+                    <XCircle size={25} color="#FF3B8D" aria-hidden="true" />
                   )}
                   <div style={{ fontSize: 18, fontWeight: 900 }}>
                     {survivalEnded
@@ -721,16 +743,16 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     onClick={() => playTap()}
                   >
                     {q.linkKind === 'video' ? (
-                      <PlayCircle size={16} aria-hidden="true" />
+                      <PlayCircle size={17} aria-hidden="true" />
                     ) : q.linkKind === 'tiktok' ? (
-                      <Sparkles size={15} aria-hidden="true" />
+                      <Sparkle size={16} aria-hidden="true" />
                     ) : q.linkKind === 'survey' ? (
-                      <BarChart3 size={15} aria-hidden="true" />
+                      <ChartBar size={16} aria-hidden="true" />
                     ) : (
-                      <Globe size={15} aria-hidden="true" />
+                      <Globe size={16} aria-hidden="true" />
                     )}
                     <span style={{ flex: 1 }}>{q.linkLabel}</span>
-                    <ExternalLink size={14} aria-hidden="true" />
+                    <ArrowSquareOut size={15} aria-hidden="true" />
                   </a>
                 )}
               </div>
@@ -804,7 +826,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   }}
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <BarChart3 size={14} aria-hidden="true" />
+                    <ChartBar size={15} aria-hidden="true" />
                     <span>出典：{q.sourceOrg}</span>
                   </span>
                   <span className="mono-font" style={{ color: 'var(--pink-text)', fontWeight: 900 }}>

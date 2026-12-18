@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowSquareOut,
   BookOpen,
   Coins,
-  ExternalLink,
   FileText,
-  Moon,
-  PackageOpen,
+  Gift,
+  IconContext,
+  Lightning,
+  MoonStars,
   ShieldCheck,
+  SpeakerHigh,
+  SpeakerSlash,
   Sun,
-  Volume2,
-  VolumeX,
   X,
-  Zap,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import {
   getModePoolCount,
   getTodayDateKey,
@@ -90,6 +91,7 @@ export const App: React.FC = () => {
     if (fromHash === 'result' && !initialResult) return 'home';
     return fromHash;
   });
+  const [selectedHomeMode, setSelectedHomeMode] = useState<PlayMode>('standard');
   const [quizMode, setQuizMode] = useState<'standard' | 'hard' | 'daily' | 'survival'>('standard');
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
     pickRandomQuestions('standard', 10, loadSeenQuestionIds('standard'))
@@ -132,13 +134,29 @@ export const App: React.FC = () => {
     screenRef.current = screen;
   }, [screen]);
 
-  // Apply Dark/Light theme attribute to <html>
+  // Apply Dark/Light theme & active mode atmosphere to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
   useEffect(() => {
-    setChallenge(parseChallengeFromUrl());
+    const activeMode: PlayMode =
+      screen === 'quiz'
+        ? quizMode
+        : screen === 'top30'
+          ? 'top30'
+          : screen === 'home'
+            ? selectedHomeMode
+            : 'standard';
+    document.documentElement.setAttribute('data-mode', activeMode);
+  }, [screen, quizMode, selectedHomeMode]);
+
+  useEffect(() => {
+    const parsedChallenge = parseChallengeFromUrl();
+    setChallenge(parsedChallenge);
+    if (parsedChallenge) {
+      setSelectedHomeMode(parsedChallenge.mode);
+    }
     if (initialCollectionBundle.loginBonusAwarded > 0) {
       setToast(
         `🔥 連続ログイン ${initialCollectionBundle.state.loginStreak}日目！ボーナス +${initialCollectionBundle.loginBonusAwarded} Z-PT`
@@ -258,6 +276,7 @@ export const App: React.FC = () => {
   const startMode = useCallback(
     (mode: PlayMode) => {
       playTap();
+      setSelectedHomeMode(mode);
       setInProgress(false);
       setSessionId((s) => s + 1);
       if (mode === 'top30') {
@@ -273,6 +292,20 @@ export const App: React.FC = () => {
         );
         navigateTo('quiz');
       }
+    },
+    [navigateTo]
+  );
+
+  /**
+   * 他のページ（ガチャ・結果画面など）から検定へ移るときは、
+   * いきなり問題を開始せずホームのスタート画面へ移動して該当モードを選択状態にする
+   */
+  const goToHomeWithMode = useCallback(
+    (mode: PlayMode) => {
+      playTap();
+      setSelectedHomeMode(mode);
+      setInProgress(false);
+      navigateTo('home');
     },
     [navigateTo]
   );
@@ -483,7 +516,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <>
+    <IconContext.Provider value={{ weight: 'duotone' }}>
       <div className="app-shell">
         <header className="top-bar">
           <button type="button" className="brand-pill" onClick={() => requestNavigate('home')}>
@@ -498,7 +531,7 @@ export const App: React.FC = () => {
               className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
               onClick={() => requestNavigate('home')}
             >
-              <Zap size={15} aria-hidden="true" />
+              <Lightning size={16} aria-hidden="true" />
               <span>検定</span>
             </button>
             <button
@@ -506,7 +539,7 @@ export const App: React.FC = () => {
               className={`pc-nav-tab ${screen === 'gacha' ? 'active' : ''}`}
               onClick={() => requestNavigate('gacha')}
             >
-              <PackageOpen size={15} aria-hidden="true" />
+              <Gift size={16} aria-hidden="true" />
               <span>ガチャ</span>
             </button>
             {!isPlayingQuiz && (
@@ -515,7 +548,7 @@ export const App: React.FC = () => {
                 className={`pc-nav-tab ${screen === 'dictionary' ? 'active' : ''}`}
                 onClick={() => requestNavigate('dictionary', 'binder')}
               >
-                <BookOpen size={15} aria-hidden="true" />
+                <BookOpen size={16} aria-hidden="true" />
                 <span>図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
               </button>
             )}
@@ -536,7 +569,7 @@ export const App: React.FC = () => {
               onClick={() => requestNavigate('gacha')}
               title="ガチャで使えるZ-PT"
             >
-              <Coins size={13} color="#B87A00" aria-hidden="true" />
+              <Coins size={15} color="#D97706" aria-hidden="true" />
               <span>{collection.zPoints} PT</span>
             </button>
             <button
@@ -547,7 +580,7 @@ export const App: React.FC = () => {
               aria-label={theme === 'dark' ? 'ライトモードへ切替' : 'ダークモードへ切替'}
               title={theme === 'dark' ? 'ライトモード' : 'ダークモード'}
             >
-              {theme === 'dark' ? <Sun size={15} color="#FFE600" aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+              {theme === 'dark' ? <Sun size={17} color="#FDE68A" aria-hidden="true" /> : <MoonStars size={17} aria-hidden="true" />}
             </button>
             <button
               type="button"
@@ -559,9 +592,9 @@ export const App: React.FC = () => {
               title={muted ? '効果音OFF' : '効果音ON'}
             >
               {muted ? (
-                <VolumeX size={15} color="var(--ink-muted)" aria-hidden="true" />
+                <SpeakerSlash size={17} color="var(--ink-muted)" aria-hidden="true" />
               ) : (
-                <Volume2 size={15} color="var(--green-text)" aria-hidden="true" />
+                <SpeakerHigh size={17} color="var(--green-text)" aria-hidden="true" />
               )}
             </button>
           </div>
@@ -571,6 +604,12 @@ export const App: React.FC = () => {
         <main ref={mainRef}>
           {screen === 'home' && (
             <HomeView
+              selectedMode={selectedHomeMode}
+              onSelectMode={(m) => {
+                playTap();
+                setSelectedHomeMode(m);
+              }}
+              theme={theme}
               challenge={challenge}
               mastery={mastery}
               collection={collection}
@@ -609,7 +648,7 @@ export const App: React.FC = () => {
               onUpdateCollection={updateCollection}
               onEquipCard={handleEquipCard}
               onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
-              onStartQuiz={() => startMode('standard')}
+              onGoToQuizHome={() => goToHomeWithMode('standard')}
               onToast={showToast}
             />
           )}
@@ -632,9 +671,9 @@ export const App: React.FC = () => {
               onEquipCard={handleEquipCard}
               onReplaySameMode={() => startMode(result.mode)}
               onRetryHome={() => requestNavigate('home')}
-              onTrySurvival={() => startMode('survival')}
-              onTryHard={() => startMode('hard')}
-              onTrySameChallengeMode={(m) => startMode(m)}
+              onTrySurvival={() => goToHomeWithMode('survival')}
+              onTryHard={() => goToHomeWithMode('hard')}
+              onTrySameChallengeMode={(m) => goToHomeWithMode(m)}
               onOpenGacha={() => requestNavigate('gacha')}
               onOpenDictionary={() => requestNavigate('dictionary', 'binder')}
               onToast={showToast}
@@ -665,7 +704,7 @@ export const App: React.FC = () => {
               rel="noopener noreferrer"
             >
               <span>サイバーエージェント「Z世代ヒットトレンドランキング2026」</span>
-              <ExternalLink size={12} aria-hidden="true" />
+              <ArrowSquareOut size={13} aria-hidden="true" />
               <span className="sr-only">（新しいタブで開く）</span>
             </a>
           </div>
@@ -684,7 +723,7 @@ export const App: React.FC = () => {
               }}
             >
               <span>制作：@tanasuke_fw（𝕏）</span>
-              <ExternalLink size={12} aria-hidden="true" />
+              <ArrowSquareOut size={13} aria-hidden="true" />
             </a>
             <button
               type="button"
@@ -744,7 +783,7 @@ export const App: React.FC = () => {
             className={`mobile-nav-btn ${screen === 'home' || screen === 'result' ? 'active' : ''}`}
             onClick={() => requestNavigate('home')}
           >
-            <Zap size={19} aria-hidden="true" />
+            <Lightning size={20} aria-hidden="true" />
             <span>検定</span>
           </button>
           <button
@@ -752,7 +791,7 @@ export const App: React.FC = () => {
             className={`mobile-nav-btn ${screen === 'gacha' ? 'active' : ''}`}
             onClick={() => requestNavigate('gacha')}
           >
-            <PackageOpen size={19} aria-hidden="true" />
+            <Gift size={20} aria-hidden="true" />
             <span>ガチャ</span>
           </button>
           <button
@@ -760,7 +799,7 @@ export const App: React.FC = () => {
             className={`mobile-nav-btn ${screen === 'dictionary' ? 'active' : ''}`}
             onClick={() => requestNavigate('dictionary', 'binder')}
           >
-            <BookOpen size={19} aria-hidden="true" />
+            <BookOpen size={20} aria-hidden="true" />
             <span>図鑑 {ownedCount}/30</span>
           </button>
         </nav>
@@ -789,7 +828,7 @@ export const App: React.FC = () => {
             }}
             aria-hidden="true"
           >
-            <Volume2 size={28} strokeWidth={2.5} />
+            <SpeakerHigh size={28} />
           </div>
 
           <h2 id="sound-prompt-title" style={{ margin: '2px 0 0', fontSize: 19, fontWeight: 900 }}>
@@ -806,7 +845,7 @@ export const App: React.FC = () => {
               className="neo-btn"
               onClick={() => chooseSoundPreference(true)}
             >
-              <Volume2 size={18} aria-hidden="true" />
+              <SpeakerHigh size={19} aria-hidden="true" />
               <span>音ありで遊ぶ（おすすめ）</span>
             </button>
 
@@ -815,7 +854,7 @@ export const App: React.FC = () => {
               className="neo-btn neo-btn-white neo-btn-sm"
               onClick={() => chooseSoundPreference(false)}
             >
-              <VolumeX size={16} aria-hidden="true" />
+              <SpeakerSlash size={17} aria-hidden="true" />
               <span>ミュートで遊ぶ</span>
             </button>
           </div>
@@ -870,7 +909,7 @@ export const App: React.FC = () => {
               style={{ color: 'var(--pink-text)', fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 4 }}
             >
               <span>@tanasuke_fw（https://x.com/tanasuke_fw）</span>
-              <ExternalLink size={12} aria-hidden="true" />
+              <ArrowSquareOut size={13} aria-hidden="true" />
             </a>
           </div>
 
@@ -934,7 +973,7 @@ export const App: React.FC = () => {
             <div style={{ fontWeight: 900, marginBottom: 5 }}>🛠️ 使用技術・フォント・アイコン</div>
             <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 3 }}>
               <li>Google Fonts（Dela Gothic One / Zen Maru Gothic / JetBrains Mono）</li>
-              <li>Lucide Icons / canvas-confetti / node-qrcode / React / Vite</li>
+              <li>Phosphor Icons（Duotone / MIT） / canvas-confetti / node-qrcode / React / Vite</li>
               <li>効果音：Web Audio API によるブラウザ内オリジナル合成音</li>
             </ul>
           </div>
@@ -1043,7 +1082,7 @@ export const App: React.FC = () => {
           {toast}
         </div>
       )}
-    </>
+    </IconContext.Provider>
   );
 };
 
