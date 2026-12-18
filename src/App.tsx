@@ -602,8 +602,23 @@ export const App: React.FC = () => {
               <span className="sr-only">（新しいタブで開く）</span>
             </a>
           </div>
-          <div style={{ marginTop: 6, display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <span>※本サイトは非公式の無料エンタメ検定アプリです。</span>
+            <a
+              href="https://x.com/tanasuke_fw"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontWeight: 900,
+                color: 'var(--ink)',
+              }}
+            >
+              <span>制作：@tanasuke_fw（𝕏）</span>
+              <ExternalLink size={12} aria-hidden="true" />
+            </a>
             <button
               type="button"
               onClick={() => setAboutOpen(true)}
@@ -748,21 +763,42 @@ export const App: React.FC = () => {
             <X size={15} />
           </button>
         </div>
-        <div className="body-copy" style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="body-copy" style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 9 }}>
           <p style={{ margin: 0 }}>
-            <strong>1. 非公式エンタメサイトについて</strong>
+            <strong>1. 非公式の無料エンタメサイトについて</strong>
             <br />
-            本サイトは株式会社サイバーエージェント次世代生活研究所の公開調査「Z世代ヒットトレンドランキング2026」の数値・トレンド情報をもとに個人制作された非公式の無料エンタメサイトです。記載された企業・団体・個人・作品等とは一切関係ありません。
+            本サイトは個人制作の非公式・完全無料エンタメアプリです（課金要素・換金性のある景品はありません）。各問題・ランキング・トレカに記載された企業・団体・個人・作品・商標等の権利はすべて各権利者様に帰属し、本サイトとは一切関係ありません。
           </p>
           <p style={{ margin: 0 }}>
-            <strong>2. データ保存とプライバシー</strong>
+            <strong>2. 引用している公開調査データ（出典）</strong>
             <br />
-            ニックネーム・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、外部サーバーへ個人情報を送信・収集することはありません。
+            ・<a href="https://www.cyberagent.co.jp/news/detail/id=34093" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>サイバーエージェント次世代生活研究所「Z世代ヒットトレンドランキング2026」</a>
+            <br />
+            ・<a href="https://simeji.me/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>バイドゥ株式会社「Simeji presents Z世代トレンドアワード2026」</a>
+            <br />
+            ・<a href="https://shibuya109lab.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>株式会社SHIBUYA109エンタテイメント「SHIBUYA109 lab.トレンド大賞2026」</a>
+            <br />
+            ・<a href="https://cm-marketinglab.mynavi.jp/teenslab/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>株式会社マイナビ「マイナビティーンズラボ 2026年トレンドランキング」</a>
           </p>
           <p style={{ margin: 0 }}>
-            <strong>3. 挑戦状URLについて</strong>
+            <strong>3. プライバシーと外部通信</strong>
             <br />
-            「挑戦状URL」には入力したニックネームとスコアのみがクエリパラメータとして含まれます。本名などの個人情報は入力しないでください。
+            ニックネーム・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、運営サーバーへ送信・収集しません。なお、フォント表示のため Google Fonts へアクセスします。挑戦状URLにはニックネームとスコアのみが含まれるため、本名等の個人情報は入力しないでください。
+          </p>
+          <p style={{ margin: 0 }}>
+            <strong>4. 制作・お問い合わせ（修正・削除依頼）</strong>
+            <br />
+            制作：
+            <a
+              href="https://x.com/tanasuke_fw"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'var(--pink-text)', fontWeight: 900, marginLeft: 4 }}
+            >
+              @tanasuke_fw（https://x.com/tanasuke_fw）
+            </a>
+            <br />
+            表記の誤りや権利者様からの修正・削除のご連絡は上記Xアカウントまでお願いいたします。確認のうえ速やかに対応いたします。
           </p>
         </div>
       </Modal>
