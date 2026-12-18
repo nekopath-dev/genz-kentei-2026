@@ -84,100 +84,54 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       )}
 
-      {/* LEFT COLUMN: Ultra-Clear Single-Action Hero (Zero competing mode boxes!) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <section className="home-hero-card">
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 14 }}>
-            <div className="home-eyebrow" style={{ marginBottom: 0 }}>
-              <Sparkles size={13} aria-hidden="true" />
-              <span>無料・10問出題（全76問収録）・約1分</span>
-            </div>
-            {collection.loginStreak >= 2 && (
-              <span className="home-eyebrow" style={{ marginBottom: 0, color: 'var(--pink-text)' }}>
-                🔥 連続 {collection.loginStreak}日目
-              </span>
-            )}
+      {/* CENTER STAGE HERO: Single Big Unmistakable Action */}
+      <section className="home-hero-card">
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 14 }}>
+          <div className="home-eyebrow" style={{ marginBottom: 0 }}>
+            <Sparkles size={13} aria-hidden="true" />
+            <span>無料・10問出題（全76問収録）・約1分</span>
           </div>
+          {collection.loginStreak >= 2 && (
+            <span className="home-eyebrow" style={{ marginBottom: 0, color: 'var(--pink-text)' }}>
+              🔥 連続 {collection.loginStreak}日目
+            </span>
+          )}
+        </div>
 
-          <h1 className="home-title">
-            Z世代検定<span style={{ color: 'var(--pink-btn)', marginLeft: 5 }}>2026</span>
-          </h1>
+        <h1 className="home-title">
+          Z世代検定<span style={{ color: 'var(--pink-btn)', marginLeft: 5 }}>2026</span>
+        </h1>
 
-          <p className="home-lead" style={{ marginBottom: 22 }}>
-            「ドパガキ」「フレネミー」「〇〇すぎて滅」…
-            <br />
-            2026年の流行クイズ10問で、あなたの<strong>Z世代純度＆16タイプ</strong>を診断！
-          </p>
+        <p className="home-lead">
+          「ドパガキ」「フレネミー」「〇〇すぎて滅」…
+          <br />
+          2026年の流行クイズ10問で、あなたの<strong>Z世代純度＆16タイプ</strong>を診断！
+        </p>
 
-          {/* THE ONE UNMISTAKABLE START BUTTON */}
-          <button
-            type="button"
-            className="neo-btn home-primary-cta"
-            onClick={() => onStartMode('standard')}
-          >
-            <Play size={22} fill="currentColor" strokeWidth={2.2} aria-hidden="true" />
-            <span className="home-primary-cta-label">検定をスタート！</span>
-            <ArrowRight size={22} strokeWidth={2.6} aria-hidden="true" />
-          </button>
+        {/* THE ONE UNMISTAKABLE START BUTTON */}
+        <button
+          type="button"
+          className="neo-btn home-primary-cta"
+          onClick={() => onStartMode('standard')}
+        >
+          <Play size={23} fill="currentColor" strokeWidth={2.2} aria-hidden="true" />
+          <span className="home-primary-cta-label">検定をスタート！</span>
+          <ArrowRight size={23} strokeWidth={2.6} className="cta-arrow" aria-hidden="true" />
+        </button>
 
-          <p className="home-cta-note">
-            登録不要・終わると<strong>「Z世代認定免許証」</strong>＆SNS用カードがすぐ届きます
-          </p>
-        </section>
+        <p className="home-cta-note">
+          登録不要・終わると<strong>「Z世代認定免許証」</strong>＆SNS用カードがすぐ届きます
+        </p>
+      </section>
 
-        {clearedCount > 0 && (
-          <section className="home-preview-card" style={{ padding: '14px 16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 13.5 }}>
-                <Trophy size={15} color="#B87A00" aria-hidden="true" />
-                <span>制覇スタンプ帳（{clearedCount}/3）</span>
-              </div>
-              {allMastered && (
-                <span style={{ fontSize: 11.5, fontWeight: 900, color: 'var(--green-text)' }}>
-                  🏆 完全制覇印解放済
-                </span>
-              )}
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-              {(['standard', 'hard', 'top30'] as PlayMode[]).map((m) => {
-                const rec = mastery[m];
-                return (
-                  <div
-                    key={m}
-                    className="soft-panel"
-                    style={{
-                      padding: '8px 6px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    <div style={{ fontSize: 11.5, fontWeight: 800 }}>
-                      {m === 'standard' ? 'Z世代検定' : m === 'hard' ? '【裏】激ムズ' : 'TOP30'}
-                    </div>
-                    {rec ? (
-                      <div className="mono-font" style={{ fontSize: 13, fontWeight: 900, color: 'var(--green-text)', marginTop: 2 }}>
-                        <CheckCircle2 size={12} style={{ verticalAlign: 'middle', marginRight: 2 }} aria-hidden="true" />
-                        {rec.bestPurity}%
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>未挑戦</div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-      </div>
+      {/* REWARD PREVIEW CARD: Centered right underneath Hero */}
+      <section className="home-preview-card pop-in" style={{ animationDelay: '70ms' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <span style={{ fontWeight: 900, fontSize: 14 }}>診断すると届く限定カード（例）</span>
+          <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>全16タイプ・4色</span>
+        </div>
 
-      {/* RIGHT COLUMN: Pure Reward Preview (Non-competing visual showcase) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <section className="home-preview-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ fontWeight: 900, fontSize: 14 }}>診断すると届く限定カード（例）</span>
-            <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>全16タイプ・4色</span>
-          </div>
-
-          <div className="home-sample-license">
+        <div className="home-sample-license" style={{ maxWidth: 460, margin: '0 auto' }}>
             <div
               style={{
                 background: '#FFE066',
@@ -266,7 +220,49 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ＋ <strong>16タイプ縦長カード(9:16)</strong> ＆ <strong>脳内レシート(9:16)</strong> を即保存できます
           </p>
         </section>
-      </div>
+
+      {clearedCount > 0 && (
+        <section className="home-preview-card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 13.5 }}>
+              <Trophy size={15} color="#B87A00" aria-hidden="true" />
+              <span>制覇スタンプ帳（{clearedCount}/3）</span>
+            </div>
+            {allMastered && (
+              <span style={{ fontSize: 11.5, fontWeight: 900, color: 'var(--green-text)' }}>
+                🏆 完全制覇印解放済
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+            {(['standard', 'hard', 'top30'] as PlayMode[]).map((m) => {
+              const rec = mastery[m];
+              return (
+                <div
+                  key={m}
+                  className="soft-panel"
+                  style={{
+                    padding: '8px 6px',
+                    textAlign: 'center',
+                  }}
+                >
+                  <div style={{ fontSize: 11.5, fontWeight: 800 }}>
+                    {m === 'standard' ? 'Z世代検定' : m === 'hard' ? '【裏】激ムズ' : 'TOP30'}
+                  </div>
+                  {rec ? (
+                    <div className="mono-font" style={{ fontSize: 13, fontWeight: 900, color: 'var(--green-text)', marginTop: 2 }}>
+                      <CheckCircle2 size={12} style={{ verticalAlign: 'middle', marginRight: 2 }} aria-hidden="true" />
+                      {rec.bestPurity}%
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>未挑戦</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* FULL-WIDTH BELOW FOLD: Quiet Collapsible Extra Modes & Settings */}
       <details className="home-more-drawer">

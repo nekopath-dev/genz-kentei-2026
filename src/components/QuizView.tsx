@@ -6,7 +6,6 @@ import {
   ExternalLink,
   Flame,
   Globe,
-  Keyboard,
   Play,
   PlayCircle,
   Sparkles,
@@ -117,7 +116,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   }, [q, hasSpeedLimit, speedStarted, answered, currentIdx]);
 
   useEffect(() => {
-    if (!answered || window.innerWidth >= 960) return;
+    if (!answered) return;
     const t = window.setTimeout(() => {
       const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       feedbackRef.current?.scrollIntoView({
@@ -297,7 +296,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
         </div>
 
         {/* Question Card */}
-        <section key={q.id} className="neo-card pop-in" style={{ padding: '20px 18px' }}>
+        <section key={q.id} className="neo-card question-enter" style={{ padding: '22px 20px' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             <span
               className="sticker-tag"
@@ -519,11 +518,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
         </section>
       </div>
 
-      {/* RIGHT COLUMN: Compact Instant Feedback & Collapsible Detail */}
-      <div ref={feedbackRef} className="pc-sticky-col" aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {answered ? (
-          <>
-            <section className="neo-card pop-in">
+      {/* CENTERED INLINE FEEDBACK: Appears smoothly right underneath the options! */}
+      {answered && (
+        <div ref={feedbackRef} aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <section className="neo-card feedback-reveal">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                 {isCorrectNow ? (
                   <CheckCircle2 size={24} color="#00A846" strokeWidth={2.8} aria-hidden="true" />
@@ -678,25 +676,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <ArrowRight size={19} aria-hidden="true" />
               </button>
             </div>
-          </>
-        ) : (
-          <section className="neo-card hide-xs" style={{ textAlign: 'center', padding: '24px 18px' }}>
-            <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 6 }}>
-              回答すると世代差データが登場！
-            </div>
-            <p style={{ margin: '0 0 12px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-              Z世代（17〜28歳）と上世代（29〜59歳）の「流行った」回答率を毎問ライブ比較します。
-            </p>
-            <div
-              className="soft-panel mono-font"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 800 }}
-            >
-              <Keyboard size={14} aria-hidden="true" />
-              <span>1〜4（A〜D）で回答 / Enterで次へ</span>
-            </div>
-          </section>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

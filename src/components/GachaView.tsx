@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   BookOpen,
   Coins,
   Crown,
   Download,
   ExternalLink,
+  RotateCcw,
   Share2,
   Sparkles,
   Star,
@@ -50,13 +51,12 @@ export const GachaView: React.FC<GachaViewProps> = ({
 }) => {
   const [opening, setOpening] = useState(false);
   const [packGlow, setPackGlow] = useState<Rarity | null>(null);
+  const [burstKey, setBurstKey] = useState(0);
   const [pulled, setPulled] = useState<Array<{ card: TrendCard; isNew: boolean; refundPts: number }>>([]);
   const [lastDeltaLabel, setLastDeltaLabel] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<TrendCard | null>(null);
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
   const [completeAsset, setCompleteAsset] = useState<RenderedCardAsset | null>(null);
-
-  const resultsRef = useRef<HTMLElement | null>(null);
 
   const ownedSet = new Set(collection.ownedIds);
   const completePct = Math.round((ownedSet.size / TREND_CARDS.length) * 100);
@@ -107,6 +107,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       onUpdateCollection(nextState);
       setPulled(detailed);
       setOpening(false);
+      setBurstKey((k) => k + 1);
 
       const parts: string[] = [];
       if (costPts > 0) parts.push(`-${costPts} PT`);
@@ -135,16 +136,6 @@ export const GachaView: React.FC<GachaViewProps> = ({
       } else {
         playCorrect();
       }
-
-      // Auto-scroll to results on mobile so opened cards are visible immediately!
-      if (window.innerWidth < 960) {
-        window.setTimeout(() => {
-          resultsRef.current?.scrollIntoView({
-            behavior: reduced ? 'auto' : 'smooth',
-            block: 'start',
-          });
-        }, 80);
-      }
     };
 
     if (reduced) {
@@ -156,11 +147,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
     setOpening(true);
     setPackGlow(highest);
     playScanBeep(0);
-    window.setTimeout(() => playScanBeep(1), 200);
+    window.setTimeout(() => playScanBeep(1), 210);
     window.setTimeout(() => {
       playScanBeep(2);
       commit();
-    }, 520);
+    }, 560);
   };
 
   const openCompleteReward = async () => {
@@ -266,60 +257,245 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </div>
         )}
 
-        {/* Interactive Booster Pack */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
-          <button
-            type="button"
-            className={`gacha-pack ${opening ? 'ripping' : ''} ${packGlow === 'LR' ? 'pack-lr' : packGlow === 'UR' ? 'pack-ur' : ''}`}
-            onClick={() => runPull(1, singleCost, freeLeft > 0, false)}
-            disabled={opening}
-            aria-label="パックをタップして1回ガチャを引く"
-            style={
-              glowMeta && opening
-                ? { boxShadow: `0 0 36px ${glowMeta.glowColor}, 6px 6px 0 #141414` }
-                : undefined
-            }
-          >
-            <div className="gacha-pack-crimp" aria-hidden="true" />
-            <div className="gacha-pack-body">
-              <div className="mono-font" style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em' }}>
-                GEN-Z TREND BOOSTER
-              </div>
-              <div style={{ fontSize: 42, margin: '6px 0' }} aria-hidden="true">
-                {opening ? '💥' : '🎴'}
-              </div>
-              <div className="display-font" style={{ fontSize: 22, lineHeight: 1.2 }}>
-                Z世代2026
-                <br />
-                PACK
-              </div>
+        {/* CENTER IN-PLACE THEATER: Pack rips & bursts into cards RIGHT HERE! */}
+        <div className="gacha-theater">
+          {burstKey > 0 && !opening && pulled.length > 0 && (
+            <div
+              key={`burst-${burstKey}`}
+              className="gacha-burst-overlay"
+              aria-hidden="true"
+              style={{
+                background:
+                  packGlow === 'LR'
+                    ? 'radial-gradient(circle, rgba(255,255,255,0.98) 0%, rgba(255,46,147,0.55) 40%, rgba(0,212,255,0.35) 70%, transparent 100%)'
+                    : packGlow === 'UR'
+                      ? 'radial-gradient(circle, rgba(255,255,255,0.96) 0%, rgba(255,214,0,0.6) 48%, transparent 100%)'
+                      : 'radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(200,255,46,0.45) 55%, transparent 100%)',
+              }}
+            />
+          )}
+
+          {opening || pulled.length === 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+              <button
+                type="button"
+                className={`gacha-pack ${opening ? 'ripping' : ''} ${packGlow === 'LR' ? 'pack-lr' : packGlow === 'UR' ? 'pack-ur' : ''}`}
+                onClick={() => runPull(1, singleCost, freeLeft > 0, false)}
+                disabled={opening}
+                aria-label="パックをタップして1回ガチャを引く"
+                style={
+                  glowMeta && opening
+                    ? { boxShadow: `0 0 42px ${glowMeta.glowColor}, 7px 7px 0 #141414` }
+                    : undefined
+                }
+              >
+                <div className="gacha-pack-crimp" aria-hidden="true" />
+                <div className="gacha-pack-body">
+                  <div className="mono-font" style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em' }}>
+                    GEN-Z TREND BOOSTER
+                  </div>
+                  <div style={{ fontSize: 46, margin: '8px 0' }} aria-hidden="true">
+                    {opening ? '💥' : '🎴'}
+                  </div>
+                  <div className="display-font" style={{ fontSize: 23, lineHeight: 1.2 }}>
+                    Z世代2026
+                    <br />
+                    PACK
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 10,
+                      background: '#141414',
+                      color: '#C8FF2E',
+                      borderRadius: 999,
+                      padding: '5px 12px',
+                      fontSize: 12,
+                      fontWeight: 900,
+                    }}
+                  >
+                    {opening
+                      ? packGlow === 'LR'
+                        ? '🌈 ビリビリッ!! LR確定!!'
+                        : packGlow === 'UR'
+                          ? '✨ ビリビリッ!! UR演出!!'
+                          : '💥 ビリビリッ…開封中!!'
+                      : freeLeft > 0
+                        ? `タップで無料開封（残${freeLeft}）`
+                        : 'タップで開封（15 PT）'}
+                  </div>
+                </div>
+                <div className="gacha-pack-crimp" aria-hidden="true" />
+              </button>
+
+              {!opening && (
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', textAlign: 'center' }}>
+                  LRを引いて免許証に装着すると<strong>虹ホログラム枠</strong>に進化！
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
               <div
                 style={{
-                  marginTop: 10,
-                  background: '#141414',
-                  color: '#C8FF2E',
-                  borderRadius: 999,
-                  padding: '4px 12px',
-                  fontSize: 12,
-                  fontWeight: 900,
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 6,
                 }}
               >
-                {opening
-                  ? packGlow === 'LR'
-                    ? '🌈 LR確定演出…!!'
-                    : packGlow === 'UR'
-                      ? '✨ UR演出…!!'
-                      : '開封中…'
-                  : freeLeft > 0
-                    ? `タップで無料開封（残${freeLeft}）`
-                    : 'タップで開封（15 PT）'}
+                <span style={{ fontWeight: 900, fontSize: 14.5 }}>
+                  🎉 開封結果！（タップで詳細＆装着）
+                </span>
+                {lastDeltaLabel && (
+                  <span className="mono-font" style={{ fontSize: 11.5, fontWeight: 900, color: 'var(--pink-text)' }}>
+                    {lastDeltaLabel}
+                  </span>
+                )}
+              </div>
+
+              <div className={pulled.length > 1 ? 'pulled-grid-multi' : 'pulled-grid-single'} style={{ width: '100%' }}>
+                {pulled.map(({ card, isNew, refundPts }, idx) => {
+                  const meta = RARITY_META[card.rarity];
+                  return (
+                    <button
+                      key={`${card.id}-${idx}-${collection.totalPulls}`}
+                      type="button"
+                      className={`tcg-card card-flip-reveal ${card.rarity === 'LR' || card.rarity === 'UR' ? 'holo-wrap' : ''}`}
+                      style={{ background: meta.frameBg, animationDelay: `${idx * 85}ms` }}
+                      onClick={() => {
+                        playTap();
+                        setSelectedCard(card);
+                      }}
+                    >
+                      <div className="tcg-card-inner">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                          <span
+                            className="mono-font"
+                            style={{
+                              background: meta.badgeBg,
+                              color: meta.badgeText,
+                              fontSize: 11,
+                              fontWeight: 900,
+                              padding: '2px 7px',
+                              borderRadius: 6,
+                            }}
+                          >
+                            {card.rarity}
+                          </span>
+                          {isNew ? (
+                            <span
+                              className="mono-font"
+                              style={{
+                                background: 'var(--pink-btn)',
+                                color: '#fff',
+                                fontSize: 10.5,
+                                fontWeight: 900,
+                                padding: '2px 7px',
+                                borderRadius: 999,
+                              }}
+                            >
+                              NEW!
+                            </span>
+                          ) : (
+                            <span className="mono-font" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                              +{refundPts}PT
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          className="tcg-art-box"
+                          style={{ background: `linear-gradient(135deg, ${card.accentHex}22, ${card.accentHex}55)` }}
+                        >
+                          <span style={{ fontSize: pulled.length === 1 ? 52 : 34 }} aria-hidden="true">
+                            {card.emoji}
+                          </span>
+                        </div>
+
+                        <div style={{ fontWeight: 900, fontSize: pulled.length === 1 ? 17 : 12.5, lineHeight: 1.3, textAlign: 'center' }}>
+                          {card.item.name}
+                        </div>
+
+                        <div
+                          className="mono-font"
+                          style={{
+                            marginTop: 5,
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            color: 'var(--ink-muted)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            borderTop: '1px dashed rgba(128,128,128,0.28)',
+                            paddingTop: 4,
+                          }}
+                        >
+                          <span>{card.serial}</span>
+                          <span style={{ color: 'var(--green-text)' }}>{card.rankDisplay}</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 2 }}>
+                {pulled.length === 1 && (
+                  <button
+                    type="button"
+                    className={`neo-btn neo-btn-sm ${collection.equippedCardId === pulled[0].card.id ? 'neo-btn-yellow' : 'neo-btn-dark'}`}
+                    style={{ width: 'auto', padding: '7px 14px' }}
+                    onClick={() => {
+                      playTap();
+                      const c = pulled[0].card;
+                      const already = collection.equippedCardId === c.id;
+                      onEquipCard(already ? null : c.id);
+                      onToast(
+                        already
+                          ? '免許証の推し装備を外しました'
+                          : `[${c.rarity}] ${c.item.name} を免許証に装着しました！`
+                      );
+                    }}
+                  >
+                    <Star size={14} aria-hidden="true" />
+                    <span>
+                      {collection.equippedCardId === pulled[0].card.id
+                        ? '免許証に装着中！'
+                        : 'このまま免許証に装着'}
+                    </span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTap();
+                    setPulled([]);
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--ink-muted)',
+                    fontSize: 12.5,
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '6px 10px',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>パック画面に戻す</span>
+                </button>
               </div>
             </div>
-            <div className="gacha-pack-crimp" aria-hidden="true" />
-          </button>
+          )}
         </div>
 
-        {/* Balanced Pull Controls */}
+        {/* Pull Controls right under the theater */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
           <button
             type="button"
@@ -329,9 +505,13 @@ export const GachaView: React.FC<GachaViewProps> = ({
           >
             <Sparkles size={18} aria-hidden="true" />
             <span>
-              {freeLeft > 0
-                ? `1回引く（本日無料・あと${freeLeft}回）`
-                : '1回引く（15 Z-PT）'}
+              {pulled.length > 0
+                ? freeLeft > 0
+                  ? `もう1回引く（本日無料・あと${freeLeft}回）`
+                  : 'もう1回引く（15 Z-PT）'
+                : freeLeft > 0
+                  ? `1回引く（本日無料・あと${freeLeft}回）`
+                  : '1回引く（15 Z-PT）'}
             </span>
           </button>
 
@@ -367,10 +547,12 @@ export const GachaView: React.FC<GachaViewProps> = ({
             </button>
           </div>
         </div>
+      </section>
 
-        {/* Collection Progress + Earn PT Loop */}
+      {/* BELOW STAGE: Collection Progress + Drop Rates */}
+      <section className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 900 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, fontWeight: 900 }}>
             <span>トレカ図鑑（{ownedSet.size} / {TREND_CARDS.length}種）</span>
             <span className="mono-font" style={{ color: 'var(--green-text)' }}>{completePct}%</span>
           </div>
@@ -391,137 +573,13 @@ export const GachaView: React.FC<GachaViewProps> = ({
             </button>
           </div>
         </div>
-      </section>
 
-      {/* RIGHT COLUMN: Pulled Cards Showcase & Drop Rates */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <section ref={resultsRef} className="neo-card" style={{ minHeight: 280 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
-            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 900 }}>
-              開封結果（タップで詳細＆装着）
-            </h2>
-            {lastDeltaLabel ? (
-              <span className="mono-font" style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--pink-text)' }}>
-                {lastDeltaLabel}
-              </span>
-            ) : (
-              <span className="mono-font" style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                累計 {collection.totalPulls} 回
-              </span>
-            )}
-          </div>
-
-          {pulled.length === 0 ? (
-            <div
-              className="soft-panel"
-              style={{
-                textAlign: 'center',
-                padding: '38px 16px',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <div style={{ fontSize: 38 }} aria-hidden="true">🎁</div>
-              <div style={{ fontWeight: 900, fontSize: 15 }}>パックをタップしてカードを引こう！</div>
-              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-                LR（ドパガキ・フレネミー・〇〇すぎて滅・堀大輔）を免許証に装着すると
-                <strong>虹ホログラム枠</strong>にアップグレード！
-              </p>
-            </div>
-          ) : (
-            <div className={pulled.length > 1 ? 'pulled-grid-multi' : 'pulled-grid-single'}>
-              {pulled.map(({ card, isNew, refundPts }, idx) => {
-                const meta = RARITY_META[card.rarity];
-                return (
-                  <button
-                    key={`${card.id}-${idx}-${collection.totalPulls}`}
-                    type="button"
-                    className={`tcg-card gacha-flash ${card.rarity === 'LR' || card.rarity === 'UR' ? 'holo-wrap' : ''}`}
-                    style={{ background: meta.frameBg, animationDelay: `${idx * 65}ms` }}
-                    onClick={() => {
-                      playTap();
-                      setSelectedCard(card);
-                    }}
-                  >
-                    <div className="tcg-card-inner">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                        <span
-                          className="mono-font"
-                          style={{
-                            background: meta.badgeBg,
-                            color: meta.badgeText,
-                            fontSize: 10.5,
-                            fontWeight: 900,
-                            padding: '2px 7px',
-                            borderRadius: 6,
-                          }}
-                        >
-                          {card.rarity}
-                        </span>
-                        {isNew ? (
-                          <span
-                            className="mono-font"
-                            style={{
-                              background: 'var(--pink-btn)',
-                              color: '#fff',
-                              fontSize: 10,
-                              fontWeight: 900,
-                              padding: '2px 6px',
-                              borderRadius: 999,
-                            }}
-                          >
-                            NEW!
-                          </span>
-                        ) : (
-                          <span className="mono-font" style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                            +{refundPts}PT
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        className="tcg-art-box"
-                        style={{ background: `linear-gradient(135deg, ${card.accentHex}22, ${card.accentHex}55)` }}
-                      >
-                        <span style={{ fontSize: pulled.length === 1 ? 46 : 32 }} aria-hidden="true">
-                          {card.emoji}
-                        </span>
-                      </div>
-
-                      <div style={{ fontWeight: 900, fontSize: pulled.length === 1 ? 16 : 12.5, lineHeight: 1.3, textAlign: 'center' }}>
-                        {card.item.name}
-                      </div>
-
-                      <div
-                        className="mono-font"
-                        style={{
-                          marginTop: 5,
-                          fontSize: 10.5,
-                          fontWeight: 800,
-                          color: 'var(--ink-muted)',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          borderTop: '1px dashed rgba(128,128,128,0.28)',
-                          paddingTop: 4,
-                        }}
-                      >
-                        <span>{card.serial}</span>
-                        <span style={{ color: 'var(--green-text)' }}>{card.rankDisplay}</span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Honest Game Design Probability Box */}
-        <section className="neo-card" style={{ padding: '14px 16px' }}>
-          <div style={{ fontWeight: 900, fontSize: 13.5, marginBottom: 4 }}>
-            レアリティ＆排出確率（本アプリ独自設定）
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <span style={{ fontWeight: 900, fontSize: 13.5 }}>レアリティ＆排出確率（本アプリ独自設定）</span>
+            <span className="mono-font" style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+              累計 {collection.totalPulls} 回
+            </span>
           </div>
           <p style={{ margin: '0 0 9px', fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
             ランキング順位と世代差をもとにレアリティを割り振っています。ダブり時のみPT還元されます。
@@ -561,8 +619,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
               );
             })}
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
       {/* Portal Modal: Card Details */}
       <Modal

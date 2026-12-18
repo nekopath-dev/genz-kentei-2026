@@ -553,7 +553,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
           <div
             style={{
               width: '100%',
-              maxWidth: cardTab === 'license' || cardTab === 'vs' ? '100%' : 245,
+              maxWidth: cardTab === 'license' || cardTab === 'vs' ? 600 : 300,
               aspectRatio: cardTab === 'license' || cardTab === 'vs' ? '1200 / 675' : '900 / 1600',
               background: '#E8E6DC',
               borderRadius: 10,
