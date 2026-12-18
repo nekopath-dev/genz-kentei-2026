@@ -650,7 +650,7 @@ main:focus-visible {
 
 .result-layout {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     'hero'
     'studio'
@@ -660,12 +660,18 @@ main:focus-visible {
 
 .result-area-hero {
   grid-area: hero;
+  min-width: 0;
+  max-width: 100%;
 }
 .result-area-studio {
   grid-area: studio;
+  min-width: 0;
+  max-width: 100%;
 }
 .result-area-details {
   grid-area: details;
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (min-width: 720px) {
@@ -1035,6 +1041,8 @@ html[data-theme='dark'] .gacha-theater {
   border: var(--border-subtle);
   border-radius: 14px;
   padding: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Chunky Neo Buttons */
@@ -1776,15 +1784,6 @@ html[data-theme='dark'] .danmaku-item.tone-pink {
   animation: stage-enter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.hero-mode-strip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 7px;
-  transition: background-color 0.22s ease;
-}
-
 /* Visible Hero Mode Switcher Pill Bar (Zero hidden modes, single focal CTA!) */
 .mode-switcher {
   display: flex;
@@ -2472,6 +2471,234 @@ html[data-theme='dark'] .share-preview-box {
     opacity: 1;
     transform: translate(-50%, 0) scale(1);
   }
+}
+
+/* Always-Visible Nickname Spotlight Bar on ResultView */
+.name-spotlight {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 13px;
+  border-radius: 16px;
+  background: var(--surface-soft);
+  border: 2px solid rgba(18, 26, 24, 0.16);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.name-spotlight.needs-name {
+  border-color: var(--emerald);
+  background: linear-gradient(135deg, rgba(74, 222, 170, 0.16) 0%, rgba(255, 59, 141, 0.06) 100%);
+}
+
+html[data-theme='dark'] .name-spotlight {
+  border-color: rgba(110, 231, 183, 0.22);
+}
+
+html[data-theme='dark'] .name-spotlight.needs-name {
+  border-color: #4adeaa;
+  background: linear-gradient(135deg, rgba(74, 222, 170, 0.18) 0%, rgba(255, 59, 141, 0.1) 100%);
+}
+
+/* Splatoon 3 / PokePoke-Style Card Decorator Shelf */
+.equip-shelf {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+
+.equip-slot-card {
+  flex: 0 0 auto;
+  width: 116px;
+  scroll-snap-align: start;
+  border-radius: 14px;
+  border: 2px solid var(--ink);
+  padding: 4px;
+  background: var(--card-bg);
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+  color: var(--ink);
+}
+
+.equip-slot-card.active {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 3px var(--lime), 3px 4px 0 #121a18;
+}
+
+html[data-theme='dark'] .equip-slot-card.active {
+  box-shadow: 0 0 0 3px #4adeaa, 3px 4px 0 #040908;
+}
+
+.equip-slot-inner {
+  background: var(--card-bg);
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 7px 6px 6px;
+  border: 1.5px solid rgba(18, 26, 24, 0.2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+  justify-content: space-between;
+}
+
+html[data-theme='dark'] .equip-slot-inner {
+  border-color: rgba(110, 231, 183, 0.25);
+}
+
+/* Live Equip Animation Overlay right ON the Card Preview! */
+.equip-anim-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  border-radius: 10px;
+  overflow: hidden;
+  animation: equip-overlay-fade 1.75s ease-out forwards;
+}
+
+.equip-anim-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.72) 48%, rgba(74, 222, 170, 0.55) 56%, transparent 78%);
+  animation: equip-sweep-run 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.equip-spot-ring {
+  position: absolute;
+  border: 3.5px solid #ff3b8d;
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px rgba(74, 222, 170, 0.75), 0 0 22px rgba(255, 59, 141, 0.65);
+  animation: equip-ring-pulse 0.85s ease-in-out 2;
+}
+
+.equip-callout-pill {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #121a18;
+  color: #4adeaa;
+  border: 2.5px solid #4adeaa;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  animation: equip-callout-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes equip-sweep-run {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes equip-ring-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.82;
+  }
+}
+
+@keyframes equip-callout-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes equip-overlay-fade {
+  0%,
+  72% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Persistent Equipped Card Status Banner (Gacha & Dictionary) */
+.equipped-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 10px 13px;
+  border-radius: 15px;
+  background: var(--surface-soft);
+  border: 2px solid var(--ink);
+  box-shadow: var(--shadow-hard-sm);
+}
+
+html[data-theme='dark'] .equipped-banner {
+  border-color: rgba(74, 222, 170, 0.45);
+}
+
+/* True Full-Viewport Image Lightbox (Makes Zoom ACTUALLY BIG!) */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 220;
+  background: rgba(8, 14, 12, 0.92);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  gap: 14px;
+  animation: pop-in 0.2s ease-out forwards;
+}
+
+.lightbox-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 96vw;
+  max-height: 94vh;
+}
+
+.lightbox-img {
+  max-width: 94vw;
+  max-height: 78vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+  display: block;
+}
+
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
 }
 
 /* Confirmation Modal */

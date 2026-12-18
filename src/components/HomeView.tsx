@@ -200,9 +200,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   : `7px 7px 0 ${activeTheme.accentBg}`,
           }}
         >
-          {/* Mode-Colored Top Accent Strip */}
-          <div className="hero-mode-strip" style={{ background: activeTheme.accentBg }} aria-hidden="true" />
-
           {/* Visible Mode Switcher Pill Bar */}
           <div className="mode-switcher" role="tablist" aria-label="検定モードを選ぶ">
             {MODE_ORDER.map((m) => {

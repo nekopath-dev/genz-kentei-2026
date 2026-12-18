@@ -11,6 +11,8 @@ export interface RarityMeta {
   badgeBg: string;
   badgeText: string;
   glowColor: string;
+  equipEffectShort: string;
+  equipEffectDesc: string;
 }
 
 /**
@@ -26,6 +28,8 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     badgeBg: '#121A18',
     badgeText: '#FDE68A',
     glowColor: 'rgba(255, 59, 141, 0.45)',
+    equipEffectShort: '🌈 虹ホロ枠＋ステッカー',
+    equipEffectDesc: '免許証＆9:16カードの外枠が虹ホログラムになり、写真枠に推しステッカーが付きます',
   },
   UR: {
     id: 'UR',
@@ -36,6 +40,8 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     badgeBg: '#121A18',
     badgeText: '#FDE68A',
     glowColor: 'rgba(245, 158, 11, 0.45)',
+    equipEffectShort: '✨ 金箔枠＋ステッカー',
+    equipEffectDesc: '免許証＆9:16カードの外枠がゴールド箔になり、写真枠に推しステッカーが付きます',
   },
   SSR: {
     id: 'SSR',
@@ -46,6 +52,8 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     badgeBg: '#D61F6E',
     badgeText: '#FFFFFF',
     glowColor: 'rgba(214, 31, 110, 0.36)',
+    equipEffectShort: '💜 キラ写真ステッカー',
+    equipEffectDesc: '免許証の写真枠＆9:16カードにキラキラの推しステッカーが付きます',
   },
   SR: {
     id: 'SR',
@@ -56,6 +64,8 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     badgeBg: '#047857',
     badgeText: '#FFFFFF',
     glowColor: 'rgba(16, 185, 129, 0.32)',
+    equipEffectShort: '💚 ミントステッカー',
+    equipEffectDesc: '免許証の写真枠＆9:16カードにミント色の推しステッカーが付きます',
   },
   R: {
     id: 'R',
@@ -66,6 +76,8 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     badgeBg: '#121A18',
     badgeText: '#FFFFFF',
     glowColor: 'rgba(0, 212, 255, 0.25)',
+    equipEffectShort: '🎴 写真ステッカー',
+    equipEffectDesc: '免許証の写真枠＆9:16カードに推しトレンドのステッカーが付きます',
   },
 };
 

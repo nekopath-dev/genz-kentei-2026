@@ -15,7 +15,6 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
-  getModePoolCount,
   getTodayDateKey,
   pickDailyQuestions,
   pickRandomQuestions,
@@ -48,14 +47,14 @@ import {
   loadLastResult,
   loadMasteryBook,
   loadNickname,
+  loadQuestionHistory,
   loadRelaxedMode,
-  loadSeenQuestionIds,
   loadSoundMuted,
   loadThemeMode,
   MasteryBook,
   PlayMode,
   recordModeClear,
-  recordSeenQuestionIds,
+  recordQuestionHistory,
   saveCollection,
   saveLastResult,
   saveNickname,
@@ -94,7 +93,7 @@ export const App: React.FC = () => {
   const [selectedHomeMode, setSelectedHomeMode] = useState<PlayMode>('standard');
   const [quizMode, setQuizMode] = useState<'standard' | 'hard' | 'daily' | 'survival'>('standard');
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
-    pickRandomQuestions('standard', 10, loadSeenQuestionIds('standard'))
+    pickRandomQuestions('standard', 10, loadQuestionHistory())
   );
   const [sessionId, setSessionId] = useState(1);
   const [dictInitialTab, setDictInitialTab] = useState<DictTab>('binder');
@@ -282,13 +281,14 @@ export const App: React.FC = () => {
       if (mode === 'top30') {
         navigateTo('top30');
       } else {
+        const history = loadQuestionHistory();
         setQuizMode(mode);
         setActiveQuestions(
           mode === 'survival'
-            ? pickSurvivalDeck()
+            ? pickSurvivalDeck(history)
             : mode === 'daily'
               ? pickDailyQuestions(getTodayDateKey(), 10)
-              : pickRandomQuestions(mode, 10, loadSeenQuestionIds(mode))
+              : pickRandomQuestions(mode, 10, history)
         );
         navigateTo('quiz');
       }
@@ -316,18 +316,10 @@ export const App: React.FC = () => {
         quizMode === 'survival'
           ? evaluateSurvival(records, collection.bestSurvivalStreak ?? 0, nickname)
           : evaluateQuiz(records, quizMode, nickname);
-      let freshCount = 0;
-      if (quizMode === 'standard' || quizMode === 'hard') {
-        const seenBefore = loadSeenQuestionIds(quizMode);
-        freshCount = records.filter((r) => !seenBefore.has(r.question.id)).length;
-        recordSeenQuestionIds(
-          quizMode,
-          records.map((r) => r.question.id),
-          getModePoolCount(quizMode)
-        );
-      } else {
-        freshCount = records.length;
-      }
+      const historyBefore = new Set(loadQuestionHistory());
+      const freshCount = records.filter((r) => !historyBefore.has(r.question.id)).length;
+      // Record ALL played questions across every mode (standard / hard / daily / survival) so questions don't repeat!
+      recordQuestionHistory(records.map((r) => r.question.id));
 
       const prevXp = collection.xp ?? 0;
       const xpBreakdown = calcQuizXpGain(records, quizMode, freshCount);
@@ -661,11 +653,6 @@ export const App: React.FC = () => {
               rewardPts={lastRewardPts}
               unlockedCardsCount={unlockedCardsCount}
               lastXpEvent={lastXpEvent}
-              remainingUnseenCount={
-                result.mode === 'standard' || result.mode === 'hard'
-                  ? Math.max(0, getModePoolCount(result.mode) - loadSeenQuestionIds(result.mode).size)
-                  : 0
-              }
               challenge={challenge}
               onNicknameChange={handleResultNicknameChange}
               onEquipCard={handleEquipCard}
@@ -697,16 +684,6 @@ export const App: React.FC = () => {
         <footer className="source-footer">
           <div>
             調査データ引用：サイバーエージェント次世代生活研究所／Simeji／SHIBUYA109 lab.／マイナビティーンズラボ／2026新語・流行語大賞 各公式発表
-            <br />
-            <a
-              href="https://www.cyberagent.co.jp/news/detail/id=34093"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span>サイバーエージェント「Z世代ヒットトレンドランキング2026」</span>
-              <ArrowSquareOut size={13} aria-hidden="true" />
-              <span className="sr-only">（新しいタブで開く）</span>
-            </a>
           </div>
           <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
             <span>※本サイトは非公式の無料エンタメ検定アプリです。</span>

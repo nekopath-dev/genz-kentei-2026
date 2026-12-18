@@ -48,6 +48,9 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
   const ownedSet = new Set(collection.ownedIds);
   const completePct = Math.round((ownedSet.size / TREND_CARDS.length) * 100);
+  const equippedCard = collection.equippedCardId
+    ? TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null
+    : null;
 
   const filteredCards = TREND_CARDS.filter((c) => rarityFilter === 'ALL' || c.rarity === rarityFilter);
 
@@ -132,6 +135,60 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       {/* TAB 1: Sequential No.01-30 Trading Card Binder with Owned Counts */}
       {tab === 'binder' && (
         <section role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Persistent Equipped Card Banner */}
+          <div className="equipped-banner" aria-label="現在免許証に装着中のカード">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <span
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 9,
+                  background: equippedCard ? RARITY_META[equippedCard.rarity].frameBg : 'var(--card-bg)',
+                  border: '2px solid var(--ink)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 18,
+                  flexShrink: 0,
+                }}
+                aria-hidden="true"
+              >
+                {equippedCard ? equippedCard.emoji : '🪪'}
+              </span>
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 900, color: 'var(--ink-muted)' }}>
+                  現在の免許証デコ装着中（結果カードの枠＆写真に反映）
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 900 }}>
+                  {equippedCard ? (
+                    <>
+                      [{equippedCard.rarity}] {equippedCard.item.name}
+                      <span style={{ marginLeft: 6, fontSize: 11.5, color: 'var(--green-text)' }}>
+                        {RARITY_META[equippedCard.rarity].equipEffectShort}
+                      </span>
+                    </>
+                  ) : (
+                    <span style={{ color: 'var(--ink-muted)' }}>未装着（所持カードをタップして免許証に装着できます）</span>
+                  )}
+                </div>
+              </div>
+            </div>
+            {equippedCard && (
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 32, padding: '4px 10px', fontSize: 11.5 }}
+                onClick={() => {
+                  playTap();
+                  onEquipCard(null);
+                  onToast('免許証のデコ装着を外しました');
+                }}
+              >
+                外す
+              </button>
+            )}
+          </div>
+
           <div className="neo-card" style={{ padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {(['ALL', 'LR', 'UR', 'SSR', 'SR', 'R'] as const).map((r) => (
@@ -203,8 +260,8 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                       >
                         {card.rarity}
                       </span>
-                      <span className="mono-font" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                        {card.serial}
+                      <span className="mono-font" style={{ fontSize: 10.5, fontWeight: 800, color: equippedCard?.id === card.id ? 'var(--pink-text)' : 'var(--ink-muted)' }}>
+                        {equippedCard?.id === card.id ? '★装着中' : card.serial}
                       </span>
                     </div>
 
@@ -481,16 +538,16 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                   onEquipCard(already ? null : selectedCard.id);
                   onToast(
                     already
-                      ? '免許証の推し装備を外しました'
-                      : `[${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着しました！`
+                      ? '免許証のデコ装着を外しました'
+                      : `[${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着！（${RARITY_META[selectedCard.rarity].equipEffectShort}）`
                   );
                 }}
               >
                 <Star size={15} aria-hidden="true" />
                 <span>
                   {collection.equippedCardId === selectedCard.id
-                    ? '免許証に推し装備中！（タップで解除）'
-                    : 'このカードを免許証に装着する'}
+                    ? '免許証に装着中！（タップで解除）'
+                    : `免許証に装着（${RARITY_META[selectedCard.rarity].equipEffectShort}）`}
                 </span>
               </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>

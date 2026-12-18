@@ -258,34 +258,54 @@ export function loadLastResult(): DiagnosisResult | null {
   }
 }
 
-function seenKey(mode: 'standard' | 'hard'): string {
-  return `genz2026_seen_q_${mode}_v1`;
+const KEY_QUESTION_HISTORY = 'genz2026_q_history_v2';
+
+/**
+ * 全モード横断の出題履歴（古い順 → 新しい順の配列）を保存・読み込み
+ * - どのモードで解いた問題も記録し、連続プレイや別モード切替での問題被りを最小化
+ */
+export function loadQuestionHistory(): string[] {
+  const raw = safeLocalGet(KEY_QUESTION_HISTORY);
+  if (raw) {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr.filter((x): x is string => typeof x === 'string');
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  // Migrate legacy per-mode seen keys if present
+  const migrated: string[] = [];
+  for (const legacyKey of ['genz2026_seen_q_standard_v1', 'genz2026_seen_q_hard_v1']) {
+    const legacyRaw = safeLocalGet(legacyKey);
+    if (!legacyRaw) continue;
+    try {
+      const arr = JSON.parse(legacyRaw);
+      if (Array.isArray(arr)) {
+        arr.forEach((id) => {
+          if (typeof id === 'string' && !migrated.includes(id)) migrated.push(id);
+        });
+      }
+    } catch {
+      // Ignore
+    }
+  }
+  return migrated;
+}
+
+export function recordQuestionHistory(ids: string[], maxEntries = 240): string[] {
+  const existing = loadQuestionHistory();
+  const newlySet = new Set(ids);
+  // Keep older items first, move newly seen IDs to the tail (most-recently-seen)
+  const kept = existing.filter((id) => !newlySet.has(id));
+  const merged = [...kept, ...ids].slice(-maxEntries);
+  safeLocalSet(KEY_QUESTION_HISTORY, JSON.stringify(merged));
+  return merged;
 }
 
 export function loadSeenQuestionIds(mode: 'standard' | 'hard'): Set<string> {
-  const raw = safeLocalGet(seenKey(mode));
-  if (!raw) return new Set();
-  try {
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? new Set(arr.filter((x): x is string => typeof x === 'string')) : new Set();
-  } catch {
-    return new Set();
-  }
-}
-
-export function recordSeenQuestionIds(
-  mode: 'standard' | 'hard',
-  ids: string[],
-  poolSize: number
-): Set<string> {
-  const current = loadSeenQuestionIds(mode);
-  ids.forEach((id) => current.add(id));
-  // Reset cleanly once the player has seen virtually the entire pool so the next round stays fresh
-  if (current.size >= poolSize) {
-    const fresh = new Set(ids);
-    safeLocalSet(seenKey(mode), JSON.stringify(Array.from(fresh)));
-    return fresh;
-  }
-  safeLocalSet(seenKey(mode), JSON.stringify(Array.from(current)));
-  return current;
+  void mode;
+  return new Set(loadQuestionHistory());
 }

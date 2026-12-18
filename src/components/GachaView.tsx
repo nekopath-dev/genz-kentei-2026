@@ -213,10 +213,67 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
   const glowMeta = packGlow ? RARITY_META[packGlow] : null;
   const singleCost = freeLeft > 0 ? 0 : 15;
+  const equippedCard = collection.equippedCardId
+    ? TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null
+    : null;
 
   return (
     <div className="pop-in gacha-layout">
-      {/* LEFT COLUMN: Pack Opener Stage */}
+      {/* Persistent Currently-Equipped License Deco Status Bar */}
+      <div className="equipped-banner" aria-label="現在免許証に装着中のカード">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+          <span
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              background: equippedCard ? RARITY_META[equippedCard.rarity].frameBg : 'var(--card-bg)',
+              border: '2px solid var(--ink)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 19,
+              flexShrink: 0,
+            }}
+            aria-hidden="true"
+          >
+            {equippedCard ? equippedCard.emoji : '🪪'}
+          </span>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 900, color: 'var(--ink-muted)' }}>
+              現在の免許証デコ装着中（結果カードの枠＆写真に反映）
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 900 }}>
+              {equippedCard ? (
+                <>
+                  [{equippedCard.rarity}] {equippedCard.item.name}
+                  <span style={{ marginLeft: 6, fontSize: 11.5, color: 'var(--green-text)' }}>
+                    {RARITY_META[equippedCard.rarity].equipEffectShort}
+                  </span>
+                </>
+              ) : (
+                <span style={{ color: 'var(--ink-muted)' }}>未装着（引いたカードを選ぶと装着できます）</span>
+              )}
+            </div>
+          </div>
+        </div>
+        {equippedCard && (
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ minHeight: 32, padding: '4px 10px', fontSize: 11.5 }}
+            onClick={() => {
+              playTap();
+              onEquipCard(null);
+              onToast('免許証のデコ装着を外しました');
+            }}
+          >
+            外す
+          </button>
+        )}
+      </div>
+
+      {/* Pack Opener Stage */}
       <section className="neo-card gacha-stage-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <div>
@@ -469,16 +526,16 @@ export const GachaView: React.FC<GachaViewProps> = ({
                       onEquipCard(already ? null : c.id);
                       onToast(
                         already
-                          ? '免許証の推し装備を外しました'
-                          : `[${c.rarity}] ${c.item.name} を免許証に装着しました！`
+                          ? '免許証のデコ装着を外しました'
+                          : `[${c.rarity}] ${c.item.name} を免許証に装着！（${RARITY_META[c.rarity].equipEffectShort}）`
                       );
                     }}
                   >
                     <Star size={14} aria-hidden="true" />
                     <span>
                       {collection.equippedCardId === pulled[0].card.id
-                        ? '免許証に装着中！'
-                        : 'このまま免許証に装着'}
+                        ? '免許証に装着中！（タップで解除）'
+                        : `免許証に装着（${RARITY_META[pulled[0].card.rarity].equipEffectShort}）`}
                     </span>
                   </button>
                 )}
@@ -702,16 +759,16 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   onEquipCard(already ? null : selectedCard.id);
                   onToast(
                     already
-                      ? '免許証の推し装備を外しました'
-                      : `[${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着しました！`
+                      ? '免許証のデコ装着を外しました'
+                      : `[${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着！（${RARITY_META[selectedCard.rarity].equipEffectShort}）`
                   );
                 }}
               >
                 <Star size={15} aria-hidden="true" />
                 <span>
                   {collection.equippedCardId === selectedCard.id
-                    ? '免許証に推し装備中！（タップで解除）'
-                    : 'このカードを免許証に装着する'}
+                    ? '免許証に装着中！（タップで解除）'
+                    : `免許証に装着（${RARITY_META[selectedCard.rarity].equipEffectShort}）`}
                 </span>
               </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>

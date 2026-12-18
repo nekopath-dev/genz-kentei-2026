@@ -3306,18 +3306,21 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
 ];
 
 /**
- * モード別に10問をランダム抽出（未出題を優先し、連続プレイでも被らない！）
+ * モード別に10問をランダム抽出（全モード横断の出題履歴を参照し、未出題→最も昔に出た順で優先！）
  * - Q1〜Q9はテンポ良く解ける通常問題のみ
  * - 早押し問題は必ず最終問題（Q10）のラストボーナスとして1問だけ配置
  */
 export function pickRandomQuestions(
   mode: QuestionDifficulty,
   count = 10,
-  excludeIds?: Set<string>
+  historyIds: string[] = []
 ): QuizQuestion[] {
   const pool = QUIZ_QUESTIONS.filter((q) => q.mode === mode);
   const normal = pool.filter((q) => !q.timeLimitSec);
   const speed = pool.filter((q) => Boolean(q.timeLimitSec));
+
+  const recencyIndex = new Map<string, number>();
+  historyIds.forEach((id, idx) => recencyIndex.set(id, idx));
 
   const shuffle = <T,>(arr: T[]): T[] => {
     const copy = [...arr];
@@ -3330,11 +3333,20 @@ export function pickRandomQuestions(
 
   const pickWithPriority = (items: QuizQuestion[], needed: number): QuizQuestion[] => {
     if (needed <= 0 || items.length === 0) return [];
-    if (!excludeIds || excludeIds.size === 0) return shuffle(items).slice(0, needed);
-    const fresh = shuffle(items.filter((q) => !excludeIds.has(q.id)));
-    if (fresh.length >= needed) return fresh.slice(0, needed);
-    const seen = shuffle(items.filter((q) => excludeIds.has(q.id)));
-    return [...fresh, ...seen].slice(0, needed);
+    const unseen = shuffle(items.filter((q) => !recencyIndex.has(q.id)));
+    if (unseen.length >= needed) return unseen.slice(0, needed);
+    // Remaining slots: pick strictly least-recently-seen first (oldest bucket shuffled gently so order stays varied without repeating recent Qs)
+    const seenSorted = items
+      .filter((q) => recencyIndex.has(q.id))
+      .sort((a, b) => (recencyIndex.get(a.id) ?? 0) - (recencyIndex.get(b.id) ?? 0));
+    const remainingNeed = needed - unseen.length;
+    const oldestPoolSize = Math.min(
+      Math.max(remainingNeed, Math.floor(seenSorted.length / 2)),
+      remainingNeed + 4
+    );
+    const oldestSlice = shuffle(seenSorted.slice(0, oldestPoolSize));
+    const rest = seenSorted.slice(oldestPoolSize);
+    return [...unseen, ...oldestSlice, ...rest].slice(0, needed);
   };
 
   const pickedSpeed = speed.length > 0 && count >= 2 ? pickWithPriority(speed, 1) : [];
@@ -3386,12 +3398,13 @@ export function pickDailyQuestions(dateKey = getTodayDateKey(), count = 10): Qui
 }
 
 /**
- * 【プランA：エンドレスサバイバル用デッキ（全120問・段階的難易度カーブ）】
- * - Lv.1 王道編（Q1〜Q12）: Z世代回答率が高い定番スタンダード問題（気持ちよく連続正解！）
- * - Lv.2 SNSトレンド編（Q13〜Q45）: 中堅スタンダード＋たまに早押しアクセント
- * - Lv.3 深層ミーム編（Q46〜Q120）: 残りのスタンダード＆裏・激ムズ40問のガチ界隈バトル！
+ * 【プランA：エンドレスサバイバル用デッキ（全120問・段階的難易度カーブ＋未出題優先）】
+ * - 各ステージ内で「まだ解いていない問題 → 最も昔に出た問題」の順に配置し、2回目以降も新鮮！
  */
-export function pickSurvivalDeck(): QuizQuestion[] {
+export function pickSurvivalDeck(historyIds: string[] = []): QuizQuestion[] {
+  const recencyIndex = new Map<string, number>();
+  historyIds.forEach((id, idx) => recencyIndex.set(id, idx));
+
   const shuffle = <T,>(arr: T[]): T[] => {
     const copy = [...arr];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -3401,19 +3414,25 @@ export function pickSurvivalDeck(): QuizQuestion[] {
     return copy;
   };
 
-  const stdNormal = QUIZ_QUESTIONS.filter((q) => q.mode === 'standard' && !q.timeLimitSec);
-  const stdSpeed = shuffle(QUIZ_QUESTIONS.filter((q) => q.mode === 'standard' && Boolean(q.timeLimitSec)));
-  const hardNormal = shuffle(QUIZ_QUESTIONS.filter((q) => q.mode === 'hard' && !q.timeLimitSec));
-  const hardSpeed = shuffle(QUIZ_QUESTIONS.filter((q) => q.mode === 'hard' && Boolean(q.timeLimitSec)));
+  const prioritizeFresh = (items: QuizQuestion[]): QuizQuestion[] => {
+    const unseen = shuffle(items.filter((q) => !recencyIndex.has(q.id)));
+    const seenOldestFirst = items
+      .filter((q) => recencyIndex.has(q.id))
+      .sort((a, b) => (recencyIndex.get(a.id) ?? 0) - (recencyIndex.get(b.id) ?? 0));
+    return [...unseen, ...seenOldestFirst];
+  };
 
-  // Split standard normal into easy/famous (genZRate >= 18 or flagship surveys) vs mid
-  const tier1Easy = shuffle(stdNormal.filter((q) => (q.genZRate ?? 15) >= 18));
-  const tier2Mid = shuffle(stdNormal.filter((q) => (q.genZRate ?? 15) < 18));
+  const stdNormal = QUIZ_QUESTIONS.filter((q) => q.mode === 'standard' && !q.timeLimitSec);
+  const stdSpeed = prioritizeFresh(QUIZ_QUESTIONS.filter((q) => q.mode === 'standard' && Boolean(q.timeLimitSec)));
+  const hardNormal = prioritizeFresh(QUIZ_QUESTIONS.filter((q) => q.mode === 'hard' && !q.timeLimitSec));
+  const hardSpeed = prioritizeFresh(QUIZ_QUESTIONS.filter((q) => q.mode === 'hard' && Boolean(q.timeLimitSec)));
+
+  const tier1Easy = prioritizeFresh(stdNormal.filter((q) => (q.genZRate ?? 15) >= 18));
+  const tier2Mid = prioritizeFresh(stdNormal.filter((q) => (q.genZRate ?? 15) < 18));
 
   const orderedNormal: QuizQuestion[] = [...tier1Easy, ...tier2Mid, ...hardNormal];
   const allSpeed: QuizQuestion[] = [...stdSpeed, ...hardSpeed];
 
-  // Weave a speed question gently every 10th slot (Q10, Q20, Q30...) as an exciting milestone boss!
   const deck: QuizQuestion[] = [];
   let nIdx = 0;
   let sIdx = 0;

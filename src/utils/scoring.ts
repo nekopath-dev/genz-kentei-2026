@@ -166,7 +166,7 @@ export function getRankProfile(purity: number, mode: PlayMode) {
 }
 
 export function getSurvivalRankProfile(clearedCount: number) {
-  if (clearedCount >= 40) {
+  if (clearedCount >= 30) {
     return {
       grade: '伝説のZ世代神',
       gradeColor: '#D61F6E',
@@ -176,7 +176,7 @@ export function getSurvivalRankProfile(clearedCount: number) {
       licenseTierLabel: 'サバイバル伝説免許',
     };
   }
-  if (clearedCount >= 25) {
+  if (clearedCount >= 20) {
     return {
       grade: '特級サバイバー',
       gradeColor: '#D61F6E',
@@ -186,7 +186,7 @@ export function getSurvivalRankProfile(clearedCount: number) {
       licenseTierLabel: '優良ゴールド免許',
     };
   }
-  if (clearedCount >= 15) {
+  if (clearedCount >= 12) {
     return {
       grade: '1級サバイバー',
       gradeColor: '#10B981',
@@ -196,7 +196,7 @@ export function getSurvivalRankProfile(clearedCount: number) {
       licenseTierLabel: '優良ゴールド免許',
     };
   }
-  if (clearedCount >= 8) {
+  if (clearedCount >= 7) {
     return {
       grade: '2級サバイバー',
       gradeColor: '#0EA5E9',
@@ -440,8 +440,8 @@ export function evaluateSurvival(
     }
   });
 
-  // 30問突破で純度100%到達の爽快カーブ！
-  const purity = Math.min(100, Math.round((scoreCount / 30) * 100));
+  // 20問突破で純度100%到達（リアルな2〜4分セッションで達成感が得られるカーブ）
+  const purity = Math.min(100, Math.round((scoreCount / 20) * 100));
   const deviation = calcDeviation(purity);
   const trendEraLabel = calcTrendEraLabel(purity);
   const isNewSurvivalBest = scoreCount > prevBestStreak && scoreCount > 0;
@@ -685,171 +685,153 @@ export function parseChallengeFromUrl(): ChallengeData | null {
   }
 }
 
-export type ShareCopyStyle = 'viral' | 'roast' | 'challenge' | 'archetype';
-
-export interface ShareCopyPresetMeta {
-  id: ShareCopyStyle;
-  label: string;
-  emoji: string;
-}
-
-export const SHARE_COPY_PRESETS: ShareCopyPresetMeta[] = [
-  { id: 'viral', label: '王道・煽り', emoji: '🔥' },
-  { id: 'roast', label: 'ツッコミ待ち', emoji: '😇' },
-  { id: 'challenge', label: '友達に挑戦状', emoji: '⚔️' },
-  { id: 'archetype', label: '相性募集', emoji: '💘' },
-];
-
+/**
+ * マーケティング推敲済みの単一シェア文面（選択肢をなくし1タップで即投稿！）
+ * - 告知・宣伝口調を排除し、「本人の生のつぶやき＋ツッコミどころ（外したワード／意外性）＋友達への問いかけ」で構成
+ */
 export function buildShareText(
   result: DiagnosisResult,
   challenge?: ChallengeData | null,
-  style: ShareCopyStyle = 'viral',
   level = 1
 ): string {
-  const header =
-    result.mode === 'survival'
-      ? '【Z世代検定2026｜🔥サバイバル】'
-      : result.mode === 'hard'
-        ? '【Z世代検定2026｜裏・激ムズ】'
-        : result.mode === 'daily'
-          ? '【Z世代検定2026｜今日の10問】'
-          : result.mode === 'top30'
-            ? '【Z世代検定2026｜TOP30】'
-            : '【Z世代検定2026】';
-
-  const lvTag = `Lv.${level}`;
   const missed = [...result.receiptItems].reverse().find((r) => !r.hit);
-  const missedWord = missed ? missed.label.replace(/^Q\d+\s+/, '') : null;
+  const missedWord = missed ? missed.label.replace(/^(Q\d+|#\d+)\s+/, '') : null;
+  const typeLabel = `【${result.archetype.name}】`;
+  void level;
 
-  if (result.mode === 'survival') {
-    const cleared = result.survivalStreak ?? result.scoreCount;
-    if (style === 'roast') {
-      const missLine = missedWord
-        ? `「${missedWord}」でライフ0になって無事滅😇`
-        : `${cleared}問突破で撤退したｗ`;
+  // 1. 友達の挑戦状URLから遊んだ場合のバトル返信文面
+  if (challenge) {
+    if (result.mode === 'survival' && typeof challenge.survivalStreak === 'number') {
+      const my = result.survivalStreak ?? result.scoreCount;
+      const diff = my - challenge.survivalStreak;
+      const vsLine =
+        diff > 0
+          ? `${challenge.name}の${challenge.survivalStreak}問記録、${my}問突破で塗り替えてやった🔥`
+          : diff === 0
+            ? `${challenge.name}と${my}問突破でまさかの完全ドローｗ`
+            : `${challenge.name}の${challenge.survivalStreak}問に届かず${my}問で撃沈した😇`;
       return [
-        `全120問エンドレスサバイバル挑んだら【${cleared}問突破】だったｗ`,
-        `${missLine}（${result.grade}・${lvTag}）`,
-        `みんな何問まで耐えられる？👇`,
+        vsLine,
+        `タイプは${typeLabel}だった！次は誰が超えられる？👇`,
         `#Z世代検定2026`,
       ].join('\n');
     }
-    if (style === 'challenge') {
-      return [
-        `ライフ3・全120問サバイバルで【${cleared}問突破】した🔥`,
-        `私の記録超えられたら真のZ世代認定⚔️`,
-        `${lvTag} [${result.archetype.code}] ${result.archetype.name}`,
-        `挑戦状から勝負待ってます👇`,
-        `#Z世代検定2026`,
-      ].join('\n');
-    }
-    if (style === 'archetype') {
-      return [
-        `Z世代サバイバル【${cleared}問突破】＆タイプは [${result.archetype.code}] ${result.archetype.name} でした🪪`,
-        `相性◎は「${result.archetype.bestPartnerName}」らしい！周りにいる？👀`,
-        `最大${result.maxCombo ?? cleared}連続正解（${lvTag}）`,
-        `みんなも限界に挑んでみて👇`,
-        `#Z世代検定2026`,
-      ].join('\n');
-    }
-    return [
-      `${header} 🔥${cleared}問突破！（${lvTag}）`,
-      `称号：${result.grade} ／ [${result.archetype.code}] ${result.archetype.name}`,
-      result.viralHook,
-      `誰かこの記録超えてみて👇`,
-      `#Z世代検定2026`,
-    ].join('\n');
-  }
 
-  // VS challenge reply overrides default when challenger exists and style is viral/challenge
-  if (challenge && (style === 'viral' || style === 'challenge')) {
     const diff = result.purity - challenge.purity;
     const vsLine =
       diff > 0
-        ? `⚔️ ${challenge.name}(${challenge.purity}%)を+${diff}%差で撃破して滅🔥`
+        ? `${challenge.name}(${challenge.purity}%)からの挑戦状、純度${result.purity}%で撃破して${typeLabel}認定された🔥`
         : diff === 0
-          ? `⚔️ ${challenge.name}(${challenge.purity}%)と完全ドロー！`
-          : `💀 ${challenge.name}(${challenge.purity}%)に${Math.abs(diff)}%差で敗北…`;
-
+          ? `${challenge.name}(${challenge.purity}%)と純度${result.purity}%で完全ドローだったｗ（${typeLabel}）`
+          : `${challenge.name}(${challenge.purity}%)に負けて純度${result.purity}%…${typeLabel}確定した😇`;
     return [
-      header,
       vsLine,
-      `${lvTag} [${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%）`,
-      `次は誰が挑戦する？👇`,
+      `次は誰が受けて立つ？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
-  if (style === 'roast') {
-    const line = missedWord
-      ? `「${missedWord}」が分からなくて無事滅😇`
-      : result.passed
-        ? `全問わかりすぎて逆にスマホ見すぎ疑惑ｗ`
-        : `2026年の流行ぜんぜん分からんくて健康脳確定したｗ`;
+  // 2. エンドレスサバイバル専用（『漢字でGO！』型の悔しさ・記録自慢フック）
+  if (result.mode === 'survival') {
+    const cleared = result.survivalStreak ?? result.scoreCount;
+    if (cleared >= 30) {
+      return [
+        `全120問のZ世代サバイバル（ライフ3）で【${cleared}問突破】して${typeLabel}認定されたんだけど強すぎ？👑`,
+        `誰かこの記録超えてみて👇`,
+        `#Z世代検定2026`,
+      ].join('\n');
+    }
+    if (cleared === 0) {
+      return [
+        `Z世代サバイバル挑んだら${missedWord ? `「${missedWord}」などで` : ''}まさかの【0問突破】でライフ3瞬殺された😇`,
+        `逆に誰か何問いけるか試してみて👇`,
+        `#Z世代検定2026`,
+      ].join('\n');
+    }
+    const cause = missedWord ? `「${missedWord}」でライフ0になって` : '';
     return [
-      `え、待って。Z世代検定やったら【${result.archetype.name}】だったんだけど合ってる？ｗ`,
-      `${line}（純度${result.purity}%・${lvTag}）`,
-      `フォロワーみんな何タイプだった？👇`,
+      `全120問のZ世代サバイバル（ライフ3）、${cause}【${cleared}問突破】で終了ｗ`,
+      `タイプは${typeLabel}だった！みんな何問まで耐えられる？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
-  if (style === 'challenge') {
-    const targetCta =
-      result.purity >= 70
-        ? `私の記録【純度${result.purity}%／${result.grade}】超えたら勝ち⚔️`
-        : `この記録【純度${result.purity}%】なら余裕で勝てるはず…？⚔️`;
+  // 3. TOP30 サクッと診断
+  if (result.mode === 'top30') {
+    if (result.scoreCount === 0) {
+      return [
+        `2026年の流行TOP30、1個も知らなくて純度0%の${typeLabel}だった😇`,
+        `みんな30個中いくつ知ってる？👇`,
+        `#Z世代検定2026`,
+      ].join('\n');
+    }
     return [
-      `友達にマウント取りたい人これやってみて🔥`,
-      `${targetCta}`,
-      `${lvTag} [${result.archetype.code}] ${result.archetype.name}`,
-      `挑戦状から勝負待ってます👇`,
+      `2026年の流行TOP30チェックしたら${result.scoreCount}/30個知ってて${typeLabel}だった（純度${result.purity}%）`,
+      `みんなは何個当てはまる？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
-  if (style === 'archetype') {
+  // 4. 通常10問 ／ 裏・激ムズ ／ 今日の10問
+  const modeName =
+    result.mode === 'hard'
+      ? 'Z世代検定2026【裏・激ムズ】'
+      : result.mode === 'daily'
+        ? '今日のZ世代検定2026'
+        : 'Z世代検定2026';
+
+  if (result.scoreCount === result.totalCount) {
     return [
-      `私の2026年Z世代タイプは [${result.archetype.code}] ${result.archetype.name} でした🪪`,
-      `相性◎は「${result.archetype.bestPartnerName}」らしいんだけど周りにいる？👀`,
-      `純度${result.purity}%・偏差値${result.deviation}（${lvTag}）`,
-      `みんなも診断して教えて👇`,
+      `${modeName}、まさかの全問正解で${typeLabel}認定されたんだけどスマホ見すぎ？ｗ（純度${result.purity}%）`,
+      `これ超えられる猛者いる？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
-  // Default: 'viral' (王道・煽り)
-  const passLabel = result.passed ? '🎉合格' : '💀不合格';
-  const ctaLine =
-    result.purity < 35
-      ? '逆にあなたは何問わかる？👇'
-      : result.purity >= 85
-        ? 'この記録、超えられる猛者いる？👇'
-        : 'みんなは何%だった？👇';
+  if (result.scoreCount === 0) {
+    return [
+      `${modeName}、1問も分からず純度0%で${typeLabel}確定した😇`,
+      `普通にむずすぎるんだけどみんな何%だった？👇`,
+      `#Z世代検定2026`,
+    ].join('\n');
+  }
 
+  if (result.passed) {
+    const missNote = missedWord
+      ? `「${missedWord}」だけ分からんくて悔しいｗ`
+      : `思ったより現役だった！`;
+    return [
+      `${modeName}やったら${typeLabel}だった（純度${result.purity}%・${result.scoreCount}/${result.totalCount}問正解）`,
+      `${missNote} みんな何タイプだった？👇`,
+      `#Z世代検定2026`,
+    ].join('\n');
+  }
+
+  const failCause = missedWord ? `「${missedWord}」が分からず` : '';
   return [
-    `${header} ${passLabel}（${lvTag}）`,
-    `[${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%／偏差値${result.deviation}）`,
-    result.viralHook,
-    ctaLine,
+    `${modeName}で${failCause}不合格、無事${typeLabel}確定した😇（純度${result.purity}%）`,
+    `普通にむずいんだけどみんな何%だった？👇`,
     `#Z世代検定2026`,
   ].join('\n');
 }
 
 export function buildStoryCaption(result: DiagnosisResult, level = 1): string {
+  void level;
   const missed = [...result.receiptItems].reverse().find((r) => !r.hit);
-  const missedWord = missed ? missed.label.replace(/^Q\d+\s+/, '') : null;
+  const missedWord = missed ? missed.label.replace(/^(Q\d+|#\d+)\s+/, '') : null;
+
   if (result.mode === 'survival') {
     const cleared = result.survivalStreak ?? result.scoreCount;
     const hook = missedWord
       ? `「${missedWord}」でライフ0になったｗ みんな何問いける？`
-      : `全120問サバイバルで${cleared}問突破🔥 超えてみて！`;
-    return `Z世代サバイバル（ライフ3）で【${cleared}問突破】した🔥（Lv.${level}）\n${hook}\nリンクから挑戦できるよ👇\n#Z世代検定2026`;
+      : `ライフ3サバイバルで${cleared}問突破🔥 超えてみて！`;
+    return `Z世代サバイバルやったら【${cleared}問突破】で【${result.archetype.name}】だった🪪\n${hook}\nリンクから挑戦できるよ👇 #Z世代検定2026`;
   }
+
   const hook = missedWord
-    ? `「${missedWord}」で撃沈したｗ みんな分かる？`
+    ? `「${missedWord}」分からんかったｗ みんな何タイプ？`
     : result.passed
-      ? `純度${result.purity}%で合格🔥 超えてみて！`
-      : `健康脳バレた😇 みんなもやってみて！`;
-  return `Z世代検定2026やったら [${result.archetype.code}] ${result.archetype.name}（Lv.${level}）だった🪪✨\n${hook}\nリンクから1分で診断できるよ👇\n#Z世代検定2026`;
+      ? `純度${result.purity}%で合格🔥 みんなもやってみて！`
+      : `健康脳バレた😇 みんな何%だった？`;
+  return `Z世代検定2026やったら【${result.archetype.name}】だった🪪✨\n${hook}\nリンクから1分で診断できるよ👇 #Z世代検定2026`;
 }

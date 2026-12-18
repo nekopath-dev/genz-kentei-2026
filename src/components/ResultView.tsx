@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowCounterClockwise,
   ArrowsClockwise,
@@ -31,8 +32,6 @@ import {
   DiagnosisResult,
   MODE_LABELS,
   RANDOM_NICKNAMES,
-  SHARE_COPY_PRESETS,
-  ShareCopyStyle,
 } from '../utils/scoring';
 import { getLevelProgress, LastXpEvent } from '../utils/level';
 import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
@@ -43,9 +42,8 @@ import {
   RenderedCardAsset,
 } from '../utils/shareCard';
 import { copyTextSafely } from '../utils/clipboard';
-import { playFanfare, playRetroReveal, playTap } from '../utils/sound';
+import { playCorrect, playFanfare, playRetroReveal, playTap } from '../utils/sound';
 import { RadarChart } from './RadarChart';
-import { Modal } from './Modal';
 
 interface ResultViewProps {
   result: DiagnosisResult;
@@ -53,7 +51,6 @@ interface ResultViewProps {
   collection: CollectionState;
   rewardPts: number;
   unlockedCardsCount: number;
-  remainingUnseenCount?: number;
   lastXpEvent: LastXpEvent | null;
   challenge: ChallengeData | null;
   onNicknameChange: (nextName: string) => void;
@@ -76,7 +73,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
   collection,
   rewardPts,
   unlockedCardsCount,
-  remainingUnseenCount = 0,
   lastXpEvent,
   challenge,
   onNicknameChange,
@@ -99,15 +95,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
   // Quick 0.62s reveal ONLY on the very first result; instant thereafter!
   const [revealing, setRevealing] = useState(() => !prefersReduced && !hasSeenRevealOnce());
   const [cardTab, setCardTab] = useState<CardTab>('x');
-  const [copyStyle, setCopyStyle] = useState<ShareCopyStyle>(() =>
-    challenge ? 'challenge' : result.passed ? 'viral' : 'roast'
-  );
   const [licenseAsset, setLicenseAsset] = useState<RenderedCardAsset | null>(null);
   const [storyAsset, setStoryAsset] = useState<RenderedCardAsset | null>(null);
   const [rendering, setRendering] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [editName, setEditName] = useState(result.nickname === '名無しのZ民' ? '' : result.nickname);
   const [expandedLogIdx, setExpandedLogIdx] = useState<number | null>(null);
+  const [equipAnim, setEquipAnim] = useState<{ key: number; label: string; isFullFrame: boolean } | null>(null);
 
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
   const [dispDev, setDispDev] = useState(prefersReduced ? result.deviation : 30);
@@ -115,6 +109,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const celebratedRef = useRef(false);
   const nameDebounceRef = useRef<number | null>(null);
+  const equipAnimTimerRef = useRef<number | null>(null);
+  const previewWrapRef = useRef<HTMLDivElement | null>(null);
 
   const ownedCards: TrendCard[] = useMemo(() => {
     const ownedSet = new Set(collection.ownedIds);
@@ -235,10 +231,47 @@ export const ResultView: React.FC<ResultViewProps> = ({
     onNicknameChange(pick);
   };
 
+  const handleSelectEquip = (card: TrendCard | null) => {
+    if (card) {
+      playCorrect();
+      onEquipCard(card.id);
+      const meta = RARITY_META[card.rarity];
+      const isFullFrame = card.rarity === 'LR' || card.rarity === 'UR';
+      if (equipAnimTimerRef.current) window.clearTimeout(equipAnimTimerRef.current);
+      setEquipAnim({
+        key: Date.now(),
+        label: `✨ ここに装着！${meta.equipEffectShort}`,
+        isFullFrame,
+      });
+      equipAnimTimerRef.current = window.setTimeout(() => setEquipAnim(null), 1800);
+      previewWrapRef.current?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'nearest' });
+    } else {
+      playTap();
+      onEquipCard(null);
+      setEquipAnim(null);
+      onToast('カード装飾を外しました');
+    }
+  };
+
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (equipAnimTimerRef.current) window.clearTimeout(equipAnimTimerRef.current);
+    };
+  }, []);
+
   const activeAsset = cardTab === 'x' ? licenseAsset : storyAsset;
   const currentXText = useMemo(
-    () => buildShareText(result, challenge, copyStyle, levelInfo.level),
-    [result, challenge, copyStyle, levelInfo.level]
+    () => buildShareText(result, challenge, levelInfo.level),
+    [result, challenge, levelInfo.level]
   );
   const currentStoryCaption = useMemo(
     () => buildStoryCaption(result, levelInfo.level),
@@ -282,6 +315,15 @@ export const ResultView: React.FC<ResultViewProps> = ({
       }
     }
   };
+
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [zoomOpen]);
 
   const handleShareX = () => {
     playTap();
@@ -538,15 +580,62 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </section>
       </div>
 
-      {/* AREA 2: STREAMLINED 2-FORMAT VIRAL SHARE STUDIO (Zero Decision Paralysis!) */}
+      {/* AREA 2: STREAMLINED 2-FORMAT VIRAL SHARE & LIVE CUSTOMIZATION STUDIO */}
       <section className="neo-card result-area-studio" style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
           <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 900 }}>
-            結果をシェアする（2種類から選択）
+            あなたの結果カード＆シェア
           </h2>
           <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
-            タップで拡大・QR入り
+            タップで全画面拡大・QR入り
           </span>
+        </div>
+
+        {/* ALWAYS-VISIBLE NICKNAME INPUT RIGHT ABOVE THE CARD! */}
+        <div className={`name-spotlight ${!editName.trim() ? 'needs-name' : ''}`}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <label htmlFor="result-name-input" style={{ fontSize: 12.5, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <IdentificationCard size={16} color="var(--green-text)" aria-hidden="true" />
+              <span>カードに載せる名前を入れる（すぐ反映）</span>
+            </label>
+            {!editName.trim() && (
+              <span
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 900,
+                  background: 'var(--pink-btn)',
+                  color: '#FFFFFF',
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                }}
+              >
+                おすすめ
+              </span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 7 }}>
+            <input
+              id="result-name-input"
+              type="text"
+              className="neo-input"
+              maxLength={14}
+              placeholder="ニックネームを入力（例：みゆ、渋谷のドパガキ）"
+              value={editName}
+              onChange={(e) => handleNameInput(e.target.value)}
+              aria-label="カードに表示するニックネーム"
+            />
+            <button
+              type="button"
+              className="neo-btn neo-btn-white neo-btn-sm"
+              style={{ width: 'auto', padding: '8px 11px', flexShrink: 0 }}
+              onClick={handleRandomName}
+              title="おまかせニックネームを入れる"
+              aria-label="ランダムなニックネームを入れる"
+            >
+              <DiceFive size={18} aria-hidden="true" />
+              <span style={{ fontSize: 11.5 }}>おまかせ</span>
+            </button>
+          </div>
         </div>
 
         {/* ONLY 2 PURPOSE-DRIVEN TABS: X (License 16:9) vs Story (9:16) */}
@@ -585,110 +674,244 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </button>
         </div>
 
-        {/* Big Tap-to-Zoom Card Preview */}
-        <button
-          type="button"
-          onClick={() => {
-            if (activeAsset && !rendering) {
-              playTap();
-              setZoomOpen(true);
-            }
-          }}
-          aria-label="カードを全画面で拡大表示する"
-          style={{
-            background: 'var(--surface-soft)',
-            border: 'var(--border-subtle)',
-            borderRadius: 16,
-            padding: 10,
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            cursor: activeAsset ? 'zoom-in' : 'default',
-            position: 'relative',
-            width: '100%',
-          }}
-        >
-          <div
+        {/* Big Tap-to-Zoom Card Preview WITH Live Equip Animation Overlay! */}
+        <div ref={previewWrapRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (activeAsset && !rendering) {
+                playTap();
+                setZoomOpen(true);
+              }
+            }}
+            aria-label="カードを全画面で大きく拡大表示する"
             style={{
-              width: '100%',
-              maxWidth: cardTab === 'x' ? 600 : 285,
-              aspectRatio: cardTab === 'x' ? '1200 / 675' : '1080 / 1920',
               background: 'var(--surface-soft)',
-              borderRadius: 10,
+              border: 'var(--border-subtle)',
+              borderRadius: 16,
+              padding: 10,
               display: 'flex',
-              alignItems: 'center',
               justifyContent: 'center',
-              overflow: 'hidden',
+              alignItems: 'center',
+              cursor: activeAsset ? 'zoom-in' : 'default',
+              position: 'relative',
+              width: '100%',
             }}
           >
-            {activeAsset && !rendering ? (
-              <img
-                src={activeAsset.objectUrl}
-                alt={`${result.nickname}の${cardTab === 'x' ? 'Z世代認定免許証' : 'ストーリー用9:16カード'}`}
-                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-              />
+            <div
+              style={{
+                width: '100%',
+                maxWidth: cardTab === 'x' ? 620 : 290,
+                aspectRatio: cardTab === 'x' ? '1200 / 675' : '1080 / 1920',
+                background: 'var(--surface-soft)',
+                borderRadius: 10,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                overflow: 'hidden',
+                position: 'relative',
+              }}
+            >
+              {activeAsset && !rendering ? (
+                <img
+                  src={activeAsset.objectUrl}
+                  alt={`${result.nickname}の${cardTab === 'x' ? 'Z世代認定免許証' : 'ストーリー用9:16カード'}`}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                />
+              ) : (
+                <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                  <Sparkle size={16} style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
+                  生成中…
+                </span>
+              )}
+
+              {/* LIVE EQUIP ANIMATION: Shows EXACTLY where the sticker & border attached! */}
+              {equipAnim && (
+                <div key={equipAnim.key} className="equip-anim-overlay" aria-live="polite">
+                  <div className="equip-anim-sweep" />
+                  {equipAnim.isFullFrame && (
+                    <div
+                      className="equip-spot-ring"
+                      style={{ inset: '2px', borderRadius: 12 }}
+                    />
+                  )}
+                  <div
+                    className="equip-spot-ring"
+                    style={
+                      cardTab === 'x'
+                        ? { left: '7.2%', top: '52%', width: '22.8%', height: '10.2%' }
+                        : { left: '14%', top: '38%', width: '72%', height: '5.5%' }
+                    }
+                  />
+                  <div
+                    className="equip-callout-pill"
+                    style={{ top: cardTab === 'x' ? '40%' : '29%' }}
+                  >
+                    {equipAnim.label}
+                  </div>
+                </div>
+              )}
+            </div>
+            {activeAsset && !rendering && (
+              <span
+                style={{
+                  position: 'absolute',
+                  bottom: 16,
+                  right: 16,
+                  background: 'rgba(18,26,24,0.88)',
+                  color: '#FFFFFF',
+                  borderRadius: 999,
+                  padding: '5px 11px',
+                  fontSize: 11.5,
+                  fontWeight: 900,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <ArrowsOutSimple size={13} aria-hidden="true" /> 大きく拡大
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* ALWAYS-VISIBLE CARD DECORATOR SHELF (Splatoon 3 / PokePoke style!) */}
+        <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <Star size={15} color="#D97706" aria-hidden="true" />
+              <span>ガチャカードで免許証をデコる</span>
+            </div>
+            {equippedCard ? (
+              <span
+                className="mono-font"
+                style={{
+                  fontSize: 11,
+                  fontWeight: 900,
+                  background: '#121A18',
+                  color: '#4ADEAA',
+                  padding: '3px 9px',
+                  borderRadius: 999,
+                }}
+              >
+                装着中：{equippedCard.emoji} [{equippedCard.rarity}] {equippedCard.item.name}
+              </span>
             ) : (
-              <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                <Sparkle size={16} style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
-                生成中…
+              <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                未装着（タップで枠＆写真に装着）
               </span>
             )}
           </div>
-          {activeAsset && !rendering && (
-            <span
-              style={{
-                position: 'absolute',
-                bottom: 16,
-                right: 16,
-                background: 'rgba(18,26,24,0.86)',
-                color: '#FFFFFF',
-                borderRadius: 999,
-                padding: '4px 10px',
-                fontSize: 11.5,
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-            >
-              <ArrowsOutSimple size={13} aria-hidden="true" /> 拡大
-            </span>
-          )}
-        </button>
 
-        {/* SHARE COPY PRESET SELECTOR (X 4 patterns / Story caption) */}
+          {equippedCard && (
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--green-text)' }}>
+              反映中の効果：{RARITY_META[equippedCard.rarity].equipEffectDesc}
+            </div>
+          )}
+
+          {ownedCards.length > 0 ? (
+            <div className="equip-shelf" role="listbox" aria-label="免許証に装着するトレカを選ぶ">
+              <button
+                type="button"
+                role="option"
+                aria-selected={!equippedCard}
+                className={`equip-slot-card ${!equippedCard ? 'active' : ''}`}
+                onClick={() => handleSelectEquip(null)}
+              >
+                <div className="equip-slot-inner">
+                  <span style={{ fontSize: 22 }} aria-hidden="true">🪪</span>
+                  <div style={{ fontSize: 11.5, fontWeight: 900 }}>シンプル</div>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)' }}>装着なし</div>
+                </div>
+              </button>
+
+              {ownedCards.map((c) => {
+                const active = equippedCard?.id === c.id;
+                const meta = RARITY_META[c.rarity];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    className={`equip-slot-card ${active ? 'active' : ''}`}
+                    style={{ background: meta.frameBg }}
+                    onClick={() => handleSelectEquip(c)}
+                  >
+                    <div className="equip-slot-inner">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
+                        <span
+                          className="mono-font"
+                          style={{
+                            background: meta.badgeBg,
+                            color: meta.badgeText,
+                            fontSize: 9.5,
+                            fontWeight: 900,
+                            padding: '1px 5px',
+                            borderRadius: 4,
+                          }}
+                        >
+                          {c.rarity}
+                        </span>
+                        {active && (
+                          <span style={{ fontSize: 9.5, fontWeight: 900, color: 'var(--green-text)' }}>装着中</span>
+                        )}
+                      </div>
+                      <span style={{ fontSize: 22 }} aria-hidden="true">{c.emoji}</span>
+                      <div style={{ fontSize: 10.5, fontWeight: 900, lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {c.item.name}
+                      </div>
+                      <div style={{ fontSize: 9.5, fontWeight: 800, color: 'var(--pink-text)' }}>
+                        {c.rarity === 'LR' ? '🌈 虹ホロ枠' : c.rarity === 'UR' ? '✨ 金箔枠' : '🎴 ステッカー'}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                className="equip-slot-card"
+                style={{ borderStyle: 'dashed' }}
+                onClick={onOpenGacha}
+              >
+                <div className="equip-slot-inner" style={{ borderStyle: 'dashed' }}>
+                  <Gift size={22} color="var(--pink-btn)" aria-hidden="true" />
+                  <div style={{ fontSize: 11, fontWeight: 900 }}>ガチャを引く</div>
+                  <div style={{ fontSize: 9.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                    所持 {ownedCards.length}/{TREND_CARDS.length}
+                  </div>
+                </div>
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
+                無料ガチャでカードを引くと、免許証を<strong>虹ホロ枠・金箔枠・写真ステッカー</strong>でデコれます！
+              </span>
+              <button
+                type="button"
+                className="neo-btn neo-btn-yellow neo-btn-sm"
+                style={{ width: 'auto' }}
+                onClick={onOpenGacha}
+              >
+                <Gift size={15} aria-hidden="true" />
+                <span>無料ガチャを引く</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ZERO-FRICTION SINGLE-CLICK SHARE (NO Preset Selector!) */}
         {cardTab === 'x' ? (
           <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
-              <span style={{ fontSize: 12, fontWeight: 900 }}>見た人が試したくなる投稿文を選ぶ</span>
-              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)' }}>4パターン切替</span>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
-              {SHARE_COPY_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-pressed={copyStyle === preset.id}
-                  className={`copy-preset-chip ${copyStyle === preset.id ? 'active' : ''}`}
-                  onClick={() => {
-                    playTap();
-                    setCopyStyle(preset.id);
-                  }}
-                >
-                  <span aria-hidden="true">{preset.emoji}</span>
-                  <span>{preset.label}</span>
-                </button>
-              ))}
-            </div>
-
             <pre className="share-preview-box">{currentXText}</pre>
 
             {/* Primary X Actions */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button type="button" className="neo-btn" onClick={handleShareX}>
                 <ShareNetwork size={19} aria-hidden="true" />
-                <span>𝕏 でこの文面をポストする</span>
+                <span>𝕏 で結果をポストする</span>
                 <ArrowSquareOut size={15} aria-hidden="true" />
               </button>
 
@@ -762,92 +985,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
           </div>
         )}
-
-        {/* Compact Collapsible Customization Drawer */}
-        <details className="log-details soft-panel" style={{ padding: '10px 12px' }}>
-          <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontWeight: 900, fontSize: 13 }}>
-            <span>名前変更・ガチャ推しトレカ装着（{ownedCards.length}/{TREND_CARDS.length}）</span>
-            <CaretDown size={16} aria-hidden="true" />
-          </summary>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
-            <div style={{ display: 'flex', gap: 7 }}>
-              <input
-                id="result-name-input"
-                type="text"
-                className="neo-input"
-                maxLength={14}
-                placeholder="カードに載せる名前（任意）"
-                value={editName}
-                onChange={(e) => handleNameInput(e.target.value)}
-                aria-label="カードに表示するニックネーム"
-              />
-              <button
-                type="button"
-                className="neo-btn neo-btn-white neo-btn-sm"
-                style={{ width: 'auto', padding: '8px 11px', flexShrink: 0 }}
-                onClick={handleRandomName}
-                aria-label="ランダムなニックネームを入れる"
-              >
-                <DiceFive size={18} aria-hidden="true" />
-              </button>
-            </div>
-
-            {ownedCards.length > 0 ? (
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playTap();
-                    onEquipCard(null);
-                  }}
-                  style={{
-                    borderRadius: 999,
-                    border: '2px solid #121A18',
-                    padding: '4px 10px',
-                    fontSize: 11.5,
-                    fontWeight: 900,
-                    cursor: 'pointer',
-                    background: !equippedCard ? '#121A18' : '#FFFFFF',
-                    color: !equippedCard ? '#4ADEAA' : '#121A18',
-                  }}
-                >
-                  装着なし
-                </button>
-                {ownedCards.slice(0, 10).map((c) => {
-                  const active = equippedCard?.id === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        playTap();
-                        onEquipCard(c.id);
-                      }}
-                      style={{
-                        borderRadius: 999,
-                        border: '2px solid #141414',
-                        padding: '4px 10px',
-                        fontSize: 11.5,
-                        fontWeight: 900,
-                        cursor: 'pointer',
-                        background: active ? RARITY_META[c.rarity].frameBg : '#FFFFFF',
-                        color: '#141414',
-                      }}
-                    >
-                      {c.emoji} [{c.rarity}] {c.item.name}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
-                <Star size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} aria-hidden="true" />
-                ガチャで引いたトレカを装着すると、免許証や9:16カードが虹ホロ／金枠に進化します！
-              </div>
-            )}
-          </div>
-        </details>
       </section>
 
       {/* AREA 3: DETAILS, LOGS & NEXT-STEP NAVIGATION */}
@@ -999,9 +1136,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
             <span>
               {result.mode === 'survival'
                 ? 'もう1回サバイバル！'
-                : remainingUnseenCount > 0
-                  ? `新問題であと${remainingUnseenCount}問！`
-                  : '別問題でもう1回'}
+                : result.mode === 'top30'
+                  ? 'もう1回チェック'
+                  : !result.passed
+                    ? '別の10問でリベンジ'
+                    : '別の10問でもう1回'}
             </span>
           </button>
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
@@ -1011,43 +1150,50 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </div>
       </div>
 
-      {/* Fullscreen Zoom Modal */}
-      <Modal
-        open={zoomOpen && Boolean(activeAsset)}
-        onClose={() => setZoomOpen(false)}
-        ariaLabel="シェアカード拡大プレビュー"
-        maxWidth={680}
-      >
-        {activeAsset && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 900, fontSize: 15 }}>
-                {cardTab === 'x' ? '𝕏ポスト用（Z世代認定免許証）' : 'ストーリー用（9:16 縦型カード）'}
-              </span>
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ minHeight: 34, padding: '4px 9px' }}
-                onClick={() => setZoomOpen(false)}
-                aria-label="閉じる"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div style={{ maxHeight: '70vh', overflow: 'auto', display: 'flex', justifyContent: 'center' }}>
+      {/* TRUE FULL-VIEWPORT LIGHTBOX ZOOM (Portaled to body — actually scales up huge!) */}
+      {zoomOpen &&
+        activeAsset &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="lightbox-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="シェアカード拡大プレビュー"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setZoomOpen(false);
+            }}
+          >
+            <div className="lightbox-stage">
               <img
                 src={activeAsset.objectUrl}
                 alt="拡大プレビュー"
-                style={{ maxWidth: '100%', maxHeight: '68vh', objectFit: 'contain', borderRadius: 10 }}
+                className="lightbox-img"
               />
+              <div className="lightbox-bar">
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-sm"
+                  style={{ width: 'auto', padding: '10px 22px' }}
+                  onClick={() => handleDownload(cardTab)}
+                >
+                  <DownloadSimple size={18} aria-hidden="true" />
+                  <span>高画質PNGを保存</span>
+                </button>
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-white neo-btn-sm lightbox-close-btn"
+                  style={{ width: 'auto', padding: '10px 18px' }}
+                  onClick={() => setZoomOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                  <span>閉じる</span>
+                </button>
+              </div>
             </div>
-            <button type="button" className="neo-btn" onClick={() => handleDownload(cardTab)}>
-              <DownloadSimple size={19} aria-hidden="true" />
-              <span>この高画質PNG画像を保存する</span>
-            </button>
-          </div>
+          </div>,
+          document.body
         )}
-      </Modal>
     </div>
   );
 };
