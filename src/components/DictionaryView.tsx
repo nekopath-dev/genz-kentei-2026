@@ -41,6 +41,7 @@ const HISTORY_MODE_LABEL: Record<PlayMode, string> = {
   hard: '裏・激ムズ',
   daily: '今日の10問',
   survival: 'サバイバル',
+  news: '2026ニュース',
 };
 
 function formatHistoryDate(iso: string): string {
@@ -772,7 +773,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             <span>ジェネレーションギャップ TOP10</span>
           </div>
           <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-            「2026年に流行ったと思う」回答率の差トップ10（※バーは50%を最大幅として拡大表示）
+            「2026年に流行ったと思う」回答率の差トップ10（Z世代412名・上世代702名調査／バーは0〜100%実尺表示）
           </p>
           <div className="dict-grid-2">
             {GAP_TOP10.map((item) => (
@@ -792,14 +793,14 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 800 }}>
                   <span style={{ width: 52 }}>Z世代</span>
                   <div className="bar-track" style={{ height: 9, flex: 1 }}>
-                    <div className="bar-fill" style={{ width: `${Math.min(100, item.genZRate * 2)}%`, background: '#10B981' }} />
+                    <div className="bar-fill" style={{ width: `${Math.min(100, item.genZRate)}%`, background: '#10B981' }} />
                   </div>
                   <span className="mono-font" style={{ width: 46, textAlign: 'right', color: 'var(--green-text)' }}>{item.genZRate}%</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 800, marginTop: 4 }}>
                   <span style={{ width: 52, color: 'var(--ink-muted)' }}>上世代</span>
                   <div className="bar-track" style={{ height: 9, flex: 1 }}>
-                    <div className="bar-fill" style={{ width: `${Math.min(100, item.olderRate * 2)}%`, background: '#94A3B8' }} />
+                    <div className="bar-fill" style={{ width: `${Math.min(100, item.olderRate)}%`, background: '#94A3B8' }} />
                   </div>
                   <span className="mono-font" style={{ width: 46, textAlign: 'right', color: 'var(--ink-muted)' }}>{item.olderRate}%</span>
                 </div>

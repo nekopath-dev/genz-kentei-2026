@@ -9,6 +9,7 @@ import {
   Fire,
   IdentificationCard,
   Lightning,
+  Newspaper,
   Play,
   Skull,
   Sparkle,
@@ -96,6 +97,8 @@ function renderModeIcon(mode: PlayMode, size = 15, color?: string) {
       return <Skull size={size} color={color} aria-hidden="true" />;
     case 'daily':
       return <CalendarCheck size={size} color={color} aria-hidden="true" />;
+    case 'news':
+      return <Newspaper size={size} color={color} aria-hidden="true" />;
   }
 }
 

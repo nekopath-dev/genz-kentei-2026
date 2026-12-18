@@ -28,7 +28,7 @@ import { Modal } from './Modal';
 
 interface QuizViewProps {
   questions: QuizQuestion[];
-  mode: 'standard' | 'hard' | 'daily' | 'survival';
+  mode: 'standard' | 'hard' | 'daily' | 'survival' | 'news';
   relaxedMode: boolean;
   bestSurvivalStreak?: number;
   onProgressChange?: (inProgress: boolean) => void;
@@ -317,7 +317,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const correctSoFar = records.filter((r) => r.isCorrect).length;
   const liveBest = Math.max(bestSurvivalStreak, correctSoFar);
   const survivalStageLabel =
-    currentIdx < 12 ? 'STAGE 1 王道編' : currentIdx < 40 ? 'STAGE 2 SNS編' : 'STAGE 3 深層ミーム編';
+    currentIdx < 10 ? 'STAGE 1 SNS・スラング編' : currentIdx < 45 ? 'STAGE 2 推し・トレンド編' : 'STAGE 3 深層ミーム編';
   const modeHeaderLabel =
     mode === 'hard'
       ? '【裏】激ムズ検定'
@@ -325,7 +325,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
         ? `今日の10問 (${getTodayDateKey().slice(5).replace('-', '/')})`
         : mode === 'survival'
           ? 'Z世代サバイバル'
-          : 'ガチZ世代検定';
+          : mode === 'news'
+            ? '2026ニュース検定'
+            : 'ガチZ世代検定';
 
   const stageClass =
     mode === 'hard'
@@ -835,38 +837,43 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     <span
                       className="mono-font"
                       style={{
-                        background: q.gapPt >= 15 ? 'var(--pink-btn)' : '#141414',
-                        color: '#fff',
+                        background: q.gapPt >= 15 ? 'var(--pink-btn)' : q.gapPt >= 8 ? '#141414' : 'var(--card-bg)',
+                        color: q.gapPt >= 8 ? '#fff' : 'var(--ink-muted)',
+                        border: q.gapPt >= 8 ? 'none' : '1px solid var(--ink-muted)',
                         padding: '2px 9px',
                         borderRadius: 999,
                         fontSize: 11.5,
                       }}
                     >
-                      世代差 {q.gapPt >= 0 ? `+${q.gapPt}` : q.gapPt}pt
+                      {q.gapPt >= 8
+                        ? `世代差 +${q.gapPt}pt`
+                        : q.gapPt < 0
+                          ? `上世代が+${Math.abs(q.gapPt).toFixed(1)}pt高め`
+                          : `差 +${q.gapPt}pt（小差）`}
                     </span>
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
-                        <span>Z世代（17〜28歳）</span>
+                        <span>Z世代（17〜28歳・412名）</span>
                         <span className="mono-font" style={{ color: 'var(--green-text)' }}>{q.genZRate}%</span>
                       </div>
                       <div className="bar-track" style={{ height: 10 }}>
-                        <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate * 2)}%`, background: '#10B981' }} />
+                        <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate)}%`, background: '#10B981' }} />
                       </div>
                     </div>
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, marginBottom: 3 }}>
-                        <span>上世代（29〜59歳）</span>
+                        <span>上世代（29〜59歳・702名）</span>
                         <span className="mono-font" style={{ color: 'var(--ink-muted)' }}>{q.olderRate}%</span>
                       </div>
                       <div className="bar-track" style={{ height: 10 }}>
-                        <div className="bar-fill" style={{ width: `${Math.min(100, q.olderRate * 2)}%`, background: '#94A3B8' }} />
+                        <div className="bar-fill" style={{ width: `${Math.min(100, q.olderRate)}%`, background: '#94A3B8' }} />
                       </div>
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--ink-muted)', textAlign: 'right', fontWeight: 700 }}>
-                      出典：{q.sourceOrg}（バーは50%を最大幅で表示）
+                      出典：{q.sourceOrg}（0〜100%実尺表示）
                     </div>
                   </div>
                 </div>

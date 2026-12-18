@@ -89,6 +89,7 @@ export const MODE_LABELS: Record<PlayMode, string> = {
   hard: '【裏】激ムズ検定',
   daily: '今日の10問',
   survival: 'Z世代サバイバル',
+  news: '2026ニュース検定',
 };
 
 const KAIWAI_MAP: Record<AxisKey, { name: string; emoji: string }> = {
@@ -118,7 +119,14 @@ export function calcTrendEraLabel(purity: number): string {
 }
 
 export function getRankProfile(purity: number, mode: PlayMode) {
-  const prefix = mode === 'hard' ? '【裏】' : mode === 'daily' ? '【今日】' : '';
+  const prefix =
+    mode === 'hard'
+      ? '【裏】'
+      : mode === 'daily'
+        ? '【今日】'
+        : mode === 'news'
+          ? '【時事】'
+          : '';
   if (purity >= 90) {
     return {
       grade: `${prefix}特級Z世代`,
@@ -268,7 +276,7 @@ function pickKaiwai(purity: number, scoreCount: number, topAxis: AxisKey) {
 
 export function evaluateQuiz(
   records: AnswerRecord[],
-  mode: 'standard' | 'hard' | 'daily',
+  mode: 'standard' | 'hard' | 'daily' | 'news',
   nickname: string
 ): DiagnosisResult {
   const totalCount = records.length;
@@ -304,13 +312,23 @@ export function evaluateQuiz(
   let patternSeed = 0;
   let maxSpeedRemaining = 0;
   records.forEach((r, idx) => {
-    const safeGap = r.question.gapPt ?? 8;
-    const gapFactor = 1 + Math.max(0, safeGap) / 35;
+    const rawGap = r.question.gapPt;
+    // 論理的純度ウェイト：
+    // - 2026ニュース検定は純粋な正答率（均等ウェイト1.0）
+    // - Z世代系モードは、上世代の方が高い「逆ギャップ問題(gapPt < 0)」を純度加算対象外(weight 0)とし、
+    //   世代差が大きいZ世代スラングほど配点を高くする！
+    const gapFactor =
+      mode === 'news'
+        ? 1
+        : typeof rawGap === 'number' && rawGap < 0
+          ? 0
+          : 1 + Math.max(0, rawGap ?? 10) / 20;
+    const safeGap = rawGap ?? 10;
     maxWeight += gapFactor;
     axisTotal[r.question.axis] += 1;
     if (r.isCorrect) {
       earnedWeight += gapFactor;
-      clearedGapSum += Math.max(0, safeGap);
+      if (safeGap > 0) clearedGapSum += safeGap;
       axisEarned[r.question.axis] += 1;
       axisGapSum[r.question.axis] += Math.abs(safeGap);
       patternSeed += (idx + 3) * 7;
@@ -642,7 +660,9 @@ export function parseChallengeFromUrl(): ChallengeData | null {
     const cleanName = rawName.trim().slice(0, 14);
     const purity = Math.round(Math.min(100, Math.max(0, pNum)));
     const mode: PlayMode =
-      rawM === 'hard' || rawM === 'daily' || rawM === 'survival' ? rawM : 'standard';
+      rawM === 'hard' || rawM === 'daily' || rawM === 'survival' || rawM === 'news'
+        ? rawM
+        : 'standard';
     const survivalStreak =
       mode === 'survival' && rawS !== null && Number.isFinite(Number(rawS))
         ? Math.max(0, Math.min(200, Math.round(Number(rawS))))
@@ -744,13 +764,15 @@ export function buildShareText(
     ].join('\n');
   }
 
-  // 3. 通常10問 ／ 裏・激ムズ ／ 今日の10問
+  // 3. 通常10問 ／ 裏・激ムズ ／ 今日の10問 ／ 2026ニュース
   const modeName =
     result.mode === 'hard'
       ? 'Z世代検定2026【裏・激ムズ】'
       : result.mode === 'daily'
         ? '今日のZ世代検定2026'
-        : 'Z世代検定2026';
+        : result.mode === 'news'
+          ? '2026ニュース検定'
+          : 'Z世代検定2026';
 
   if (result.scoreCount === result.totalCount) {
     return [

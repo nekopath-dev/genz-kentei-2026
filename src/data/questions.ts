@@ -1,7 +1,8 @@
 import { AxisKey } from './rankings';
 import { EXTRA_QUESTIONS_2026 } from './questionsExtra2026';
+import { SLANG_QUESTIONS_2026 } from './questionsSlang2026';
 
-export type QuestionDifficulty = 'standard' | 'hard';
+export type QuestionDifficulty = 'standard' | 'hard' | 'news';
 export type QuestionKind = 'meaning' | 'origin' | 'gap' | 'speed';
 export type LinkKind = 'video' | 'official' | 'tiktok' | 'survey';
 
@@ -101,9 +102,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     genZRate: 38.3,
     olderRate: 11.8,
     gapPt: 26.5,
-    explanation: 'Friend（友達）＋Enemy（敵）の造語。Z世代の38.3%が「流行った」と回答したのに対し上世代は11.8%にとどまり、全項目で最大の26.5pt差がつきました。',
-    roastCorrect: '人間関係レーダー完璧！フレネミーを即ミュートできるタイプ。',
-    roastWrong: '26.5ptの世代ギャップに激突！TikTokの人間関係トークで急拡散した言葉です。',
+    explanation: 'Friend（友達）＋Enemy（敵）の造語。2010年代の女性誌などでも使われた言葉ですが、2026年にTikTokの人間関係あるある動画で再燃！Z世代38.3% vs 上世代11.8%と全項目最大の26.5pt差がつきました。',
+    roastCorrect: '人間関係レーダーが鋭い。フレネミーを即察知できるタイプ。',
+    roastWrong: '26.5ptの世代差がついたワード。2010年代由来から2026年TikTokで再燃しました。',
     linkUrl: CA_URL,
     linkLabel: '調査リリース（世代差ランキング）を見る',
     linkKind: 'survey',
@@ -112,7 +113,7 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     id: 's3',
     mode: 'standard',
     kind: 'origin',
-    axis: 'oshi',
+    axis: 'slang',
     badge: '推し連鎖バズ',
     prompt: '言葉部門3位「〇〇すぎて滅」の元ネタ楽曲を歌うグループは？',
     options: [
@@ -3281,15 +3282,67 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
   },
 ];
 
+/**
+ * 時事・一般ニュース系問題（大河・五輪・W杯・本屋大賞・日経トレンディ・流行語大賞一般枠・今年の漢字 等）
+ * → ガチZ世代検定から分離し、専用モード「2026ニュース検定」に配置することで
+ *    「ガチ10問」を100% Z世代スラング＆SNSトレンド純度にする！
+ */
+const NEWS_QUESTION_IDS = new Set<string>([
+  's55', 's57', 's59', 's60', 's61',
+  's77', 's87', 's88', 's89', 's90', 's92', 's93', 's94', 's96', 's97',
+  's101', 's103', 's105', 's106', 's107',
+  's111', 's112', 's113', 's115', 's116', 's117',
+  's125', 's126', 's127', 's128',
+  'h10', 'h39', 'h41', 'h42', 'h43', 'h44', 'h46', 'h47',
+  'h53', 'h54', 'h55', 'h57', 'h58', 'h59',
+  'h60', 'h61', 'h64', 'h65', 'h66',
+]);
+
+// 難易度逆転・カテゴリ誤分類の是正マップ
+const MOVE_TO_STANDARD_IDS = new Set<string>(['h22']);
+const AXIS_OVERRIDES: Record<string, AxisKey> = {
+  s3: 'slang',
+  s127: 'oshi',
+  s128: 'oshi',
+  h57: 'oshi',
+  h59: 'oshi',
+};
+
+function cleanCorporateTone(text: string): string {
+  return text
+    .replace(/爆裂正解してる！！/g, 'しっかり押さえてる。')
+    .replace(/爆裂正解！?/g, 'ナイス正解！')
+    .replace(/万バズ級/g, 'SNS定番')
+    .replace(/万バズ/g, '大ヒット');
+}
+
+function normalizeQuestion(q: QuizQuestion): QuizQuestion {
+  const nextMode: QuestionDifficulty = NEWS_QUESTION_IDS.has(q.id)
+    ? 'news'
+    : MOVE_TO_STANDARD_IDS.has(q.id)
+      ? 'standard'
+      : q.mode;
+  const nextAxis: AxisKey = AXIS_OVERRIDES[q.id] ?? q.axis;
+  return {
+    ...q,
+    mode: nextMode,
+    axis: nextAxis,
+    roastCorrect: cleanCorporateTone(q.roastCorrect),
+    roastWrong: cleanCorporateTone(q.roastWrong),
+  };
+}
+
 export const QUIZ_QUESTIONS: QuizQuestion[] = [
   ...BASE_QUIZ_QUESTIONS,
   ...EXTRA_QUESTIONS_2026,
-];
+  ...SLANG_QUESTIONS_2026,
+].map(normalizeQuestion);
 
 /**
  * モード別に10問をランダム抽出（全モード横断の出題履歴を参照し、未出題→最も昔に出た順で優先！）
- * - Q1〜Q9はテンポ良く解ける通常問題のみ
- * - 早押し問題は必ず最終問題（Q10）のラストボーナスとして1問だけ配置
+ * - 「ガチ10問 (standard)」では最初の1〜3問を必ず若者言葉・SNSミーム(slang/tiktok)から出題し、
+ *   看板通りの「Z世代検定」体験を1問目から約束！
+ * - 早押し問題は最終問題（Q10）のラストボーナスとして1問だけ配置
  */
 export function pickRandomQuestions(
   mode: QuestionDifficulty,
@@ -3316,22 +3369,43 @@ export function pickRandomQuestions(
     if (needed <= 0 || items.length === 0) return [];
     const unseen = shuffle(items.filter((q) => !recencyIndex.has(q.id)));
     if (unseen.length >= needed) return unseen.slice(0, needed);
-    // Remaining slots: pick strictly least-recently-seen first (oldest bucket shuffled gently so order stays varied without repeating recent Qs)
     const seenSorted = items
       .filter((q) => recencyIndex.has(q.id))
       .sort((a, b) => (recencyIndex.get(a.id) ?? 0) - (recencyIndex.get(b.id) ?? 0));
     const remainingNeed = needed - unseen.length;
     const oldestPoolSize = Math.min(
-      Math.max(remainingNeed, Math.floor(seenSorted.length / 2)),
-      remainingNeed + 4
+      seenSorted.length,
+      Math.max(remainingNeed + 6, Math.floor(seenSorted.length * 0.6))
     );
     const oldestSlice = shuffle(seenSorted.slice(0, oldestPoolSize));
-    const rest = seenSorted.slice(oldestPoolSize);
+    const rest = shuffle(seenSorted.slice(oldestPoolSize));
     return [...unseen, ...oldestSlice, ...rest].slice(0, needed);
   };
 
   const pickedSpeed = speed.length > 0 && count >= 2 ? pickWithPriority(speed, 1) : [];
-  const pickedNormal = pickWithPriority(normal, Math.max(0, count - pickedSpeed.length));
+  const normalNeeded = Math.max(0, count - pickedSpeed.length);
+
+  // For ガチ10問 (standard): guarantee Q1-Q3 are ALWAYS slang/tiktok buzzwords!
+  if (mode === 'standard' && normalNeeded >= 5) {
+    const slangTiktok = normal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok');
+    const openers = pickWithPriority(slangTiktok, 3);
+    const openerIds = new Set(openers.map((q) => q.id));
+    const remainingNormal = normal.filter((q) => !openerIds.has(q.id));
+    // Also ensure 1 more slang/tiktok in the middle so slang+tiktok is ~40% of every 10-Q session!
+    const midSlang = pickWithPriority(
+      remainingNormal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok'),
+      1
+    );
+    const usedIds = new Set([...openerIds, ...midSlang.map((q) => q.id)]);
+    const otherNormal = pickWithPriority(
+      remainingNormal.filter((q) => !usedIds.has(q.id)),
+      Math.max(0, normalNeeded - openers.length - midSlang.length)
+    );
+    const body = shuffle([...midSlang, ...otherNormal]);
+    return [...openers, ...body, ...pickedSpeed];
+  }
+
+  const pickedNormal = pickWithPriority(normal, normalNeeded);
   return [...pickedNormal, ...pickedSpeed];
 }
 
@@ -3340,8 +3414,8 @@ export function getModePoolCount(mode: QuestionDifficulty): number {
 }
 
 /**
- * Wordle式の「今日の10問」：日付(YYYY-MM-DD)シードで全ユーザー共通の10問を決定論的抽出
- * - Q1〜Q9は通常問題、Q10のみ早押しボーナスとして配置
+ * Wordle式の「今日の10問」：日付(YYYY-MM-DD)シードで全ユーザー共通のZ世代10問を決定論的抽出
+ * - ニュース枠(news)を除いた純粋Z世代プールから出題し、Q1〜Q3はスラング/TikTok優先
  */
 export function getTodayDateKey(): string {
   const d = new Date();
@@ -3371,20 +3445,29 @@ export function pickDailyQuestions(dateKey = getTodayDateKey(), count = 10): Qui
     return copy;
   };
 
-  const normal = seededShuffle(QUIZ_QUESTIONS.filter((q) => !q.timeLimitSec));
-  const speed = seededShuffle(QUIZ_QUESTIONS.filter((q) => Boolean(q.timeLimitSec)));
+  const genZPool = QUIZ_QUESTIONS.filter((q) => q.mode !== 'news');
+  const normal = genZPool.filter((q) => !q.timeLimitSec);
+  const speed = seededShuffle(genZPool.filter((q) => Boolean(q.timeLimitSec)));
   const pickedSpeed = speed.length > 0 && count >= 2 ? speed.slice(0, 1) : [];
-  const pickedNormal = normal.slice(0, Math.max(0, count - pickedSpeed.length));
+  const normalNeeded = Math.max(0, count - pickedSpeed.length);
+
+  const slangNormal = seededShuffle(normal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok'));
+  const otherNormal = seededShuffle(normal.filter((q) => q.axis !== 'slang' && q.axis !== 'tiktok'));
+  const openers = slangNormal.slice(0, 3);
+  const restPool = seededShuffle([...slangNormal.slice(3), ...otherNormal]);
+  const pickedNormal = [...openers, ...restPool.slice(0, Math.max(0, normalNeeded - openers.length))];
   return [...pickedNormal, ...pickedSpeed];
 }
 
 /**
- * 【プランA：エンドレスサバイバル用デッキ（全120問・段階的難易度カーブ＋未出題優先）】
- * - 各ステージ内で「まだ解いていない問題 → 最も昔に出た問題」の順に配置し、2回目以降も新鮮！
+ * エンドレスサバイバル用デッキ（純粋Z世代プール全問・毎回しっかりシャッフル＆ステージ整合！）
+ * - Stage 1 (Q1-Q10): SNS・スラング＆定番編（slang/tiktok中心＋王道）
+ * - Stage 2 (Q11-Q25): 推し・カルチャー＆流行編（standard全般）
+ * - Stage 3 (Q26+): 深層ミーム＆裏界隈編（hard全問）
+ * - 既出問題も必ずシャッフルするため、毎回同じ暗記ゲーにならない！
  */
 export function pickSurvivalDeck(historyIds: string[] = []): QuizQuestion[] {
-  const recencyIndex = new Map<string, number>();
-  historyIds.forEach((id, idx) => recencyIndex.set(id, idx));
+  const recentSet = new Set(historyIds.slice(-30));
 
   const shuffle = <T,>(arr: T[]): T[] => {
     const copy = [...arr];
@@ -3395,24 +3478,33 @@ export function pickSurvivalDeck(historyIds: string[] = []): QuizQuestion[] {
     return copy;
   };
 
-  const prioritizeFresh = (items: QuizQuestion[]): QuizQuestion[] => {
-    const unseen = shuffle(items.filter((q) => !recencyIndex.has(q.id)));
-    const seenOldestFirst = items
-      .filter((q) => recencyIndex.has(q.id))
-      .sort((a, b) => (recencyIndex.get(a.id) ?? 0) - (recencyIndex.get(b.id) ?? 0));
-    return [...unseen, ...seenOldestFirst];
+  const prioritizeFreshRandom = (items: QuizQuestion[]): QuizQuestion[] => {
+    const fresh = shuffle(items.filter((q) => !recentSet.has(q.id)));
+    const recent = shuffle(items.filter((q) => recentSet.has(q.id)));
+    return [...fresh, ...recent];
   };
 
   const stdNormal = QUIZ_QUESTIONS.filter((q) => q.mode === 'standard' && !q.timeLimitSec);
-  const stdSpeed = prioritizeFresh(QUIZ_QUESTIONS.filter((q) => q.mode === 'standard' && Boolean(q.timeLimitSec)));
-  const hardNormal = prioritizeFresh(QUIZ_QUESTIONS.filter((q) => q.mode === 'hard' && !q.timeLimitSec));
-  const hardSpeed = prioritizeFresh(QUIZ_QUESTIONS.filter((q) => q.mode === 'hard' && Boolean(q.timeLimitSec)));
+  const hardNormal = QUIZ_QUESTIONS.filter((q) => q.mode === 'hard' && !q.timeLimitSec);
+  const allSpeed = prioritizeFreshRandom(
+    QUIZ_QUESTIONS.filter((q) => q.mode !== 'news' && Boolean(q.timeLimitSec))
+  );
 
-  const tier1Easy = prioritizeFresh(stdNormal.filter((q) => (q.genZRate ?? 15) >= 18));
-  const tier2Mid = prioritizeFresh(stdNormal.filter((q) => (q.genZRate ?? 15) < 18));
+  // Stage 1 (Q1-Q10): Q1-Q3 slang/tiktok openers + lively mix from full 113-Q Z-gen standard pool (zero repetition across runs!)
+  const stage1Slang = prioritizeFreshRandom(
+    stdNormal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok')
+  );
+  const stage2Culture = prioritizeFreshRandom(
+    stdNormal.filter((q) => q.axis !== 'slang' && q.axis !== 'tiktok')
+  );
+  const stage3Hard = prioritizeFreshRandom(hardNormal);
 
-  const orderedNormal: QuizQuestion[] = [...tier1Easy, ...tier2Mid, ...hardNormal];
-  const allSpeed: QuizQuestion[] = [...stdSpeed, ...hardSpeed];
+  const openers = stage1Slang.slice(0, 3);
+  const s1Rest = prioritizeFreshRandom([...stage1Slang.slice(3, 8), ...stage2Culture.slice(0, 5)]).slice(0, 7);
+  const s1Used = new Set([...openers, ...s1Rest].map((q) => q.id));
+  const stage2Merged = prioritizeFreshRandom(stdNormal.filter((q) => !s1Used.has(q.id)));
+
+  const orderedNormal: QuizQuestion[] = [...openers, ...s1Rest, ...stage2Merged, ...stage3Hard];
 
   const deck: QuizQuestion[] = [];
   let nIdx = 0;

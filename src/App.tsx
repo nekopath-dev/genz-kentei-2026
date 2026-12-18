@@ -96,7 +96,7 @@ export const App: React.FC = () => {
     return fromHash;
   });
   const [selectedHomeMode, setSelectedHomeMode] = useState<PlayMode>('standard');
-  const [quizMode, setQuizMode] = useState<'standard' | 'hard' | 'daily' | 'survival'>('standard');
+  const [quizMode, setQuizMode] = useState<PlayMode>('standard');
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
     pickRandomQuestions('standard', 10, loadQuestionHistory())
   );

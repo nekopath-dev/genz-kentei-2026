@@ -616,6 +616,12 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
           )}
 
+          {result.mode !== 'survival' && result.mode !== 'news' && (
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginTop: 8 }}>
+              ※純度は世代差が大きい問題ほど配点が高くなる重み付け計算です
+            </div>
+          )}
+
           {(rewardPts > 0 || unlockedCardsCount > 0 || (result.mode !== 'survival' && result.speedBonusPct > 0)) && (
             <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
               {result.mode !== 'survival' && result.speedBonusPct > 0 && (

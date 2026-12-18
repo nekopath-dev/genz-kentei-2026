@@ -40,7 +40,7 @@ export interface GenZArchetype {
 }
 
 export interface ResolveArchetypeContext {
-  mode?: 'standard' | 'hard' | 'daily' | 'survival';
+  mode?: 'standard' | 'hard' | 'daily' | 'survival' | 'news';
   totalCount?: number;
   survivalStreak?: number;
   retiredEarly?: boolean;
