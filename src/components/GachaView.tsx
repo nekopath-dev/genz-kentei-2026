@@ -27,7 +27,6 @@ import {
   DAILY_FREE_PULL_LIMIT,
   getRemainingFreePulls,
 } from '../utils/storage';
-import { calcLevelUpBonusPts, getLevelProgress } from '../utils/level';
 import { createProvisionalSampleResult, DiagnosisResult } from '../utils/scoring';
 import {
   LICENSE_STICKER_PCT,
@@ -87,7 +86,6 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const completePct = Math.round((ownedSet.size / TREND_CARDS.length) * 100);
   const allCollected = ownedSet.size >= TREND_CARDS.length;
   const freeLeft = getRemainingFreePulls(collection);
-  const levelInfo = useMemo(() => getLevelProgress(collection.xp ?? 0), [collection.xp]);
 
   const equippedCard = collection.equippedCardId
     ? TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null
@@ -102,7 +100,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     let builtUrl: string | null = null;
-    renderLicenseCardAsset(previewResult, allMastered, equippedCard, levelInfo.level, null, customAvatarUrl)
+    renderLicenseCardAsset(previewResult, allMastered, equippedCard, null, customAvatarUrl)
       .then((asset) => {
         if (cancelled) {
           URL.revokeObjectURL(asset.objectUrl);
@@ -116,7 +114,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       cancelled = true;
       if (builtUrl) URL.revokeObjectURL(builtUrl);
     };
-  }, [previewResult, allMastered, equippedCard, levelInfo.level, customAvatarUrl]);
+  }, [previewResult, allMastered, equippedCard, customAvatarUrl]);
 
   useEffect(() => {
     return () => {
@@ -167,32 +165,22 @@ export const GachaView: React.FC<GachaViewProps> = ({
       const nextOwned = new Set(collection.ownedIds);
       const nextCounts = { ...collection.cardCounts };
       let dupeRefundTotal = 0;
-      let newCardsCount = 0;
 
       const detailed = cards.map((card) => {
         const isNew = !nextOwned.has(card.id);
-        if (isNew) newCardsCount += 1;
         nextOwned.add(card.id);
         nextCounts[card.id] = (nextCounts[card.id] ?? 0) + 1;
-        // Economy fix: ONLY duplicates refund small Z-PT; new cards grant +25 XP!
+        // Economy fix: ONLY duplicates refund small Z-PT
         const refundPts = isNew ? 0 : RARITY_META[card.rarity].dupeRefundPts;
         dupeRefundTotal += refundPts;
         return { card, isNew, refundPts };
       });
 
-      const gainedXp = newCardsCount * 25;
-      const prevXp = collection.xp ?? 0;
-      const nextXp = prevXp + gainedXp;
-      const prevLv = getLevelProgress(prevXp).level;
-      const nextLv = getLevelProgress(nextXp).level;
-      const lvBonus = calcLevelUpBonusPts(prevLv, nextLv);
-
       const nextState: CollectionState = {
         ...collection,
         ownedIds: Array.from(nextOwned),
         cardCounts: nextCounts,
-        zPoints: Math.max(0, collection.zPoints - costPts + dupeRefundTotal + lvBonus),
-        xp: nextXp,
+        zPoints: Math.max(0, collection.zPoints - costPts + dupeRefundTotal),
         totalPulls: collection.totalPulls + count,
         dailyFreeDate: today,
         dailyFreeUsed: isDailyFree
@@ -210,12 +198,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       const parts: string[] = [];
       if (costPts > 0) parts.push(`-${costPts} Z-PT`);
       else parts.push('本日無料枠');
-      if (gainedXp > 0) parts.push(`+${gainedXp} XP`);
       if (dupeRefundTotal > 0) parts.push(`還元 +${dupeRefundTotal} Z-PT`);
-      if (nextLv > prevLv) {
-        parts.push(`🎉 Lv.${nextLv} UP (+${lvBonus} Z-PT)`);
-        onToast(`🎉 LEVEL UP! Lv.${nextLv} 達成！ボーナス +${lvBonus} Z-PT！`);
-      }
       setLastDeltaLabel(parts.join(' ／ '));
 
       playGachaRarityReveal(highest);
@@ -811,7 +794,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <div style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.5 }}>
               <strong>これは仮免許証（サンプル）です！</strong>
               <br />
-              検定を受けると、あなた自身の16タイプ＆純度の本免許に変わります。
+              検定を受けると、あなた自身の24タイプ＆純度の本免許に変わります。
             </div>
             <button
               type="button"

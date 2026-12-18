@@ -17,7 +17,6 @@ import {
   Fire,
   Gift,
   IdentificationCard,
-  Lightning,
   ShareNetwork,
   Skull,
   Sparkle,
@@ -37,7 +36,6 @@ import {
   MODE_LABELS,
   RANDOM_NICKNAMES,
 } from '../utils/scoring';
-import { getLevelProgress, LastXpEvent } from '../utils/level';
 import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
 import { CollectionState, hasSeenRevealOnce, markRevealSeen } from '../utils/storage';
 import {
@@ -57,10 +55,12 @@ interface ResultViewProps {
   collection: CollectionState;
   rewardPts: number;
   unlockedCardsCount: number;
-  lastXpEvent: LastXpEvent | null;
   challenge: ChallengeData | null;
+  onDismissChallenge: () => void;
   customAvatarUrl: string | null;
   historyCount: number;
+  discoveredTypeCount: number;
+  isNewType: boolean;
   onNicknameChange: (nextName: string) => void;
   onCustomAvatarChange: (nextDataUrl: string | null) => void;
   onEquipCard: (cardId: string | null) => void;
@@ -71,6 +71,7 @@ interface ResultViewProps {
   onTrySameChallengeMode: (mode: ChallengeData['mode']) => void;
   onOpenGacha: () => void;
   onOpenDictionary: () => void;
+  onOpenTypeDex: () => void;
   onOpenHistory: () => void;
   onToast: (msg: string) => void;
 }
@@ -112,10 +113,12 @@ export const ResultView: React.FC<ResultViewProps> = ({
   collection,
   rewardPts,
   unlockedCardsCount,
-  lastXpEvent,
   challenge,
+  onDismissChallenge,
   customAvatarUrl,
   historyCount,
+  discoveredTypeCount,
+  isNewType,
   onNicknameChange,
   onCustomAvatarChange,
   onEquipCard,
@@ -126,14 +129,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
   onTrySameChallengeMode,
   onOpenGacha,
   onOpenDictionary,
+  onOpenTypeDex,
   onOpenHistory,
   onToast,
 }) => {
   const prefersReduced =
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-  const levelInfo = useMemo(() => getLevelProgress(collection.xp), [collection.xp]);
 
   // Quick 0.62s reveal ONLY on the very first result; instant thereafter!
   const [revealing, setRevealing] = useState(() => !prefersReduced && !hasSeenRevealOnce());
@@ -147,8 +149,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const [equipAnim, setEquipAnim] = useState<{ key: number; label: string; isFullFrame: boolean } | null>(null);
 
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
-  const [dispDev, setDispDev] = useState(prefersReduced ? result.deviation : 30);
-  const [animatedXpPct, setAnimatedXpPct] = useState(prefersReduced ? levelInfo.pct : 0);
 
   const celebratedRef = useRef(false);
   const nameDebounceRef = useRef<number | null>(null);
@@ -191,7 +191,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
           import('canvas-confetti')
             .then((mod) => {
               mod.default({
-                particleCount: result.purity >= 90 || lastXpEvent?.leveledUp ? 95 : 65,
+                particleCount: result.purity >= 90 ? 95 : 65,
                 spread: 74,
                 origin: { y: 0.55 },
                 colors: ['#4ADEAA', '#FF3B8D', '#FDE68A', '#10B981'],
@@ -207,14 +207,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
     if (prefersReduced) {
       setDispPurity(result.purity);
-      setDispDev(result.deviation);
-      setAnimatedXpPct(levelInfo.pct);
       return;
     }
-
-    const xpTimer = window.setTimeout(() => {
-      setAnimatedXpPct(levelInfo.pct);
-    }, 180);
 
     const start = performance.now();
     const duration = 560;
@@ -223,15 +217,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
       const p = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
       setDispPurity(Math.round(result.purity * eased));
-      setDispDev(Math.round(25 + (result.deviation - 25) * eased));
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => {
-      window.clearTimeout(xpTimer);
       cancelAnimationFrame(raf);
     };
-  }, [revealing, result.purity, result.deviation, result.passed, prefersReduced, levelInfo.pct, lastXpEvent?.leveledUp]);
+  }, [revealing, result.purity, result.passed, prefersReduced]);
 
   // Render ONLY the 2 purpose-built share cards (X 16:9 License + Instagram Story 9:16!)
   useEffect(() => {
@@ -240,8 +232,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
     setRendering(true);
     Promise.all([
-      renderLicenseCardAsset(result, allMastered, equippedCard, levelInfo.level, challenge, customAvatarUrl),
-      renderStoryCardAsset(result, equippedCard, levelInfo.level, challenge, customAvatarUrl),
+      renderLicenseCardAsset(result, allMastered, equippedCard, challenge, customAvatarUrl),
+      renderStoryCardAsset(result, equippedCard, challenge, customAvatarUrl),
     ])
       .then(([lic, story]) => {
         if (cancelled) {
@@ -262,7 +254,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
       cancelled = true;
       created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
     };
-  }, [result, allMastered, equippedCard, levelInfo.level, challenge, customAvatarUrl]);
+  }, [result, allMastered, equippedCard, challenge, customAvatarUrl]);
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -332,12 +324,12 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const activeAsset = cardTab === 'x' ? licenseAsset : storyAsset;
   const currentXText = useMemo(
-    () => buildShareText(result, challenge, levelInfo.level),
-    [result, challenge, levelInfo.level]
+    () => buildShareText(result, challenge),
+    [result, challenge]
   );
   const currentStoryCaption = useMemo(
-    () => buildStoryCaption(result, levelInfo.level),
-    [result, levelInfo.level]
+    () => buildStoryCaption(result),
+    [result]
   );
 
   const canNativeFileShare =
@@ -426,46 +418,85 @@ export const ResultView: React.FC<ResultViewProps> = ({
           結果カードを発行中…
         </h1>
         <p style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-          16タイプ診断＆Z世代認定免許証を作成しています
+          24タイプ診断＆Z世代認定免許証を作成しています
         </p>
       </section>
     );
   }
 
-  const vsDiff = challenge ? result.purity - challenge.purity : 0;
+  const sameModeChallenge = challenge && challenge.mode === result.mode ? challenge : null;
+  const vsDiff = sameModeChallenge
+    ? result.mode === 'survival' && typeof sameModeChallenge.survivalStreak === 'number'
+      ? (result.survivalStreak ?? result.scoreCount) - sameModeChallenge.survivalStreak
+      : result.purity - sameModeChallenge.purity
+    : 0;
 
   return (
     <div className="pop-in result-layout">
-      {/* AREA 1: HERO (Score + Archetype + Animated XP Level-Up!) */}
+      {/* AREA 1: HERO (Score + Archetype — clean 2-axis purity & type focus, Lv removed!) */}
       <div className="result-area-hero" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {challenge && (
           <section className="challenge-banner" aria-label="挑戦状バトル結果">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FFE600', fontWeight: 900, fontSize: 15 }}>
-                  <Trophy size={17} aria-hidden="true" />
-                  <span>
-                    {vsDiff > 0
-                      ? `${challenge.name}さんに +${vsDiff}% 差で勝利！`
-                      : vsDiff === 0
-                        ? `${challenge.name}さんと完全ドロー！`
-                        : `${challenge.name}さんに ${Math.abs(vsDiff)}% 差で敗北…`}
-                  </span>
-                </div>
-                <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 3 }}>
-                  あなた：{result.purity}% vs {challenge.name}：{challenge.purity}%
-                </div>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                {sameModeChallenge ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FFE600', fontWeight: 900, fontSize: 15 }}>
+                      <Trophy size={17} aria-hidden="true" />
+                      <span>
+                        {result.mode === 'survival' && typeof sameModeChallenge.survivalStreak === 'number'
+                          ? vsDiff > 0
+                            ? `${sameModeChallenge.name}さんに +${vsDiff}問差で勝利！`
+                            : vsDiff === 0
+                              ? `${sameModeChallenge.name}さんと同点ドロー！`
+                              : `${sameModeChallenge.name}さんに ${Math.abs(vsDiff)}問届かず…`
+                          : vsDiff > 0
+                            ? `${sameModeChallenge.name}さんに +${vsDiff}% 差で勝利！`
+                            : vsDiff === 0
+                              ? `${sameModeChallenge.name}さんと完全ドロー！`
+                              : `${sameModeChallenge.name}さんに ${Math.abs(vsDiff)}% 差で敗北…`}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 3 }}>
+                      {result.mode === 'survival' && typeof sameModeChallenge.survivalStreak === 'number'
+                        ? `あなた：${result.survivalStreak ?? result.scoreCount}問 vs ${sameModeChallenge.name}：${sameModeChallenge.survivalStreak}問`
+                        : `あなた：${result.purity}% vs ${sameModeChallenge.name}：${sameModeChallenge.purity}%`}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4ADEAA', fontWeight: 900, fontSize: 14 }}>
+                      <Sword size={16} aria-hidden="true" />
+                      <span>{challenge.name}さんの挑戦状は「{MODE_LABELS[challenge.mode]}」です</span>
+                    </div>
+                    <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3, opacity: 0.9 }}>
+                      同じモードでプレイすると勝敗判定ができます
+                    </div>
+                  </>
+                )}
               </div>
-              {result.mode !== challenge.mode && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                {!sameModeChallenge && (
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-yellow neo-btn-sm"
+                    style={{ width: 'auto' }}
+                    onClick={() => onTrySameChallengeMode(challenge.mode)}
+                  >
+                    {MODE_LABELS[challenge.mode]}で勝負する
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="neo-btn neo-btn-yellow neo-btn-sm"
-                  style={{ width: 'auto' }}
-                  onClick={() => onTrySameChallengeMode(challenge.mode)}
+                  className="icon-btn"
+                  style={{ minHeight: 34, padding: '4px 9px', background: 'rgba(255,255,255,0.12)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.3)' }}
+                  onClick={onDismissChallenge}
+                  aria-label="挑戦状バナーを閉じる"
+                  title="挑戦状を解除"
                 >
-                  {MODE_LABELS[challenge.mode]}で勝負する
+                  <X size={14} />
                 </button>
-              )}
+              </div>
             </div>
           </section>
         )}
@@ -513,6 +544,22 @@ export const ResultView: React.FC<ResultViewProps> = ({
             >
               {result.grade}
             </span>
+            {result.archetype.isLimited && result.archetype.limitedBadge && (
+              <span
+                className="sticker-tag"
+                style={{ background: '#121A18', color: '#FDE68A', borderColor: '#F59E0B' }}
+              >
+                ✨ {result.archetype.limitedBadge}
+              </span>
+            )}
+            {isNewType && (
+              <span
+                className="sticker-tag"
+                style={{ background: '#FF3B8D', color: '#FFFFFF' }}
+              >
+                NEW! タイプ図鑑 ({discoveredTypeCount}/24)
+              </span>
+            )}
           </div>
 
           <h1 className="display-font" style={{ margin: '0 0 6px', fontSize: 'clamp(1.65rem, 6.2vw, 2.25rem)', lineHeight: 1.2 }}>
@@ -555,9 +602,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 </div>
               </div>
               <div style={{ background: '#FDE68A', color: '#121A18', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
-                <div style={{ fontSize: 11, fontWeight: 800 }}>Z世代偏差値</div>
-                <div className="mono-font" style={{ fontSize: 'clamp(1.5rem, 5vw, 1.95rem)', fontWeight: 900, lineHeight: 1.15 }}>
-                  {dispDev}
+                <div style={{ fontSize: 11, fontWeight: 800 }}>正解数</div>
+                <div className="mono-font" style={{ fontSize: 'clamp(1.45rem, 5vw, 1.9rem)', fontWeight: 900, lineHeight: 1.15 }}>
+                  {result.scoreCount}/{result.totalCount}
                 </div>
               </div>
               <div style={{ background: '#E0F7FA', color: '#121A18', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
@@ -569,51 +616,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
           )}
 
-          {/* GAME-GRADE XP & LEVEL-UP PROGRESSION PANEL */}
-          <div className={`xp-card ${lastXpEvent?.leveledUp ? 'xp-card-levelup' : ''}`}>
-            {lastXpEvent?.leveledUp && (
-              <div className="levelup-pill pop-in">
-                <Lightning size={15} weight="fill" aria-hidden="true" />
-                <span>
-                  LEVEL UP! Lv.{lastXpEvent.prevLevel} → Lv.{lastXpEvent.nextLevel}（+{lastXpEvent.levelUpBonusPts} Z-PT！）
-                </span>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                <span className="mono-font level-badge">Lv.{levelInfo.level}</span>
-                <span style={{ fontWeight: 900, fontSize: 13.5 }}>{levelInfo.title}</span>
-              </div>
-              <div className="mono-font" style={{ fontSize: 12, fontWeight: 900, color: 'var(--green-text)' }}>
-                {lastXpEvent ? `+${lastXpEvent.gainedXp} XP 獲得！` : `累計 ${levelInfo.totalXp} XP`}
-              </div>
-            </div>
-
-            <div className="bar-track" style={{ height: 11 }}>
-              <div
-                className="bar-fill xp-bar-fill"
-                style={{ width: `${animatedXpPct}%`, background: 'linear-gradient(90deg, #4ADEAA 0%, #10B981 100%)' }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginTop: 6, fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
-              <span>
-                {levelInfo.remainingXp > 0
-                  ? `あと ${levelInfo.remainingXp} XP で Lv.${levelInfo.level + 1}！`
-                  : 'MAX LEVEL 到達！'}
-              </span>
-              {levelInfo.nextMilestone && (
-                <span>
-                  Lv.{levelInfo.nextMilestone.level}で「{levelInfo.nextMilestone.title}」解放
-                </span>
-              )}
-            </div>
-          </div>
-
-          {(rewardPts > 0 || unlockedCardsCount > 0 || result.speedBonusPct > 0) && (
-            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-              {result.speedBonusPct > 0 && (
+          {(rewardPts > 0 || unlockedCardsCount > 0 || (result.mode !== 'survival' && result.speedBonusPct > 0)) && (
+            <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+              {result.mode !== 'survival' && result.speedBonusPct > 0 && (
                 <span className="soft-panel" style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 900, color: 'var(--pink-text)' }}>
                   早押し +{result.speedBonusPct}%
                 </span>
@@ -657,23 +662,39 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 5大界隈シンクロ度
               </div>
               {AXES.map((ax) => {
-                const val = result.axisScores[ax.key] ?? 0;
+                const rawVal = result.axisScores[ax.key];
+                const isMissing = rawVal === null || rawVal === undefined;
+                const val = isMissing ? 0 : rawVal;
                 return (
                   <div key={ax.key}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 900, marginBottom: 4 }}>
                       <span>{ax.emoji} {ax.label}</span>
-                      <span className="mono-font" style={{ color: val >= 70 ? 'var(--green-text)' : val <= 35 ? 'var(--pink-text)' : 'var(--ink)' }}>
-                        {val}%
+                      <span
+                        className={isMissing ? undefined : 'mono-font'}
+                        style={{
+                          fontSize: isMissing ? 11 : 12.5,
+                          color: isMissing
+                            ? 'var(--ink-muted)'
+                            : val >= 70
+                              ? 'var(--green-text)'
+                              : val <= 35
+                                ? 'var(--pink-text)'
+                                : 'var(--ink)',
+                        }}
+                      >
+                        {isMissing ? 'データ不足（未出題）' : `${val}%`}
                       </span>
                     </div>
                     <div className="bar-track" style={{ height: 9 }}>
-                      <div
-                        className="bar-fill"
-                        style={{
-                          width: `${Math.max(6, val)}%`,
-                          background: ax.color,
-                        }}
-                      />
+                      {!isMissing && val > 0 && (
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${val}%`,
+                            background: ax.color,
+                          }}
+                        />
+                      )}
                     </div>
                   </div>
                 );
@@ -692,6 +713,23 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
             <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--pink-text)' }}>
               ▼ 免許の条件等：{result.licenseCondition}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 6, borderTop: '1px dashed rgba(128,128,128,0.24)' }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                タイプ図鑑 発見済：<strong className="mono-font" style={{ color: 'var(--ink)' }}>{discoveredTypeCount} / 24</strong>（うち限定8種）
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 32, padding: '4px 10px', fontSize: 11.5 }}
+                onClick={() => {
+                  playTap();
+                  onOpenTypeDex();
+                }}
+              >
+                <Sparkle size={13} aria-hidden="true" />
+                <span>全24タイプ図鑑を見る</span>
+              </button>
             </div>
           </div>
 
@@ -747,14 +785,26 @@ export const ResultView: React.FC<ResultViewProps> = ({
                           flexShrink: 0,
                         }}
                       >
-                        {item.hit ? '○ 正解' : '✕ 撃沈'}
+                        {item.hit ? '○ 正解' : '✕ 不正解'}
                       </span>
                     </button>
-                    {isOpen && item.explanation && (
+                    {isOpen && (
                       <div style={{ marginTop: 7, paddingTop: 7, borderTop: '1px dashed rgba(128,128,128,0.28)', display: 'flex', flexDirection: 'column', gap: 7 }}>
-                        <p className="body-copy" style={{ margin: 0, fontSize: 12.5 }}>
-                          {item.explanation}
-                        </p>
+                        {(item.userAnswerText || item.correctAnswerText) && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12, fontWeight: 800, background: 'var(--card-bg)', padding: '7px 9px', borderRadius: 9 }}>
+                            {!item.hit && item.userAnswerText && (
+                              <div style={{ color: 'var(--pink-text)' }}>あなたの回答：{item.userAnswerText}</div>
+                            )}
+                            {item.correctAnswerText && (
+                              <div style={{ color: 'var(--green-text)' }}>正解：{item.correctAnswerText}</div>
+                            )}
+                          </div>
+                        )}
+                        {item.explanation && (
+                          <p className="body-copy" style={{ margin: 0, fontSize: 12.5 }}>
+                            {item.explanation}
+                          </p>
+                        )}
                         {item.linkUrl && (
                           <a
                             href={item.linkUrl}
@@ -1252,7 +1302,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </span>
             <div>
               <div className="home-sub-title">トレカガチャへ</div>
-              <div className="home-sub-desc">新カードで +25XP＆免許デコ</div>
+              <div className="home-sub-desc">免許証をデコるトレカを引く</div>
             </div>
           </button>
 

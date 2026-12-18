@@ -9,6 +9,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { renderCompleteCardAsset, RenderedCardAsset } from '../utils/shareCard';
+import { getSiteBaseUrl } from '../utils/siteUrl';
 import { playSecretCompleteFanfare, playTap } from '../utils/sound';
 
 interface CompleteCelebrationModalProps {
@@ -99,7 +100,7 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
     `#Z世代検定2026`,
   ].join('\n');
 
-  const shareUrl = window.location.origin + window.location.pathname;
+  const shareUrl = getSiteBaseUrl();
   const canFileShare = Boolean(asset && navigator.canShare?.({ files: [asset.file] }));
 
   const handleDownload = () => {
@@ -187,19 +188,23 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
           </div>
 
           {asset ? (
-            <img
-              src={asset.objectUrl}
-              alt="Z世代検定2026 全30種コンプリート記念画像"
-              style={{
-                width: '100%',
-                maxHeight: '46vh',
-                objectFit: 'contain',
-                borderRadius: 14,
-                border: '2.5px solid #FDE68A',
-                boxShadow: '0 10px 30px rgba(0,0,0,0.55)',
-                display: 'block',
-              }}
-            />
+            <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+              <img
+                src={asset.objectUrl}
+                alt="Z世代検定2026 全30種コンプリート記念画像"
+                style={{
+                  width: 'auto',
+                  maxWidth: '100%',
+                  maxHeight: '44vh',
+                  objectFit: 'contain',
+                  borderRadius: 14,
+                  border: '2.5px solid #FDE68A',
+                  boxShadow: '0 10px 30px rgba(0,0,0,0.55)',
+                  display: 'block',
+                  margin: '0 auto',
+                }}
+              />
+            </div>
           ) : (
             <div style={{ textAlign: 'center', padding: '42px 0', color: '#FDE68A', fontWeight: 900 }}>
               ✨ 記念画像を生成中…

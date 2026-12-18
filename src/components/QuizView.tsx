@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   ArrowSquareOut,
@@ -23,13 +24,15 @@ import { getTodayDateKey, QuizQuestion } from '../data/questions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
 
+import { Modal } from './Modal';
+
 interface QuizViewProps {
   questions: QuizQuestion[];
   mode: 'standard' | 'hard' | 'daily' | 'survival';
   relaxedMode: boolean;
   bestSurvivalStreak?: number;
   onProgressChange?: (inProgress: boolean) => void;
-  onFinish: (records: AnswerRecord[]) => void;
+  onFinish: (records: AnswerRecord[], retiredEarly?: boolean) => void;
 }
 
 interface ShuffledOption {
@@ -64,6 +67,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [streak, setStreak] = useState(0);
   const [lives, setLives] = useState(SURVIVAL_MAX_LIVES);
   const [heartShakeKey, setHeartShakeKey] = useState(0);
+  const [retireModalOpen, setRetireModalOpen] = useState(false);
 
   const isSurvival = mode === 'survival';
 
@@ -201,21 +205,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const survivalEnded = isSurvival && answered && lives <= 0;
 
-  // After answering, smoothly scroll so the "次の問題へ" button is cleanly visible on BOTH Mobile & PC!
+  // Gently bring the feedback banner into view (the Next CTA itself is permanently pinned at bottom!)
   useEffect(() => {
     if (!answered) return;
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const timer = window.setTimeout(() => {
-      const el = nextCtaRef.current;
+      const el = feedbackRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const bottomReserve = window.innerWidth < 720 ? 84 : 20;
-      const visibleBottom = window.innerHeight - bottomReserve;
-      if (rect.bottom > visibleBottom) {
+      if (rect.top > window.innerHeight - 160) {
         window.scrollBy({
-          top: rect.bottom - visibleBottom + 14,
+          top: Math.min(220, rect.top - window.innerHeight * 0.45),
           behavior: prefersReduced ? 'auto' : 'smooth',
         });
       }
@@ -240,19 +242,31 @@ export const QuizView: React.FC<QuizViewProps> = ({
     setAnsweredRemaining(null);
     deadlineRef.current = null;
     setCurrentIdx((i) => i + 1);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [answered, survivalEnded, currentIdx, questions.length, onFinish, records]);
 
-  const handleRetireSurvival = useCallback(() => {
+  const requestRetireSurvival = useCallback(() => {
     if (!isSurvival || records.length === 0 || finishedRef.current) return;
     playTap();
+    setRetireModalOpen(true);
+  }, [isSurvival, records.length]);
+
+  const confirmRetireSurvival = useCallback(() => {
+    if (!isSurvival || records.length === 0 || finishedRef.current) return;
+    playTap();
+    setRetireModalOpen(false);
     finishedRef.current = true;
-    onFinish(records);
+    onFinish(records, true);
   }, [isSurvival, records, onFinish]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // Do NOT fire quiz shortcuts while any confirmation / dialog modal is open!
+      if (document.querySelector('[role="dialog"]')) return;
       if (hasSpeedLimit && !speedStarted && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         playTap();
@@ -352,10 +366,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
               {/* 3 Hearts Life Meter */}
               <div
                 key={heartShakeKey}
+                role="status"
                 className={heartShakeKey > 0 ? 'heart-shake' : ''}
                 aria-label={`残りライフ ${lives} / ${SURVIVAL_MAX_LIVES}`}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
+                <span className="sr-only">残りライフ {lives} / {SURVIVAL_MAX_LIVES}</span>
                 {Array.from({ length: SURVIVAL_MAX_LIVES }).map((_, i) => {
                   const alive = i < lives;
                   return (
@@ -403,7 +419,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 {records.length >= 1 && lives > 0 && (
                   <button
                     type="button"
-                    onClick={handleRetireSurvival}
+                    onClick={requestRetireSurvival}
                     style={{
                       background: 'rgba(255,255,255,0.1)',
                       color: '#D6EDE5',
@@ -651,8 +667,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 </p>
               )}
 
-              {/* Fixed right-slot options prevent text re-wrapping jump on answer! */}
-              <div className="quiz-options-grid" style={{ marginTop: 14 }}>
+              {/* Compact 2x2 grid when all 4 options are short so C & D NEVER fall off mobile screen! */}
+              <div
+                className={`quiz-options-grid ${currentOptions.every((o) => o.text.length <= 15) ? 'compact-2x2' : ''}`}
+                style={{ marginTop: 12 }}
+              >
                 {currentOptions.map((opt, idx) => {
                   const isThisCorrect = opt.originalIndex === q.correctIndex;
                   const isThisSelected = opt.originalIndex === selectedOrigIdx;
@@ -667,7 +686,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   return (
                     <button
                       type="button"
-                      key={opt.originalIndex}
+                      key={`${q.id}-${opt.originalIndex}`}
                       className={cls}
                       disabled={answered}
                       onClick={() => handleSelect(opt.originalIndex)}
@@ -875,8 +894,15 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 </div>
               )}
             </section>
+        </div>
+      )}
 
-            <div ref={nextCtaRef} className="sticky-cta" style={{ marginTop: 0 }}>
+      {/* FIXED BOTTOM NEXT BAR — portaled to body so ancestor transforms NEVER break position:fixed! */}
+      {answered &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div ref={nextCtaRef} className="quiz-fixed-next-bar">
+            <div className="quiz-fixed-next-inner">
               <button
                 type="button"
                 className={`neo-btn ${survivalEnded ? 'neo-btn-pink' : ''}`}
@@ -894,8 +920,44 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <ArrowRight size={19} aria-hidden="true" />
               </button>
             </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Confirmation Modal for Early Survival Retire */}
+      <Modal
+        open={retireModalOpen}
+        onClose={() => setRetireModalOpen(false)}
+        ariaLabelledBy="retire-survival-title"
+      >
+        <h2 id="retire-survival-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 900 }}>
+          ここでサバイバルを終了しますか？
+        </h2>
+        <p className="body-copy" style={{ margin: '0 0 16px', fontSize: 13.5 }}>
+          現在の突破記録（<strong>{correctSoFar}問</strong>）で結果と免許証を発行します。
+          <br />
+          ※ライフがまだ <strong>{lives}</strong> 残っています（最後まで挑むと完走ボーナス +10 Z-PT）。
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+          <button
+            type="button"
+            className="neo-btn neo-btn-sm"
+            onClick={() => {
+              playTap();
+              setRetireModalOpen(false);
+            }}
+          >
+            挑戦を続ける
+          </button>
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            onClick={confirmRetireSurvival}
+          >
+            終了して結果へ
+          </button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

@@ -2,6 +2,7 @@ import { AXES, AxisKey } from '../data/rankings';
 import { QuizQuestion } from '../data/questions';
 import { GenZArchetype, resolveArchetype } from '../data/archetypes';
 import { PlayMode } from './storage';
+import { getSiteBaseUrl } from './siteUrl';
 
 export interface AnswerRecord {
   question: QuizQuestion;
@@ -16,6 +17,8 @@ export interface ReceiptItem {
   label: string;
   rightText: string;
   hit: boolean;
+  userAnswerText?: string;
+  correctAnswerText?: string;
   explanation?: string;
   linkUrl?: string;
   linkLabel?: string;
@@ -26,12 +29,14 @@ export interface DiagnosisResult {
   mode: PlayMode;
   nickname: string;
   purity: number; // 0 - 100
-  deviation: number; // 25 - 75 (50% = 50, 70% = 60, 40% = 45)
-  trendEraLabel: string; // e.g. '2026最前線', '2026現役', '令和バランス', 'マイペース派', '健康脳'
+  deviation: number; // 25 - 75
+  trendEraLabel: string;
   scoreCount: number;
   totalCount: number;
   passed: boolean;
   viralHook: string;
+  highlightMissWord?: string;
+  retiredEarly?: boolean;
   speedBonusPct: number;
   grade: string;
   gradeColor: string;
@@ -48,7 +53,7 @@ export interface DiagnosisResult {
   bestMatch: string;
   frenemyMatch: string;
   archetype: GenZArchetype;
-  axisScores: Record<AxisKey, number>; // 0 - 100
+  axisScores: Record<AxisKey, number | null>; // 0 - 100 or null (データ不足)
   avgGapCleared: number;
   receiptItems: ReceiptItem[];
   survivalStreak?: number;
@@ -226,20 +231,24 @@ export function getSurvivalRankProfile(clearedCount: number) {
 }
 
 function pickTopAxis(
-  axisScores: Record<AxisKey, number>,
+  axisScores: Record<AxisKey, number | null>,
   axisWeightTieBreak: Record<AxisKey, number>,
   seed: number
 ): AxisKey {
   let bestScore = -1;
   let candidates: AxisKey[] = [];
   for (const ax of AXES) {
-    const s = axisScores[ax.key] ?? 0;
-    if (s > bestScore) {
-      bestScore = s;
+    const raw = axisScores[ax.key];
+    if (raw === null) continue;
+    if (raw > bestScore) {
+      bestScore = raw;
       candidates = [ax.key];
-    } else if (s === bestScore) {
+    } else if (raw === bestScore) {
       candidates.push(ax.key);
     }
+  }
+  if (candidates.length === 0) {
+    return AXES[Math.abs(seed) % AXES.length].key;
   }
   candidates.sort((a, b) => (axisWeightTieBreak[b] ?? 0) - (axisWeightTieBreak[a] ?? 0));
   const topWeight = axisWeightTieBreak[candidates[0]] ?? 0;
@@ -293,6 +302,7 @@ export function evaluateQuiz(
   };
 
   let patternSeed = 0;
+  let maxSpeedRemaining = 0;
   records.forEach((r, idx) => {
     const safeGap = r.question.gapPt ?? 8;
     const gapFactor = 1 + Math.max(0, safeGap) / 35;
@@ -304,8 +314,9 @@ export function evaluateQuiz(
       axisEarned[r.question.axis] += 1;
       axisGapSum[r.question.axis] += Math.abs(safeGap);
       patternSeed += (idx + 3) * 7;
-      if (r.question.timeLimitSec && typeof r.timeRemaining === 'number' && r.timeRemaining >= 2.5) {
-        speedBonusPct += 2;
+      if (r.question.timeLimitSec && typeof r.timeRemaining === 'number') {
+        if (r.timeRemaining > maxSpeedRemaining) maxSpeedRemaining = r.timeRemaining;
+        if (r.timeRemaining >= 2.5) speedBonusPct += 2;
       }
     }
   });
@@ -315,29 +326,35 @@ export function evaluateQuiz(
   const deviation = calcDeviation(purity);
   const trendEraLabel = calcTrendEraLabel(purity);
 
-  const axisScores = {} as Record<AxisKey, number>;
+  const axisScores = {} as Record<AxisKey, number | null>;
   for (const ax of AXES) {
     const t = axisTotal[ax.key];
-    axisScores[ax.key] = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : Math.round(purity * 0.75);
+    axisScores[ax.key] = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : null;
   }
 
   const profile = getRankProfile(purity, mode);
   const topAxis = pickTopAxis(axisScores, axisGapSum, patternSeed);
   const kaiwai = pickKaiwai(purity, scoreCount, topAxis);
-  const archetype = resolveArchetype(purity, scoreCount, topAxis, patternSeed);
+  const archetype = resolveArchetype(purity, scoreCount, topAxis, patternSeed, {
+    mode,
+    totalCount,
+    maxSpeedRemaining,
+  });
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 
-  const passed = scoreCount >= 7;
+  // passed aligns strictly with grade tier (2級Z世代以上 = purity >= 52%) — zero "不合格 + 2級" mismatch!
+  const passed = purity >= 52;
   const wrongHighGap = records
     .filter((r) => !r.isCorrect)
     .sort((a, b) => (b.question.gapPt ?? 8) - (a.question.gapPt ?? 8))[0];
+  const highlightMissWord = wrongHighGap?.question.trendName;
   const viralHook =
     scoreCount === totalCount
-      ? `全${totalCount}問パーフェクトで完全勝利👑`
+      ? `全${totalCount}問パーフェクト達成👑`
       : scoreCount === 0
-        ? `1問も分からず健康脳が確定して滅😇`
-        : wrongHighGap
-          ? `${scoreCount}/${totalCount}問正解（「${wrongHighGap.question.trendName}」で撃沈ｗ）`
+        ? `伸びしろ100%！平和なマイペース派🌿`
+        : highlightMissWord
+          ? `${scoreCount}/${totalCount}問正解（「${highlightMissWord}」でつまずき）`
           : `${scoreCount}/${totalCount}問正解！`;
 
   return {
@@ -350,6 +367,7 @@ export function evaluateQuiz(
     totalCount,
     passed,
     viralHook,
+    highlightMissWord,
     speedBonusPct,
     ...profile,
     title: archetype.name,
@@ -370,10 +388,17 @@ export function evaluateQuiz(
             ? `逆GAP ${r.question.gapPt.toFixed(1)}pt`
             : `+${r.question.gapPt.toFixed(1)}pt`
           : '2026公式';
+      const userAnswerText =
+        r.selectedIndex >= 0 && r.question.options[r.selectedIndex]
+          ? r.question.options[r.selectedIndex]
+          : '時間切れ';
+      const correctAnswerText = r.question.options[r.question.correctIndex] ?? '';
       return {
         label: `Q${String(i + 1).padStart(2, '0')} ${r.question.trendName}`,
-        rightText: r.isCorrect ? `○ ${gapStr}` : '×  0.0pt',
+        rightText: r.isCorrect ? `○ ${gapStr}` : '× 不正解',
         hit: r.isCorrect,
+        userAnswerText,
+        correctAnswerText,
         explanation: r.question.explanation,
         linkUrl: r.question.linkUrl,
         linkLabel: r.question.linkLabel,
@@ -384,12 +409,13 @@ export function evaluateQuiz(
 }
 
 /**
- * プランA：エンドレスサバイバル（ライフ3・全120問）の評価ロジック
+ * エンドレスサバイバル（ライフ3）の評価ロジック
  */
 export function evaluateSurvival(
   records: AnswerRecord[],
   prevBestStreak: number,
-  nickname: string
+  nickname: string,
+  retiredEarly = false
 ): DiagnosisResult {
   const totalCount = records.length;
   const scoreCount = records.filter((r) => r.isCorrect).length;
@@ -397,7 +423,8 @@ export function evaluateSurvival(
   let curCombo = 0;
   let maxCombo = 0;
   let clearedGapSum = 0;
-  let speedBonusPct = 0;
+  // サバイバルは突破問題数がスコアなので早押し加算は常に0%
+  const speedBonusPct = 0;
   const axisEarned: Record<AxisKey, number> = {
     slang: 0,
     tiktok: 0,
@@ -431,44 +458,48 @@ export function evaluateSurvival(
       axisEarned[r.question.axis] += 1;
       axisGapSum[r.question.axis] += Math.abs(safeGap);
       patternSeed += (idx + 5) * 11;
-      if (r.question.timeLimitSec && typeof r.timeRemaining === 'number' && r.timeRemaining >= 2.5) {
-        speedBonusPct += 2;
-      }
     } else {
       curCombo = 0;
     }
   });
 
-  // 20問突破で純度100%到達（リアルな2〜4分セッションで達成感が得られるカーブ）
+  // 20問突破で純度100%到達
   const purity = Math.min(100, Math.round((scoreCount / 20) * 100));
   const deviation = calcDeviation(purity);
   const trendEraLabel = calcTrendEraLabel(purity);
   const isNewSurvivalBest = scoreCount > prevBestStreak && scoreCount > 0;
   const survivalBest = Math.max(prevBestStreak, scoreCount);
 
-  const axisScores = {} as Record<AxisKey, number>;
+  const axisScores = {} as Record<AxisKey, number | null>;
   for (const ax of AXES) {
     const t = axisTotal[ax.key];
-    axisScores[ax.key] = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : Math.round(purity * 0.7);
+    axisScores[ax.key] = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : null;
   }
 
   const profile = getSurvivalRankProfile(scoreCount);
   const topAxis = pickTopAxis(axisScores, axisGapSum, patternSeed);
   const kaiwai = pickKaiwai(purity, scoreCount, topAxis);
-  const archetype = resolveArchetype(purity, Math.min(10, scoreCount), topAxis, patternSeed);
+  const archetype = resolveArchetype(purity, Math.min(10, scoreCount), topAxis, patternSeed, {
+    mode: 'survival',
+    survivalStreak: scoreCount,
+    retiredEarly,
+  });
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 
-  const passed = scoreCount >= 10;
+  const passed = scoreCount >= 7;
   const misses = records.filter((r) => !r.isCorrect);
   const finalMiss = misses[misses.length - 1];
+  const highlightMissWord = retiredEarly ? undefined : finalMiss?.question.trendName;
   const viralHook =
-    scoreCount >= 120
-      ? `👑 全120問完全制覇！2026年Z世代の伝説達成！！`
-      : scoreCount === 0
-        ? `0問突破でライフ3を即溶かし！奇跡の健康脳😇`
-        : finalMiss
-          ? `🔥 ${scoreCount}問突破！（「${finalMiss.question.trendName}」でライフ0ｗ）`
-          : `🔥 ${scoreCount}問突破！（最大${maxCombo}連続正解）`;
+    scoreCount >= 190
+      ? `👑 サバイバル完全制覇達成！`
+      : retiredEarly
+        ? `🔥 ${scoreCount}問突破で記録確定！（最大${maxCombo}連続正解）`
+        : scoreCount === 0
+          ? `0問突破！まずはマイペースにリベンジ🌿`
+          : highlightMissWord
+            ? `🔥 ${scoreCount}問突破！（「${highlightMissWord}」でライフ0）`
+            : `🔥 ${scoreCount}問突破！（最大${maxCombo}連続正解）`;
 
   return {
     mode: 'survival',
@@ -480,6 +511,8 @@ export function evaluateSurvival(
     totalCount,
     passed,
     viralHook,
+    highlightMissWord,
+    retiredEarly,
     speedBonusPct,
     ...profile,
     title: archetype.name,
@@ -504,10 +537,17 @@ export function evaluateSurvival(
             ? `逆GAP ${r.question.gapPt.toFixed(1)}pt`
             : `+${r.question.gapPt.toFixed(1)}pt`
           : '2026公式';
+      const userAnswerText =
+        r.selectedIndex >= 0 && r.question.options[r.selectedIndex]
+          ? r.question.options[r.selectedIndex]
+          : '時間切れ';
+      const correctAnswerText = r.question.options[r.question.correctIndex] ?? '';
       return {
         label: `Q${String(i + 1).padStart(2, '0')} ${r.question.trendName}`,
         rightText: r.isCorrect ? `○ ${gapStr}` : '💔 ライフ-1',
         hit: r.isCorrect,
+        userAnswerText,
+        correctAnswerText,
         explanation: r.question.explanation,
         linkUrl: r.question.linkUrl,
         linkLabel: r.question.linkLabel,
@@ -540,7 +580,7 @@ export function createProvisionalSampleResult(nickname = ''): DiagnosisResult {
     grade: '仮免許プレビュー',
     title: archetype.name,
     subtitle: archetype.tagline,
-    comment: '検定を受けると、あなた自身のスコア・16タイプ・ニックネームで本免許証が発行されます！',
+    comment: '検定を受けると、あなた自身のスコア・24タイプ・ニックネームで本免許証が発行されます！',
     licenseCondition: 'まずはガチ10問検定を受けて、あなた専用の本免許を発行すること！',
     kaiwaiName: KAIWAI_MAP.slang.name,
     kaiwaiEmoji: KAIWAI_MAP.slang.emoji,
@@ -559,16 +599,31 @@ export function createProvisionalSampleResult(nickname = ''): DiagnosisResult {
   };
 }
 
+function computeChallengeSig(name: string, purity: number, mode: PlayMode, streak?: number): string {
+  const raw = `gz26:${name}:${purity}:${mode}:${streak ?? ''}:v2`;
+  let h = 2166136261;
+  for (let i = 0; i < raw.length; i++) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36).slice(0, 6);
+}
+
 export function buildChallengeUrl(result: DiagnosisResult): string {
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('ch', result.nickname.slice(0, 14));
+  const base = getSiteBaseUrl();
+  const url = new URL(base.endsWith('/') ? base : `${base}/`);
+  const cleanName = result.nickname.slice(0, 14);
+  url.searchParams.set('ch', cleanName);
   url.searchParams.set('p', String(result.purity));
   url.searchParams.set('m', result.mode);
-  if (result.mode === 'survival' && typeof result.survivalStreak === 'number') {
-    url.searchParams.set('s', String(result.survivalStreak));
+  const streak =
+    result.mode === 'survival' && typeof result.survivalStreak === 'number'
+      ? result.survivalStreak
+      : undefined;
+  if (typeof streak === 'number') {
+    url.searchParams.set('s', String(streak));
   }
+  url.searchParams.set('k', computeChallengeSig(cleanName, result.purity, result.mode, streak));
   return url.toString();
 }
 
@@ -579,10 +634,12 @@ export function parseChallengeFromUrl(): ChallengeData | null {
     const rawP = params.get('p');
     const rawM = params.get('m');
     const rawS = params.get('s');
+    const rawK = params.get('k');
     if (!rawName || rawName.trim() === '' || rawP === null || rawP.trim() === '') return null;
     const pNum = Number(rawP);
     if (!Number.isFinite(pNum)) return null;
 
+    const cleanName = rawName.trim().slice(0, 14);
     const purity = Math.round(Math.min(100, Math.max(0, pNum)));
     const mode: PlayMode =
       rawM === 'hard' || rawM === 'daily' || rawM === 'survival' ? rawM : 'standard';
@@ -590,13 +647,20 @@ export function parseChallengeFromUrl(): ChallengeData | null {
       mode === 'survival' && rawS !== null && Number.isFinite(Number(rawS))
         ? Math.max(0, Math.min(200, Math.round(Number(rawS))))
         : undefined;
+
+    // 簡易改ざん対策：署名キー(k)が一致しない手書き改ざんURLを弾く
+    const expectedSig = computeChallengeSig(cleanName, purity, mode, survivalStreak);
+    if (!rawK || rawK !== expectedSig) {
+      return null;
+    }
+
     const derived =
       mode === 'survival' && typeof survivalStreak === 'number'
         ? getSurvivalRankProfile(survivalStreak)
         : getRankProfile(purity, mode);
 
     return {
-      name: rawName.trim().slice(0, 14),
+      name: cleanName,
       purity,
       grade: derived.grade,
       trendEraLabel: calcTrendEraLabel(purity),
@@ -608,34 +672,28 @@ export function parseChallengeFromUrl(): ChallengeData | null {
   }
 }
 
-/**
- * マーケティング推敲済みの単一シェア文面（選択肢をなくし1タップで即投稿！）
- * - 告知・宣伝口調を排除し、「本人の生のつぶやき＋ツッコミどころ（外したワード／意外性）＋友達への問いかけ」で構成
- */
 export function buildShareText(
   result: DiagnosisResult,
-  challenge?: ChallengeData | null,
-  level = 1
+  challenge?: ChallengeData | null
 ): string {
-  const missed = [...result.receiptItems].reverse().find((r) => !r.hit);
-  const missedWord = missed ? missed.label.replace(/^(Q\d+|#\d+)\s+/, '') : null;
+  const fallbackMiss = result.receiptItems.find((r) => !r.hit)?.label.replace(/^(Q\d+|#\d+)\s+/, '') ?? null;
+  const missedWord = result.highlightMissWord ?? fallbackMiss;
   const typeLabel = `【${result.archetype.name}】`;
-  void level;
 
-  // 1. 友達の挑戦状URLから遊んだ場合のバトル返信文面
-  if (challenge) {
+  // 1. 友達の挑戦状URLから同モードで遊んだ場合のバトル返信文面
+  if (challenge && challenge.mode === result.mode) {
     if (result.mode === 'survival' && typeof challenge.survivalStreak === 'number') {
       const my = result.survivalStreak ?? result.scoreCount;
       const diff = my - challenge.survivalStreak;
       const vsLine =
         diff > 0
-          ? `${challenge.name}の${challenge.survivalStreak}問記録、${my}問突破で塗り替えてやった🔥`
+          ? `${challenge.name}の${challenge.survivalStreak}問記録、${my}問突破で更新した🔥`
           : diff === 0
-            ? `${challenge.name}と${my}問突破でまさかの完全ドローｗ`
-            : `${challenge.name}の${challenge.survivalStreak}問に届かず${my}問で撃沈した😇`;
+            ? `${challenge.name}と${my}問突破でまさかの同点！`
+            : `${challenge.name}の${challenge.survivalStreak}問に届かず${my}問で終了…`;
       return [
         vsLine,
-        `タイプは${typeLabel}だった！次は誰が超えられる？👇`,
+        `タイプは${typeLabel}だった。次は誰が超えられる？👇`,
         `#Z世代検定2026`,
       ].join('\n');
     }
@@ -643,10 +701,10 @@ export function buildShareText(
     const diff = result.purity - challenge.purity;
     const vsLine =
       diff > 0
-        ? `${challenge.name}(${challenge.purity}%)からの挑戦状、純度${result.purity}%で撃破して${typeLabel}認定された🔥`
+        ? `${challenge.name}(${challenge.purity}%)からの挑戦状、純度${result.purity}%で勝利して${typeLabel}だった🔥`
         : diff === 0
-          ? `${challenge.name}(${challenge.purity}%)と純度${result.purity}%で完全ドローだったｗ（${typeLabel}）`
-          : `${challenge.name}(${challenge.purity}%)に負けて純度${result.purity}%…${typeLabel}確定した😇`;
+          ? `${challenge.name}(${challenge.purity}%)と純度${result.purity}%で完全ドロー（${typeLabel}）`
+          : `${challenge.name}(${challenge.purity}%)に届かず純度${result.purity}%…${typeLabel}だった`;
     return [
       vsLine,
       `次は誰が受けて立つ？👇`,
@@ -654,27 +712,34 @@ export function buildShareText(
     ].join('\n');
   }
 
-  // 2. エンドレスサバイバル専用（『漢字でGO！』型の悔しさ・記録自慢フック）
+  // 2. エンドレスサバイバル専用
   if (result.mode === 'survival') {
     const cleared = result.survivalStreak ?? result.scoreCount;
     if (cleared >= 30) {
       return [
-        `全200問のZ世代サバイバル（ライフ3）で【${cleared}問突破】して${typeLabel}認定されたんだけど強すぎ？👑`,
+        `Z世代サバイバル（ライフ3）で【${cleared}問突破】して${typeLabel}認定された👑`,
         `誰かこの記録超えてみて👇`,
+        `#Z世代検定2026`,
+      ].join('\n');
+    }
+    if (result.retiredEarly) {
+      return [
+        `Z世代サバイバル、${cleared}問突破で記録確定！タイプは${typeLabel}だった🪪`,
+        `みんなは何問までいける？👇`,
         `#Z世代検定2026`,
       ].join('\n');
     }
     if (cleared === 0) {
       return [
-        `Z世代サバイバル挑んだら${missedWord ? `「${missedWord}」などで` : ''}まさかの【0問突破】でライフ3瞬殺された😇`,
-        `逆に誰か何問いけるか試してみて👇`,
+        `Z世代サバイバル挑んだら${missedWord ? `「${missedWord}」などで` : ''}まさかの【0問】だった😇`,
+        `逆にみんな何問いけるか試してみて👇`,
         `#Z世代検定2026`,
       ].join('\n');
     }
-    const cause = missedWord ? `「${missedWord}」でライフ0になって` : '';
+    const cause = missedWord ? `「${missedWord}」でライフ0になり` : '';
     return [
-      `全200問のZ世代サバイバル（ライフ3）、${cause}【${cleared}問突破】で終了ｗ`,
-      `タイプは${typeLabel}だった！みんな何問まで耐えられる？👇`,
+      `Z世代サバイバル（ライフ3）、${cause}【${cleared}問突破】で終了！`,
+      `タイプは${typeLabel}だった。みんな何問まで耐えられる？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
@@ -689,56 +754,57 @@ export function buildShareText(
 
   if (result.scoreCount === result.totalCount) {
     return [
-      `${modeName}、まさかの全問正解で${typeLabel}認定されたんだけどスマホ見すぎ？ｗ（純度${result.purity}%）`,
-      `これ超えられる猛者いる？👇`,
+      `${modeName}、全問正解で${typeLabel}だった（純度${result.purity}%）`,
+      `スマホ見すぎ説あるけどこれ超えられる人いる？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
   if (result.scoreCount === 0) {
     return [
-      `${modeName}、1問も分からず純度0%で${typeLabel}確定した😇`,
-      `普通にむずすぎるんだけどみんな何%だった？👇`,
+      `${modeName}、1問も分からず純度0%で${typeLabel}だった🌿`,
+      `普通にむずいんだけどみんな何%？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
   if (result.passed) {
     const missNote = missedWord
-      ? `「${missedWord}」だけ分からんくて悔しいｗ`
-      : `思ったより現役だった！`;
+      ? `「${missedWord}」が分からんくて悔しい`
+      : `思ったより現役だった`;
     return [
       `${modeName}やったら${typeLabel}だった（純度${result.purity}%・${result.scoreCount}/${result.totalCount}問正解）`,
-      `${missNote} みんな何タイプだった？👇`,
+      `${missNote}。みんな何タイプ？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
-  const failCause = missedWord ? `「${missedWord}」が分からず` : '';
+  const missCause = missedWord ? `「${missedWord}」が分からず` : '';
   return [
-    `${modeName}で${failCause}不合格、無事${typeLabel}確定した😇（純度${result.purity}%）`,
-    `普通にむずいんだけどみんな何%だった？👇`,
+    `${modeName}、${missCause}純度${result.purity}%で${typeLabel}だった🪪`,
+    `普通にむずいんだけどみんな何%？👇`,
     `#Z世代検定2026`,
   ].join('\n');
 }
 
-export function buildStoryCaption(result: DiagnosisResult, level = 1): string {
-  void level;
-  const missed = [...result.receiptItems].reverse().find((r) => !r.hit);
-  const missedWord = missed ? missed.label.replace(/^(Q\d+|#\d+)\s+/, '') : null;
+export function buildStoryCaption(result: DiagnosisResult): string {
+  const fallbackMiss = result.receiptItems.find((r) => !r.hit)?.label.replace(/^(Q\d+|#\d+)\s+/, '') ?? null;
+  const missedWord = result.highlightMissWord ?? fallbackMiss;
 
   if (result.mode === 'survival') {
     const cleared = result.survivalStreak ?? result.scoreCount;
-    const hook = missedWord
-      ? `「${missedWord}」でライフ0になったｗ みんな何問いける？`
-      : `ライフ3サバイバルで${cleared}問突破🔥 超えてみて！`;
+    const hook = result.retiredEarly
+      ? `${cleared}問突破で記録確定！みんな何問いける？`
+      : missedWord
+        ? `「${missedWord}」でライフ0になった…みんな何問いける？`
+        : `ライフ3サバイバルで${cleared}問突破🔥 超えてみて！`;
     return `Z世代サバイバルやったら【${cleared}問突破】で【${result.archetype.name}】だった🪪\n${hook}\nリンクから挑戦できるよ👇 #Z世代検定2026`;
   }
 
   const hook = missedWord
-    ? `「${missedWord}」分からんかったｗ みんな何タイプ？`
+    ? `「${missedWord}」分からんかった…みんな何タイプ？`
     : result.passed
-      ? `純度${result.purity}%で合格🔥 みんなもやってみて！`
-      : `健康脳バレた😇 みんな何%だった？`;
-  return `Z世代検定2026やったら【${result.archetype.name}】だった🪪✨\n${hook}\nリンクから1分で診断できるよ👇 #Z世代検定2026`;
+      ? `純度${result.purity}%だった！みんなもやってみて`
+      : `伸びしろ多めだった🌿 みんな何%？`;
+  return `Z世代検定2026やったら【${result.archetype.name}】だった🪪\n${hook}\nリンクから1分で診断できるよ👇 #Z世代検定2026`;
 }

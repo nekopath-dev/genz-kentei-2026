@@ -2,7 +2,7 @@ import QRCode from 'qrcode';
 import { AXES } from '../data/rankings';
 import { GenZArchetype } from '../data/archetypes';
 import { TrendCard } from '../data/cards';
-import { getLevelTitleAndStars } from './level';
+import { getSiteBaseUrl, getSiteDisplayUrl } from './siteUrl';
 import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier } from './scoring';
 
 export interface RenderedCardAsset {
@@ -203,12 +203,7 @@ function drawQrCode(ctx: CanvasRenderingContext2D, text: string, x: number, y: n
 }
 
 function getShortShareDisplayUrl(): string {
-  try {
-    const u = new URL(window.location.href);
-    return `${u.host}${u.pathname === '/' ? '' : u.pathname}`.slice(0, 32);
-  } catch {
-    return 'Z世代検定2026';
-  }
+  return getSiteDisplayUrl().slice(0, 34);
 }
 
 /**
@@ -521,7 +516,6 @@ export async function renderLicenseCardAsset(
   result: DiagnosisResult,
   allMastered = false,
   equippedCard: TrendCard | null = null,
-  level = 1,
   challenge: ChallengeData | null = null,
   customAvatarUrl: string | null = null
 ): Promise<RenderedCardAsset> {
@@ -627,38 +621,56 @@ export async function renderLicenseCardAsset(
   ctx.fillText('Z世代認定免許証', pad + 28, pad + 59);
 
   // Tier Pill (clamped radius = height / 2 = 20!)
-  const { stars } = getLevelTitleAndStars(level);
-  const starStr = stars > 0 ? ' ' + '★'.repeat(stars) : '';
   const isSurvival = result.mode === 'survival';
+  const sameModeChallenge = challenge && challenge.mode === result.mode ? challenge : null;
+  const isLimitedType = Boolean(result.archetype.isLimited && result.archetype.limitedBadge);
   const tierText =
-    isSurvival
-      ? `🔥 SURVIVAL ${result.survivalStreak ?? result.scoreCount}問突破！`
-      : challenge
-        ? result.purity > challenge.purity
-          ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利!`
-          : result.purity === challenge.purity
-            ? `⚔️ ${challenge.name}と完全ドロー!`
-            : `💀 ${challenge.name}に-${challenge.purity - result.purity}%敗北`
-        : result.licenseTierLabel.includes('仮免許')
-          ? result.licenseTierLabel
-          : result.licenseTier === 'gold'
-            ? `★ 優良ゴールド免許${starStr}`
-            : `${result.licenseTierLabel}${starStr}`;
+    sameModeChallenge
+      ? result.purity > sameModeChallenge.purity
+        ? `⚔️ ${sameModeChallenge.name}に+${result.purity - sameModeChallenge.purity}%勝利!`
+        : result.purity === sameModeChallenge.purity
+          ? `⚔️ ${sameModeChallenge.name}と完全ドロー!`
+          : `💀 ${sameModeChallenge.name}に-${sameModeChallenge.purity - result.purity}%敗北`
+      : result.licenseTierLabel.includes('仮免許')
+        ? result.licenseTierLabel
+        : isLimitedType
+          ? isSurvival
+            ? `✨ ${result.archetype.limitedBadge}・${result.survivalStreak ?? result.scoreCount}問`
+            : `✨ ${result.archetype.limitedBadge}`
+          : isSurvival
+            ? `🔥 SURVIVAL ${result.survivalStreak ?? result.scoreCount}問突破！`
+            : result.licenseTier === 'gold'
+              ? `★ 優良ゴールド免許`
+              : `${result.licenseTierLabel}`;
 
   ctx.font = `900 17px ${fontSans}`;
   const tierW = Math.min(350, ctx.measureText(tierText).width + 34);
-  ctx.fillStyle = isSurvival || challenge ? '#D61F6E' : result.licenseTier === 'gold' ? '#121A18' : '#FFFFFF';
+  ctx.fillStyle =
+    isLimitedType && !sameModeChallenge && !result.licenseTierLabel.includes('仮免許')
+      ? '#121A18'
+      : isSurvival || sameModeChallenge
+        ? '#D61F6E'
+        : result.licenseTier === 'gold'
+          ? '#121A18'
+          : '#FFFFFF';
   roundRect(ctx, pad + 334, pad + 26, tierW, 40, 20);
   ctx.fill();
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = '#121A18';
   ctx.stroke();
-  ctx.fillStyle = isSurvival || challenge ? '#FFFFFF' : result.licenseTier === 'gold' ? '#4ADEAA' : '#121A18';
+  ctx.fillStyle =
+    isLimitedType && !sameModeChallenge && !result.licenseTierLabel.includes('仮免許')
+      ? '#FDE68A'
+      : isSurvival || sameModeChallenge
+        ? '#FFFFFF'
+        : result.licenseTier === 'gold'
+          ? '#4ADEAA'
+          : '#121A18';
   ctx.textAlign = 'center';
   drawFittedText(ctx, tierText, pad + 334 + tierW / 2, pad + 52, tierW - 18, 17, 13, '900', fontSans);
 
-  // Right level + type serial code
-  const serialText = `LV.${String(level).padStart(2, '0')}  TYPE:${result.archetype.code}`;
+  // Right type serial code (Lv removed!)
+  const serialText = `2026 // TYPE:${result.archetype.code}`;
   ctx.fillStyle = '#121A18';
   roundRect(ctx, W - pad - 266, pad + 24, 238, 44, 12);
   ctx.fill();
@@ -1624,7 +1636,7 @@ export async function renderCompleteCardAsset(
   ctx.fillText(`TOTAL PULLS: ${totalPulls}   DATE: ${new Date().toLocaleDateString('ja-JP')}`, S / 2, 720);
 
   // QR + Footer
-  drawQrCode(ctx, window.location.origin + window.location.pathname, S / 2 - 64, 782, 128);
+  drawQrCode(ctx, getSiteBaseUrl(), S / 2 - 64, 782, 128);
   ctx.fillStyle = '#FFFFFF';
   ctx.font = `800 20px ${fontMono}`;
   ctx.fillText(`${getShortShareDisplayUrl()}   #Z世代検定2026`, S / 2, 956);
@@ -1640,7 +1652,6 @@ export async function renderCompleteCardAsset(
 export async function renderStoryCardAsset(
   result: DiagnosisResult,
   equippedCard: TrendCard | null = null,
-  level = 1,
   challenge: ChallengeData | null = null,
   customAvatarUrl: string | null = null
 ): Promise<RenderedCardAsset> {
@@ -1748,24 +1759,26 @@ export async function renderStoryCardAsset(
   ctx.textAlign = 'left';
   ctx.fillText('Z世代認定免許証', cardX + 26, licY + 51);
 
-  const { stars } = getLevelTitleAndStars(level);
-  const starStr = stars > 0 ? ' ' + '★'.repeat(stars) : '';
-  const tierText = isSurvival
-    ? `🔥 ${result.survivalStreak ?? result.scoreCount}問突破`
-    : challenge
-      ? result.purity > challenge.purity
-        ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利`
-        : result.purity === challenge.purity
-          ? `⚔️ ${challenge.name}とドロー`
-          : `💀 ${challenge.name}に-${challenge.purity - result.purity}%`
-      : `${result.licenseTierLabel}${starStr}`;
+  const sameModeChallenge = challenge && challenge.mode === result.mode ? challenge : null;
+  const isLimitedStory = Boolean(result.archetype.isLimited && result.archetype.limitedBadge);
+  const tierText = sameModeChallenge
+    ? result.purity > sameModeChallenge.purity
+      ? `⚔️ ${sameModeChallenge.name}に+${result.purity - sameModeChallenge.purity}%勝利`
+      : result.purity === sameModeChallenge.purity
+        ? `⚔️ ${sameModeChallenge.name}とドロー`
+        : `💀 ${sameModeChallenge.name}に-${sameModeChallenge.purity - result.purity}%`
+    : isLimitedStory
+      ? `✨ ${result.archetype.limitedBadge}`
+      : isSurvival
+        ? `🔥 ${result.survivalStreak ?? result.scoreCount}問突破`
+        : `${result.licenseTierLabel}`;
 
   ctx.font = `900 16px ${fontSans}`;
   const tierW = Math.min(280, ctx.measureText(tierText).width + 30);
-  ctx.fillStyle = isSurvival || challenge ? '#D61F6E' : '#121A18';
+  ctx.fillStyle = isLimitedStory && !sameModeChallenge ? '#121A18' : isSurvival || sameModeChallenge ? '#D61F6E' : '#121A18';
   roundRect(ctx, cardX + 296, licY + 20, tierW, 38, 19);
   ctx.fill();
-  ctx.fillStyle = isSurvival || challenge ? '#FFFFFF' : '#4ADEAA';
+  ctx.fillStyle = isLimitedStory && !sameModeChallenge ? '#FDE68A' : isSurvival || sameModeChallenge ? '#FFFFFF' : '#4ADEAA';
   ctx.textAlign = 'center';
   drawFittedText(ctx, tierText, cardX + 296 + tierW / 2, licY + 45, tierW - 16, 16, 12, '900', fontSans);
 
@@ -1774,7 +1787,7 @@ export async function renderStoryCardAsset(
   ctx.fill();
   ctx.fillStyle = '#4ADEAA';
   ctx.font = `800 16px ${fontMono}`;
-  ctx.fillText(`LV.${String(level).padStart(2, '0')} TYPE:${arch.code}`, cardX + cardW - 125, licY + 45);
+  ctx.fillText(`2026 // ${arch.code}`, cardX + cardW - 125, licY + 45);
   ctx.textAlign = 'left';
 
   // Left Portrait Column inside Mini License
@@ -2016,16 +2029,18 @@ export async function renderStoryCardAsset(
   let barY = anaY + 114;
   const barStep = 50;
   AXES.forEach((ax) => {
-    const val = result.axisScores[ax.key] ?? 0;
+    const rawVal = result.axisScores[ax.key];
+    const isMissing = rawVal === null || rawVal === undefined;
+    const val = isMissing ? 0 : rawVal;
     ctx.fillStyle = '#121A18';
     ctx.font = `900 19px ${fontSans}`;
     ctx.textAlign = 'left';
     ctx.fillText(`${ax.emoji} ${ax.label}`, innerX, barY);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = val >= 70 ? '#047857' : val <= 35 ? '#BE185D' : '#121A18';
-    ctx.font = `800 20px ${fontMono}`;
-    ctx.fillText(`${val}%`, innerX + innerW, barY);
+    ctx.fillStyle = isMissing ? '#64748B' : val >= 70 ? '#047857' : val <= 35 ? '#BE185D' : '#121A18';
+    ctx.font = isMissing ? `800 16px ${fontSans}` : `800 20px ${fontMono}`;
+    ctx.fillText(isMissing ? 'データ不足' : `${val}%`, innerX + innerW, barY);
 
     // Track
     const tY = barY + 9;
@@ -2037,12 +2052,14 @@ export async function renderStoryCardAsset(
     ctx.strokeStyle = '#121A18';
     ctx.stroke();
 
-    // Fill
-    const fillW = Math.max(18, Math.round((innerW * Math.min(100, Math.max(0, val))) / 100));
-    ctx.fillStyle = ax.color;
-    roundRect(ctx, innerX, tY, fillW, tH, 7);
-    ctx.fill();
-    ctx.stroke();
+    // Fill (strictly 0 fill when missing or 0%!)
+    if (!isMissing && val > 0) {
+      const fillW = Math.max(12, Math.round((innerW * Math.min(100, val)) / 100));
+      ctx.fillStyle = ax.color;
+      roundRect(ctx, innerX, tY, fillW, tH, 7);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     barY += barStep;
   });
@@ -2123,7 +2140,7 @@ export async function renderStoryCardAsset(
   ctx.fillStyle = '#121A18';
   drawFittedText(
     ctx,
-    `🪪 ${result.nickname}（Lv.${level}）`,
+    `🪪 ${result.nickname}（TYPE:${arch.code}）`,
     innerX,
     footY + 36,
     innerW - qrSize - 24,

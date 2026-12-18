@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowSquareOut,
+  CheckCircle,
   ClockCounterClockwise,
   Crown,
   Fire,
@@ -10,18 +11,30 @@ import {
   Lock,
   MagnifyingGlass,
   ShareNetwork,
+  Sparkle,
   Star,
   Trophy,
   X,
 } from '@phosphor-icons/react';
 import { GAP_TOP10, TOP30_RANKING, TREND_DICTIONARY } from '../data/rankings';
+import { GENZ_ARCHETYPES, GenZArchetype } from '../data/archetypes';
 import { RARITY_META, Rarity, TREND_CARDS, TrendCard } from '../data/cards';
+import { getSiteBaseUrl } from '../utils/siteUrl';
 import { CollectionState, PlayMode, ResultHistoryEntry } from '../utils/storage';
 import { playTap } from '../utils/sound';
 import { Modal } from './Modal';
 import { CompleteCelebrationModal } from './CompleteCelebrationModal';
 
-export type DictTab = 'binder' | 'history' | 'words' | 'gap' | 'top30';
+export type DictTab = 'binder' | 'types' | 'history' | 'words' | 'gap' | 'top30';
+
+function getBasicUnlockHint(a: GenZArchetype): string {
+  if (a.unlockHint) return a.unlockHint;
+  if (a.id === 'algo-god') return '純度95%以上で解放';
+  if (a.id === 'healthy-fossil') return '純度29%以下で解放';
+  if (a.group === 'god') return '純度72〜94%帯 × 得意界隈で解放';
+  if (a.group === 'active') return '純度50〜71%帯 × 得意界隈で解放';
+  return '純度30〜49%帯 × 得意界隈で解放';
+}
 
 const HISTORY_MODE_LABEL: Record<PlayMode, string> = {
   standard: 'ガチ10問',
@@ -47,6 +60,7 @@ interface DictionaryViewProps {
   nickname: string;
   collection: CollectionState;
   history: ResultHistoryEntry[];
+  discoveredTypeIds: string[];
   initialTab?: DictTab;
   onEquipCard: (cardId: string | null) => void;
   onOpenHistoryResult: (entry: ResultHistoryEntry) => void;
@@ -59,6 +73,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
   nickname,
   collection,
   history,
+  discoveredTypeIds,
   initialTab = 'binder',
   onEquipCard,
   onOpenHistoryResult,
@@ -79,6 +94,13 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
   const ownedSet = new Set(collection.ownedIds);
   const completePct = Math.round((ownedSet.size / TREND_CARDS.length) * 100);
+  const discoveredTypeSet = new Set(discoveredTypeIds);
+  const basicArchetypes = GENZ_ARCHETYPES.filter((a) => !a.isLimited);
+  const limitedArchetypes = GENZ_ARCHETYPES.filter((a) => Boolean(a.isLimited));
+  const basicFoundCount = basicArchetypes.filter((a) => discoveredTypeSet.has(a.id)).length;
+  const limitedFoundCount = limitedArchetypes.filter((a) => discoveredTypeSet.has(a.id)).length;
+  const totalTypesFound = basicFoundCount + limitedFoundCount;
+  const typeCompletePct = Math.round((totalTypesFound / GENZ_ARCHETYPES.length) * 100);
   const equippedCard = collection.equippedCardId
     ? TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null
     : null;
@@ -101,7 +123,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       `図鑑コンプ ${completePct}%（${ownedSet.size}/${TREND_CARDS.length}）`,
       `#Z世代検定2026`,
     ].join('\n');
-    const url = window.location.origin + window.location.pathname;
+    const url = getSiteBaseUrl();
     window.open(
       `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
       '_blank',
@@ -142,6 +164,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       >
         {[
           { id: 'binder' as const, label: 'トレカ図鑑' },
+          { id: 'types' as const, label: `タイプ (${totalTypesFound}/${GENZ_ARCHETYPES.length})` },
           { id: 'history' as const, label: `診断履歴 (${history.length})` },
           { id: 'words' as const, label: 'ワード解説' },
           { id: 'gap' as const, label: '世代差10' },
@@ -163,6 +186,184 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           </button>
         ))}
       </div>
+
+      {/* TAB: 24-Type Archetype Dex (16 Basic + 8 Limited Secret Types!) */}
+      {tab === 'types' && (
+        <section role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="neo-card" style={{ padding: '16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15.5 }}>
+                <Sparkle size={18} color="var(--pink-btn)" weight="fill" aria-hidden="true" />
+                <span>全24タイプ図鑑（発見済 {totalTypesFound}/{GENZ_ARCHETYPES.length}）</span>
+              </div>
+              <span className="mono-font" style={{ fontSize: 12, fontWeight: 900, color: 'var(--green-text)' }}>
+                基本 {basicFoundCount}/16 ・ 限定 {limitedFoundCount}/8
+              </span>
+            </div>
+            <div className="bar-track" style={{ height: 10 }}>
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${Math.max(typeCompletePct, totalTypesFound > 0 ? 4 : 0)}%`,
+                  background: 'linear-gradient(90deg, #4ADEAA 0%, #D61F6E 100%)',
+                }}
+              />
+            </div>
+            <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.55 }}>
+              基本16タイプに加え、「裏・激ムズ」「サバイバル」「今日の10問」「神速早押し」だけで解放される<strong>限定8タイプ</strong>を収録！
+            </p>
+          </div>
+
+          {/* Section 1: 8 Limited / Secret Types first? No — Basic 16 then Limited 8 OR Limited 8 highlighted cleanly! Let's show Limited 8 first OR Basic 16 then Limited 8. Showing Limited 8 right at the top makes the brand-new secret challenges instantly visible & exciting! */}
+          <div className="neo-card" style={{ padding: '16px 15px', display: 'flex', flexDirection: 'column', gap: 11 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 14.5 }}>
+                <Crown size={17} color="#D97706" weight="fill" aria-hidden="true" />
+                <span>限定・シークレット（8タイプ）</span>
+              </div>
+              <span className="mono-font" style={{ fontSize: 12, fontWeight: 900, color: 'var(--pink-text)' }}>
+                {limitedFoundCount} / {limitedArchetypes.length} 解放
+              </span>
+            </div>
+            <div className="type-dex-grid">
+              {limitedArchetypes.map((a) => {
+                const found = discoveredTypeSet.has(a.id);
+                return (
+                  <article
+                    key={a.id}
+                    className={`type-dex-card ${found ? 'discovered' : 'locked'} is-limited`}
+                    style={found ? { borderTopColor: a.primaryColor } : undefined}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                      <span
+                        className="type-dex-limited-pill"
+                        style={{ background: found ? '#121A18' : 'var(--surface-soft)', color: found ? '#FDE68A' : 'var(--pink-text)' }}
+                      >
+                        ✨ {a.limitedBadge ?? '限定'}
+                      </span>
+                      <span
+                        className="mono-font"
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 900,
+                          padding: '2px 7px',
+                          borderRadius: 6,
+                          background: found ? a.primaryColor : 'var(--surface-soft)',
+                          color: found ? '#FFFFFF' : 'var(--ink-muted)',
+                        }}
+                      >
+                        {found ? a.code : '????'}
+                      </span>
+                    </div>
+
+                    {found ? (
+                      <>
+                        <div style={{ fontSize: 15.5, fontWeight: 900, lineHeight: 1.3, marginTop: 2 }}>
+                          {a.name}
+                        </div>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--pink-text)', lineHeight: 1.4 }}>
+                          {a.tagline}
+                        </div>
+                        <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+                          {a.bio}
+                        </p>
+                        <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px dashed rgba(128,128,128,0.28)', fontSize: 11.5, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span style={{ color: 'var(--green-text)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            <CheckCircle size={13} weight="fill" aria-hidden="true" />
+                            発見済
+                          </span>
+                          <span style={{ color: 'var(--ink-muted)' }}>{a.unlockHint}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 15, fontWeight: 900, color: 'var(--ink-muted)', marginTop: 4 }}>
+                          <Lock size={16} aria-hidden="true" />
+                          <span>？？？</span>
+                        </div>
+                        <div className="type-dex-hint">
+                          解放条件：{a.unlockHint}
+                        </div>
+                      </>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="neo-card" style={{ padding: '16px 15px', display: 'flex', flexDirection: 'column', gap: 11 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 14.5 }}>
+                <Trophy size={17} color="var(--green-text)" aria-hidden="true" />
+                <span>基本タイプ（16タイプ）</span>
+              </div>
+              <span className="mono-font" style={{ fontSize: 12, fontWeight: 900, color: 'var(--green-text)' }}>
+                {basicFoundCount} / {basicArchetypes.length} 解放
+              </span>
+            </div>
+            <div className="type-dex-grid">
+              {basicArchetypes.map((a, idx) => {
+                const found = discoveredTypeSet.has(a.id);
+                return (
+                  <article
+                    key={a.id}
+                    className={`type-dex-card ${found ? 'discovered' : 'locked'}`}
+                    style={found ? { borderTopColor: a.primaryColor } : undefined}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <span className="mono-font" style={{ fontSize: 11, fontWeight: 900, color: 'var(--ink-muted)' }}>
+                        No.{String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span
+                        className="mono-font"
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 900,
+                          padding: '2px 7px',
+                          borderRadius: 6,
+                          background: found ? a.primaryColor : 'var(--surface-soft)',
+                          color: found ? '#FFFFFF' : 'var(--ink-muted)',
+                        }}
+                      >
+                        {found ? a.code : '????'}
+                      </span>
+                    </div>
+
+                    {found ? (
+                      <>
+                        <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.3 }}>
+                          {a.name}
+                        </div>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--pink-text)', lineHeight: 1.4 }}>
+                          {a.tagline}
+                        </div>
+                        <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
+                          {a.bio}
+                        </p>
+                        <div style={{ marginTop: 'auto', paddingTop: 6, borderTop: '1px dashed rgba(128,128,128,0.28)', fontSize: 11.5, fontWeight: 800, color: 'var(--green-text)', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <CheckCircle size={13} weight="fill" aria-hidden="true" />
+                          <span>発見済 ／ 相性◎ {a.bestPartnerName}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 14.5, fontWeight: 900, color: 'var(--ink-muted)', marginTop: 2 }}>
+                          <Lock size={15} aria-hidden="true" />
+                          <span>？？？</span>
+                        </div>
+                        <div className="type-dex-hint">
+                          ヒント：{getBasicUnlockHint(a)}
+                        </div>
+                      </>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* TAB 2: Result History (Re-open ANY past diagnosis screen, analysis & share card!) */}
       {tab === 'history' && (
@@ -367,15 +568,30 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
               ))}
             </div>
 
-            <button
-              type="button"
-              className="neo-btn neo-btn-yellow neo-btn-sm"
-              style={{ width: 'auto' }}
-              onClick={onOpenGacha}
-            >
-              <Gift size={16} aria-hidden="true" />
-              <span>ガチャで未所持を狙う</span>
-            </button>
+            {ownedSet.size >= TREND_CARDS.length ? (
+              <button
+                type="button"
+                className="neo-btn neo-btn-dark neo-btn-sm"
+                style={{ width: 'auto' }}
+                onClick={() => {
+                  playTap();
+                  setSecretModalOpen(true);
+                }}
+              >
+                <Crown size={16} aria-hidden="true" />
+                <span>コンプ記念証を見る</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="neo-btn neo-btn-yellow neo-btn-sm"
+                style={{ width: 'auto' }}
+                onClick={onOpenGacha}
+              >
+                <Gift size={16} aria-hidden="true" />
+                <span>ガチャで未所持を狙う</span>
+              </button>
+            )}
           </div>
 
           <div className="binder-grid">

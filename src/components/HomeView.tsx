@@ -14,6 +14,7 @@ import {
   Sparkle,
   Sword,
   Trophy,
+  X,
 } from '@phosphor-icons/react';
 import { GAP_TOP10 } from '../data/rankings';
 import { getTodayDateKey } from '../data/questions';
@@ -33,6 +34,7 @@ interface HomeViewProps {
   onSelectMode: (mode: PlayMode) => void;
   theme: ThemeMode;
   challenge: ChallengeData | null;
+  onDismissChallenge: () => void;
   mastery: MasteryBook;
   collection: CollectionState;
   latestHistory: ResultHistoryEntry | null;
@@ -40,7 +42,7 @@ interface HomeViewProps {
   onOpenLatestResult: () => void;
   onStartMode: (mode: PlayMode) => void;
   onOpenGacha: () => void;
-  onOpenDictionary: (tab?: 'binder' | 'history' | 'words' | 'gap' | 'top30') => void;
+  onOpenDictionary: (tab?: 'binder' | 'types' | 'history' | 'words' | 'gap' | 'top30') => void;
 }
 
 interface DanmakuSpec {
@@ -102,6 +104,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSelectMode,
   theme,
   challenge,
+  onDismissChallenge,
   mastery,
   collection,
   latestHistory,
@@ -125,6 +128,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       : selectedMode === 'daily' && dailyDone
         ? `本日分クリア済✓（${getTodayDateKey().replace(/-/g, '/')}）`
         : activeTheme.eyebrow;
+
+  const ctaNoteLabel =
+    selectedMode === 'daily' && dailyDone
+      ? '本日分クリア済・練習モードで再挑戦できます'
+      : activeTheme.ctaNote;
 
   return (
     <div className="pop-in home-layout" style={{ position: 'relative' }}>
@@ -176,15 +184,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   （{challenge.grade}）
                 </div>
               </div>
-              <button
-                type="button"
-                className="neo-btn neo-btn-yellow neo-btn-sm"
-                style={{ width: 'auto', minWidth: 220 }}
-                onClick={() => onStartMode(challenge.mode)}
-              >
-                <Sword size={17} aria-hidden="true" />
-                <span>同じモードで受けて立つ！</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-yellow neo-btn-sm"
+                  style={{ width: 'auto', minWidth: 200 }}
+                  onClick={() => onStartMode(challenge.mode)}
+                >
+                  <Sword size={17} aria-hidden="true" />
+                  <span>同じモードで受けて立つ！</span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  style={{ minHeight: 34, padding: '4px 9px', background: 'rgba(255,255,255,0.12)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.3)' }}
+                  onClick={onDismissChallenge}
+                  aria-label="挑戦状を閉じる"
+                  title="挑戦状を閉じる"
+                >
+                  <X size={14} />
+                </button>
+              </div>
             </div>
           </section>
         )}
@@ -206,7 +226,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {MODE_ORDER.map((m) => {
               const meta = MODE_THEMES[m];
               const isActive = selectedMode === m;
-              return (
+              const ctaNoteLabel =
+    selectedMode === 'daily' && dailyDone
+      ? '本日分クリア済・練習モードで再挑戦できます'
+      : activeTheme.ctaNote;
+
+  return (
                 <div key={m} className="mode-pill-slot">
                   {m === 'standard' && (
                     <span className="mode-recommend-tag" aria-hidden="true">
@@ -265,12 +290,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
           </div>
 
-          <h1 className="home-title" style={{ fontSize: 'clamp(2.25rem, 9.2vw, 3.85rem)', marginBottom: 14 }}>
+          <h1 className="home-title" style={{ fontSize: 'clamp(1.78rem, 7.6vw, 3.7rem)', marginBottom: 14, whiteSpace: 'nowrap' }}>
+            <span
+              className="home-title-hash"
+              aria-hidden="true"
+              style={{
+                color: selectedMode === 'standard' ? 'var(--pink-btn)' : modeAccentText,
+              }}
+            >
+              #
+            </span>
             Z世代検定
             <span
               style={{
                 color: selectedMode === 'standard' ? 'var(--pink-btn)' : modeAccentText,
-                marginLeft: 6,
+                marginLeft: 5,
                 transition: 'color 0.2s ease',
               }}
             >
@@ -299,7 +333,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <ArrowRight size={24} weight="bold" className="cta-arrow" aria-hidden="true" />
           </button>
 
-          <p className="home-cta-note">{activeTheme.ctaNote}</p>
+          <p className="home-cta-note">{ctaNoteLabel}</p>
         </section>
 
         {/* Quick return to latest Result & History (visible only after playing at least once!) */}
@@ -361,7 +395,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
               {(['standard', 'hard', 'survival'] as PlayMode[]).map((m) => {
                 const rec = mastery[m];
-                return (
+                const ctaNoteLabel =
+    selectedMode === 'daily' && dailyDone
+      ? '本日分クリア済・練習モードで再挑戦できます'
+      : activeTheme.ctaNote;
+
+  return (
                   <div
                     key={m}
                     className="soft-panel"
@@ -406,7 +445,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => onOpenDictionary('top30')}
+              onClick={() => onOpenDictionary('gap')}
               style={{
                 background: 'none',
                 border: 'none',

@@ -19,7 +19,6 @@ export interface CollectionState {
   ownedIds: string[];
   cardCounts: Record<string, number>;
   zPoints: number;
-  xp: number;
   totalPulls: number;
   equippedCardId: string | null;
   dailyFreeDate: string;
@@ -150,7 +149,6 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
     ownedIds: [],
     cardCounts: {},
     zPoints: 60, // Enough for 1 multi-pull right after clearing a quiz!
-    xp: 0,
     totalPulls: 0,
     equippedCardId: null,
     dailyFreeDate: today,
@@ -177,7 +175,6 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
         ownedIds,
         cardCounts,
         zPoints: typeof parsed?.zPoints === 'number' ? parsed.zPoints : 60,
-        xp: typeof parsed?.xp === 'number' ? parsed.xp : 0,
         totalPulls: typeof parsed?.totalPulls === 'number' ? parsed.totalPulls : 0,
         equippedCardId: typeof parsed?.equippedCardId === 'string' ? parsed.equippedCardId : null,
         dailyFreeDate: typeof parsed?.dailyFreeDate === 'string' ? parsed.dailyFreeDate : today,
@@ -200,7 +197,7 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
     base.dailyFreeUsed = 0;
   }
 
-  // Daily Login Bonus (+30 Z-PT & +40 XP once per day, streak tracking!)
+  // Daily Login Bonus (+30 Z-PT once per day, streak tracking!)
   let loginBonusAwarded = 0;
   if (base.lastLoginDate !== today) {
     base.loginStreak = base.lastLoginDate === yesterday ? base.loginStreak + 1 : 1;
@@ -209,7 +206,6 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
       // Award login bonus on returning days (first visit already starts with 60 PT)
       loginBonusAwarded = 30;
       base.zPoints += loginBonusAwarded;
-      base.xp += 40;
     }
     saveCollection(base);
   }
@@ -261,6 +257,40 @@ export function loadLastResult(): DiagnosisResult | null {
 const KEY_QUESTION_HISTORY = 'genz2026_q_history_v2';
 const KEY_RESULT_HISTORY = 'genz2026_result_history_v1';
 const KEY_CUSTOM_AVATAR = 'genz2026_custom_avatar_v1';
+const KEY_DISCOVERED_TYPES = 'genz2026_discovered_types_v1';
+
+export function loadDiscoveredArchetypes(history?: ResultHistoryEntry[]): string[] {
+  const set = new Set<string>();
+  const raw = safeLocalGet(KEY_DISCOVERED_TYPES);
+  if (raw) {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        arr.forEach((id) => {
+          if (typeof id === 'string') set.add(id);
+        });
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }
+  const sourceHistory = history ?? loadResultHistory();
+  sourceHistory.forEach((entry) => {
+    if (entry.result?.archetype?.id) set.add(entry.result.archetype.id);
+  });
+  return Array.from(set);
+}
+
+export function recordDiscoveredArchetype(
+  archetypeId: string,
+  existingHistory?: ResultHistoryEntry[]
+): { ids: string[]; isNew: boolean } {
+  const prev = loadDiscoveredArchetypes(existingHistory);
+  const isNew = !prev.includes(archetypeId);
+  const next = isNew ? [...prev, archetypeId] : prev;
+  safeLocalSet(KEY_DISCOVERED_TYPES, JSON.stringify(next));
+  return { ids: next, isNew };
+}
 
 export interface ResultHistoryEntry {
   id: string;

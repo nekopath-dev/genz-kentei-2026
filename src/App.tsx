@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowSquareOut,
   BookOpen,
+  ClockCounterClockwise,
   Coins,
   FileText,
   Gift,
@@ -31,12 +32,6 @@ import {
   evaluateSurvival,
   parseChallengeFromUrl,
 } from './utils/scoring';
-import {
-  calcLevelUpBonusPts,
-  calcQuizXpGain,
-  getLevelProgress,
-  LastXpEvent,
-} from './utils/level';
 import { playSoundOnChime, playTap, setSoundMuted } from './utils/sound';
 import {
   appendResultHistory,
@@ -45,6 +40,7 @@ import {
   isAllModesMastered,
   loadCollection,
   loadCustomAvatar,
+  loadDiscoveredArchetypes,
   loadLastResult,
   loadMasteryBook,
   loadNickname,
@@ -54,6 +50,7 @@ import {
   loadThemeMode,
   MasteryBook,
   PlayMode,
+  recordDiscoveredArchetype,
   recordModeClear,
   recordQuestionHistory,
   ResultHistoryEntry,
@@ -69,9 +66,15 @@ import {
 import { HomeView } from './components/HomeView';
 import { QuizView } from './components/QuizView';
 import { ResultView } from './components/ResultView';
-import { DictionaryView, DictTab } from './components/DictionaryView';
-import { GachaView } from './components/GachaView';
+import type { DictTab } from './components/DictionaryView';
 import { Modal } from './components/Modal';
+
+const DictionaryView = lazy(() =>
+  import('./components/DictionaryView').then((m) => ({ default: m.DictionaryView }))
+);
+const GachaView = lazy(() =>
+  import('./components/GachaView').then((m) => ({ default: m.GachaView }))
+);
 
 type Screen = 'home' | 'quiz' | 'gacha' | 'result' | 'dictionary';
 
@@ -110,10 +113,13 @@ export const App: React.FC = () => {
   const [mastery, setMastery] = useState<MasteryBook>(() => loadMasteryBook());
   const [collection, setCollection] = useState<CollectionState>(() => initialCollectionBundle.state);
   const [resultHistory, setResultHistory] = useState<ResultHistoryEntry[]>(() => initialHistory);
+  const [discoveredTypeIds, setDiscoveredTypeIds] = useState<string[]>(() =>
+    loadDiscoveredArchetypes(initialHistory)
+  );
+  const [lastTypeIsNew, setLastTypeIsNew] = useState(false);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(() => initialHistory[0]?.id ?? null);
   const [lastRewardPts, setLastRewardPts] = useState(0);
   const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
-  const [lastXpEvent, setLastXpEvent] = useState<LastXpEvent | null>(null);
   const [result, setResult] = useState<DiagnosisResult | null>(() => initialResult);
   const [prevScreenBeforeDict, setPrevScreenBeforeDict] = useState<Screen>('home');
   const [toast, setToast] = useState<string | null>(null);
@@ -152,6 +158,30 @@ export const App: React.FC = () => {
           : 'standard';
     document.documentElement.setAttribute('data-mode', activeMode);
   }, [screen, quizMode, selectedHomeMode]);
+
+  // Dynamic document.title per screen
+  useEffect(() => {
+    const titleMap: Record<Screen, string> = {
+      home: 'Z世代検定 2026｜10問でわかるZ世代純度＆24タイプ診断',
+      quiz: '出題中｜Z世代検定 2026',
+      result: result ? `${result.archetype.name}（純度${result.purity}%）｜Z世代検定 2026` : '診断結果｜Z世代検定 2026',
+      gacha: 'トレンドトレカガチャ｜Z世代検定 2026',
+      dictionary: 'トレンド図鑑・24タイプ図鑑｜Z世代検定 2026',
+    };
+    document.title = titleMap[screen];
+  }, [screen, result]);
+
+  const dismissChallenge = useCallback(() => {
+    playTap();
+    setChallenge(null);
+    try {
+      const url = new URL(window.location.href);
+      url.search = '';
+      window.history.replaceState(null, '', url.toString());
+    } catch {
+      // Ignore
+    }
+  }, []);
 
   useEffect(() => {
     const parsedChallenge = parseChallengeFromUrl();
@@ -261,7 +291,7 @@ export const App: React.FC = () => {
       setActiveHistoryId(entry.id);
       setLastRewardPts(0);
       setUnlockedCardsCount(0);
-      setLastXpEvent(null);
+      setLastTypeIsNew(false);
       saveLastResult(entry.result);
       navigateTo('result');
     },
@@ -321,33 +351,17 @@ export const App: React.FC = () => {
   );
 
   const handleFinishQuiz = useCallback(
-    (records: AnswerRecord[]) => {
+    (records: AnswerRecord[], retiredEarly = false) => {
       const diagnosed =
         quizMode === 'survival'
-          ? evaluateSurvival(records, collection.bestSurvivalStreak ?? 0, nickname)
+          ? evaluateSurvival(records, collection.bestSurvivalStreak ?? 0, nickname, retiredEarly)
           : evaluateQuiz(records, quizMode, nickname);
-      const historyBefore = new Set(loadQuestionHistory());
-      const freshCount = records.filter((r) => !historyBefore.has(r.question.id)).length;
       // Record ALL played questions across every mode (standard / hard / daily / survival) so questions don't repeat!
       recordQuestionHistory(records.map((r) => r.question.id));
 
-      const prevXp = collection.xp ?? 0;
-      const xpBreakdown = calcQuizXpGain(records, quizMode, freshCount);
-      const nextXp = prevXp + xpBreakdown.total;
-      const prevLv = getLevelProgress(prevXp).level;
-      const nextLv = getLevelProgress(nextXp).level;
-      const levelUpBonusPts = calcLevelUpBonusPts(prevLv, nextLv);
-      setLastXpEvent({
-        prevXp,
-        nextXp,
-        gainedXp: xpBreakdown.total,
-        prevLevel: prevLv,
-        nextLevel: nextLv,
-        leveledUp: nextLv > prevLv,
-        levelUpBonusPts,
-        breakdown: xpBreakdown,
-      });
-
+      const typeDiscovery = recordDiscoveredArchetype(diagnosed.archetype.id, resultHistory);
+      setDiscoveredTypeIds(typeDiscovery.ids);
+      setLastTypeIsNew(typeDiscovery.isNew);
       setResult(diagnosed);
       saveLastResult(diagnosed);
       const savedHist = appendResultHistory(diagnosed);
@@ -357,17 +371,17 @@ export const App: React.FC = () => {
 
       const today = getTodayDateKey();
       const alreadyDaily = quizMode === 'daily' && collection.dailyQuizCompletedDate === today;
-      const survivalBonusPts = quizMode === 'survival' ? Math.min(120, 20 + diagnosed.scoreCount * 3) : 0;
+      // Score-proportional Z-PT awards (retiring early never pays more than fighting to 3 misses!)
       const earnedPts =
-        (quizMode === 'survival'
-          ? survivalBonusPts
+        quizMode === 'survival'
+          ? Math.min(160, diagnosed.scoreCount * 4 + (retiredEarly ? 0 : 10))
           : quizMode === 'daily'
             ? alreadyDaily
-              ? 20
-              : 60
+              ? 0
+              : 10 + diagnosed.scoreCount * 5
             : quizMode === 'hard'
-              ? 50
-              : 40) + levelUpBonusPts;
+              ? 10 + diagnosed.scoreCount * 5
+              : 5 + diagnosed.scoreCount * 4;
 
       const nextOwned = new Set(collection.ownedIds);
       const nextCounts = { ...collection.cardCounts };
@@ -389,7 +403,6 @@ export const App: React.FC = () => {
         ownedIds: Array.from(nextOwned),
         cardCounts: nextCounts,
         zPoints: collection.zPoints + earnedPts,
-        xp: nextXp,
         dailyQuizCompletedDate: quizMode === 'daily' ? today : collection.dailyQuizCompletedDate,
         bestSurvivalStreak:
           quizMode === 'survival'
@@ -400,7 +413,7 @@ export const App: React.FC = () => {
       setInProgress(false);
       navigateTo('result');
     },
-    [quizMode, nickname, collection, updateCollection, navigateTo]
+    [quizMode, nickname, collection, resultHistory, updateCollection, navigateTo]
   );
 
   const handleResultNicknameChange = useCallback(
@@ -437,7 +450,6 @@ export const App: React.FC = () => {
 
   const allMastered = useMemo(() => isAllModesMastered(mastery), [mastery]);
   const ownedCount = useMemo(() => new Set(collection.ownedIds).size, [collection.ownedIds]);
-  const headerLevel = useMemo(() => getLevelProgress(collection.xp ?? 0), [collection.xp]);
 
   const officialCreditLinks = useMemo(() => {
     const seen = new Set<string>();
@@ -470,14 +482,14 @@ export const App: React.FC = () => {
 
   return (
     <IconContext.Provider value={{ weight: 'duotone' }}>
-      <div className="app-shell">
+      <div className="app-shell" data-screen={screen}>
         <header className="top-bar">
           <button type="button" className="brand-pill" onClick={() => requestNavigate('home')}>
             <span className="brand-z" aria-hidden="true">Z</span>
-            <span>Z世代検定 2026</span>
+            <span className="brand-label">Z世代検定 2026</span>
           </button>
 
-          {/* PC 3-Tab Nav: 検定 (= Home/Quiz) / ガチャ / 図鑑 */}
+          {/* PC/Tablet 3-Tab Nav: 検定 / ガチャ / 図鑑 */}
           <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
             <button
               type="button"
@@ -505,17 +517,19 @@ export const App: React.FC = () => {
             </button>
           </nav>
 
-          {/* Right Status (Lv -> Result History + Z-PT Wallet Popup!) + Theme + Sound */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button
-              type="button"
-              className="status-chip mono-font"
-              onClick={() => requestNavigate('dictionary', 'history')}
-              title={`Lv.${headerLevel.level} ${headerLevel.title}（タップで診断履歴を見る）`}
-              style={{ background: '#121A18', color: '#4ADEAA', borderColor: '#121A18', padding: '5px 9px' }}
-            >
-              Lv.{headerLevel.level}
-            </button>
+          {/* Right Status (History + Z-PT Wallet Popup + Theme + Sound) — strictly 1 row! */}
+          <div className="top-bar-actions">
+            {resultHistory.length > 0 && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => requestNavigate('dictionary', 'history')}
+                aria-label={`診断履歴（${resultHistory.length}件）を見る`}
+                title="診断履歴を見る"
+              >
+                <ClockCounterClockwise size={17} aria-hidden="true" />
+              </button>
+            )}
             <button
               type="button"
               className="status-chip"
@@ -531,7 +545,6 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="icon-btn"
-              style={{ padding: '6px 10px' }}
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'ライトモードへ切替' : 'ダークモードへ切替'}
               title={theme === 'dark' ? 'ライトモード' : 'ダークモード'}
@@ -541,7 +554,6 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="icon-btn"
-              style={{ padding: '6px 10px' }}
               onClick={toggleSound}
               aria-pressed={!muted}
               aria-label={muted ? '効果音をオンにする' : '効果音をミュートにする'}
@@ -556,7 +568,6 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Synchronous Screen Rendering — 0ms instant switching, ZERO white Suspense flashes! */}
         <main ref={mainRef}>
           {screen === 'home' && (
             <HomeView
@@ -567,6 +578,7 @@ export const App: React.FC = () => {
               }}
               theme={theme}
               challenge={challenge}
+              onDismissChallenge={dismissChallenge}
               mastery={mastery}
               collection={collection}
               latestHistory={resultHistory[0] ?? null}
@@ -596,18 +608,20 @@ export const App: React.FC = () => {
           )}
 
           {screen === 'gacha' && (
-            <GachaView
-              nickname={nickname}
-              collection={collection}
-              latestResult={result ?? resultHistory[0]?.result ?? null}
-              allMastered={allMastered}
-              customAvatarUrl={customAvatarUrl}
-              onUpdateCollection={updateCollection}
-              onEquipCard={handleEquipCard}
-              onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
-              onGoToQuizHome={() => goToHomeWithMode('standard')}
-              onToast={showToast}
-            />
+            <Suspense fallback={<div className="neo-card" style={{ textAlign: 'center', padding: 36, fontWeight: 900 }}>読み込み中…</div>}>
+              <GachaView
+                nickname={nickname}
+                collection={collection}
+                latestResult={result ?? resultHistory[0]?.result ?? null}
+                allMastered={allMastered}
+                customAvatarUrl={customAvatarUrl}
+                onUpdateCollection={updateCollection}
+                onEquipCard={handleEquipCard}
+                onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
+                onGoToQuizHome={() => goToHomeWithMode('standard')}
+                onToast={showToast}
+              />
+            </Suspense>
           )}
 
           {screen === 'result' && result && (
@@ -617,10 +631,12 @@ export const App: React.FC = () => {
               collection={collection}
               rewardPts={lastRewardPts}
               unlockedCardsCount={unlockedCardsCount}
-              lastXpEvent={lastXpEvent}
               challenge={challenge}
+              onDismissChallenge={dismissChallenge}
               customAvatarUrl={customAvatarUrl}
               historyCount={resultHistory.length}
+              discoveredTypeCount={discoveredTypeIds.length}
+              isNewType={lastTypeIsNew}
               onNicknameChange={handleResultNicknameChange}
               onCustomAvatarChange={handleCustomAvatarChange}
               onEquipCard={handleEquipCard}
@@ -631,25 +647,29 @@ export const App: React.FC = () => {
               onTrySameChallengeMode={(m) => startMode(m)}
               onOpenGacha={() => requestNavigate('gacha')}
               onOpenDictionary={() => requestNavigate('dictionary', 'binder')}
+              onOpenTypeDex={() => requestNavigate('dictionary', 'types')}
               onOpenHistory={() => requestNavigate('dictionary', 'history')}
               onToast={showToast}
             />
           )}
 
           {screen === 'dictionary' && (
-            <DictionaryView
-              nickname={nickname}
-              collection={collection}
-              history={resultHistory}
-              initialTab={dictInitialTab}
-              onEquipCard={handleEquipCard}
-              onOpenHistoryResult={openHistoryEntry}
-              onOpenGacha={() => requestNavigate('gacha')}
-              onBack={() => {
-                navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
-              }}
-              onToast={showToast}
-            />
+            <Suspense fallback={<div className="neo-card" style={{ textAlign: 'center', padding: 36, fontWeight: 900 }}>読み込み中…</div>}>
+              <DictionaryView
+                nickname={nickname}
+                collection={collection}
+                history={resultHistory}
+                discoveredTypeIds={discoveredTypeIds}
+                initialTab={dictInitialTab}
+                onEquipCard={handleEquipCard}
+                onOpenHistoryResult={openHistoryEntry}
+                onOpenGacha={() => requestNavigate('gacha')}
+                onBack={() => {
+                  navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
+                }}
+                onToast={showToast}
+              />
+            </Suspense>
           )}
         </main>
 
@@ -724,33 +744,35 @@ export const App: React.FC = () => {
         </footer>
       </div>
 
-      {/* Mobile Bottom Navigation Dock (Always consistent 3-Tab: 検定 / ガチャ / 図鑑!) */}
-      <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
-        <button
-          type="button"
-          className={`mobile-nav-btn ${screen === 'home' || screen === 'quiz' || screen === 'result' ? 'active' : ''}`}
-          onClick={() => requestNavigate('home')}
-        >
-          <Lightning size={20} aria-hidden="true" />
-          <span>検定</span>
-        </button>
-        <button
-          type="button"
-          className={`mobile-nav-btn ${screen === 'gacha' ? 'active' : ''}`}
-          onClick={() => requestNavigate('gacha')}
-        >
-          <Gift size={20} aria-hidden="true" />
-          <span>ガチャ</span>
-        </button>
-        <button
-          type="button"
-          className={`mobile-nav-btn ${screen === 'dictionary' ? 'active' : ''}`}
-          onClick={() => requestNavigate('dictionary', 'binder')}
-        >
-          <BookOpen size={20} aria-hidden="true" />
-          <span>図鑑 {ownedCount}/30</span>
-        </button>
-      </nav>
+      {/* Mobile Bottom Navigation Dock (Hidden during quiz so options & next CTA NEVER get covered!) */}
+      {screen !== 'quiz' && (
+        <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
+          <button
+            type="button"
+            className={`mobile-nav-btn ${screen === 'home' || screen === 'result' ? 'active' : ''}`}
+            onClick={() => requestNavigate('home')}
+          >
+            <Lightning size={20} aria-hidden="true" />
+            <span>検定</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-nav-btn ${screen === 'gacha' ? 'active' : ''}`}
+            onClick={() => requestNavigate('gacha')}
+          >
+            <Gift size={20} aria-hidden="true" />
+            <span>ガチャ</span>
+          </button>
+          <button
+            type="button"
+            className={`mobile-nav-btn ${screen === 'dictionary' ? 'active' : ''}`}
+            onClick={() => requestNavigate('dictionary', 'binder')}
+          >
+            <BookOpen size={20} aria-hidden="true" />
+            <span>図鑑 {ownedCount}/{TREND_CARDS.length}</span>
+          </button>
+        </nav>
+      )}
 
       {/* Portal Modal: Z-PT Wallet (Balance + Earn / Spend Quick Selector!) */}
       <Modal
@@ -793,7 +815,7 @@ export const App: React.FC = () => {
               {collection.zPoints} <span style={{ fontSize: 16 }}>Z-PT</span>
             </div>
             <div style={{ fontSize: 11.5, fontWeight: 700, color: '#D6EDE5', marginTop: 6 }}>
-              Lv.{headerLevel.level} {headerLevel.title} ／ 図鑑 {ownedCount}/{TREND_CARDS.length}種
+              トレカ図鑑 {ownedCount}/{TREND_CARDS.length}種 ／ タイプ図鑑 {discoveredTypeIds.length}/24種
             </div>
           </div>
 
@@ -809,7 +831,7 @@ export const App: React.FC = () => {
               <Lightning size={18} aria-hidden="true" />
               <div style={{ textAlign: 'left', flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 900 }}>検定で貯める</div>
-                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>クリア +40〜60 Z-PT ／ 毎日ログボ +30 Z-PT</div>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>正答数に応じて最大 +60 Z-PT ／ ログボ +30 Z-PT</div>
               </div>
             </button>
 
@@ -824,7 +846,11 @@ export const App: React.FC = () => {
               <Gift size={18} aria-hidden="true" />
               <div style={{ textAlign: 'left', flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 900 }}>ガチャで使う</div>
-                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>1回 15 Z-PT ／ 5連 50 Z-PT ／ 未所持確定 80 Z-PT</div>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>
+                  {ownedCount >= TREND_CARDS.length
+                    ? '全30種コンプ済！重複コレクションも楽しめます'
+                    : '1回 15 Z-PT ／ 5連 50 Z-PT ／ 未所持確定 80 Z-PT'}
+                </div>
               </div>
             </button>
           </div>
@@ -1120,7 +1146,7 @@ export const App: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
           <button
             type="button"
-            className="neo-btn neo-btn-white neo-btn-sm"
+            className="neo-btn neo-btn-sm"
             onClick={() => {
               playTap();
               setPendingNav(null);
@@ -1130,10 +1156,10 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            className="neo-btn neo-btn-pink neo-btn-sm"
+            className="neo-btn neo-btn-white neo-btn-sm"
             onClick={confirmLeave}
           >
-            移動する
+            中断して移動
           </button>
         </div>
       </Modal>

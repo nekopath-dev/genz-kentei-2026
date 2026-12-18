@@ -1,0 +1,17 @@
+{
+  "name": "Z世代検定 2026",
+  "short_name": "Z世代検定",
+  "description": "10問クイズ＆サバイバルでZ世代純度＆全24タイプを診断！免許証・ストーリー画像も即発行。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4fbf8",
+  "theme_color": "#4adeaa",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import React from 'react';
 import { AXES, AxisKey } from '../data/rankings';
 
 interface RadarChartProps {
-  scores: Record<AxisKey, number>;
+  scores: Record<AxisKey, number | null>;
 }
 
 export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
@@ -22,7 +22,8 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
   };
 
   const dataPoints = AXES.map((ax, i) => {
-    const val = Math.max(10, scores[ax.key] ?? 0) / 100;
+    const raw = scores[ax.key];
+    const val = raw === null ? 0.08 : Math.max(0.06, raw / 100);
     return getPoint(i, val);
   });
 
@@ -30,7 +31,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
     dataPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') +
     ' Z';
 
-  const summary = AXES.map((a) => `${a.label}${scores[a.key] ?? 0}%`).join('、');
+  const summary = AXES.map((a) => `${a.label}${scores[a.key] === null ? 'データ不足' : `${scores[a.key]}%`}`).join('、');
 
   return (
     <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -88,22 +89,26 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
         />
 
         {/* Vertex dots */}
-        {dataPoints.map((p, i) => (
-          <circle
-            key={AXES[i].key}
-            cx={p.x}
-            cy={p.y}
-            r={5}
-            fill={AXES[i].color}
-            stroke="var(--ink)"
-            strokeWidth={2}
-          />
-        ))}
+        {dataPoints.map((p, i) => {
+          const isMissing = scores[AXES[i].key] === null;
+          return (
+            <circle
+              key={AXES[i].key}
+              cx={p.x}
+              cy={p.y}
+              r={isMissing ? 3.5 : 5}
+              fill={isMissing ? '#94A3B8' : AXES[i].color}
+              stroke="var(--ink)"
+              strokeWidth={2}
+            />
+          );
+        })}
 
         {/* High-contrast Labels (Auto-adapts to Light & Dark mode!) */}
         {AXES.map((ax, i) => {
           const lp = getPoint(i, 1.38);
-          const score = scores[ax.key] ?? 0;
+          const score = scores[ax.key];
+          const isMissing = score === null;
           return (
             <g key={ax.key} transform={`translate(${lp.x}, ${lp.y})`}>
               <text
@@ -118,27 +123,27 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
               </text>
               <g transform="translate(0, 10)">
                 <rect
-                  x={-24}
+                  x={isMissing ? -30 : -24}
                   y={-10}
-                  width={48}
+                  width={isMissing ? 60 : 48}
                   height={19}
                   rx={9.5}
-                  fill="#121A18"
+                  fill={isMissing ? '#475569' : '#121A18'}
                   stroke="rgba(110, 231, 183, 0.45)"
                   strokeWidth={1}
                 />
-                <circle cx={-14} cy={0} r={3.5} fill={ax.color} />
+                {!isMissing && <circle cx={-14} cy={0} r={3.5} fill={ax.color} />}
                 <text
-                  x={4}
+                  x={isMissing ? 0 : 4}
                   y={1}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fontSize={11}
+                  fontSize={isMissing ? 9.5 : 11}
                   fontWeight={800}
-                  fontFamily="JetBrains Mono, monospace"
+                  fontFamily={isMissing ? 'var(--font-sans)' : 'JetBrains Mono, monospace'}
                   fill="#FFFFFF"
                 >
-                  {score}%
+                  {isMissing ? '未出題' : `${score}%`}
                 </text>
               </g>
             </g>

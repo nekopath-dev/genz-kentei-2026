@@ -34,11 +34,22 @@ export interface GenZArchetype {
   bestPartnerCode: string;
   bestPartnerName: string;
   frenemyName: string;
+  isLimited?: boolean;
+  limitedBadge?: string;
+  unlockHint?: string;
+}
+
+export interface ResolveArchetypeContext {
+  mode?: 'standard' | 'hard' | 'daily' | 'survival';
+  totalCount?: number;
+  survivalStreak?: number;
+  retiredEarly?: boolean;
+  maxSpeedRemaining?: number;
 }
 
 /**
- * 全16タイプ（Z世代純度レンジ × 得意界隈マトリクス + 特殊2タイプ）
- * MBTI風4文字コード＆専用マスコット＆固有条件でSNSシェア・比較が爆発的に盛り上がる設計！
+ * 全24タイプ（基本16タイプ ＋ モード限定・シークレット8タイプ）
+ * MBTI風4文字コード＆専用条件でSNSシェア・タイプ図鑑コンプが盛り上がる設計！
  */
 export const GENZ_ARCHETYPES: GenZArchetype[] = [
   // ===== 1. 全界隈カンスト特殊タイプ（純度 95%+） =====
@@ -222,7 +233,7 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     primaryColor: '#EA580C',
     accentColor: '#FFE600',
     motif: 'lightning-bolt',
-    bio: 'VIVANTやミスドなど世間一般の大型ヒットは完璧！ただTikTok発の若者言葉で26.5ptの世代間ギャップを肌で感じ始めている愛され枠。',
+    bio: 'テレビや王道の大型ヒットはしっかり把握！ただTikTok発の最新スラングで世代の境目をじわじわ感じ始めている愛され枠。',
     licenseCondition: '知らない言葉は知ったかぶりせずChatGPT構文で優雅に切り返すこと',
     bestPartnerCode: 'FRNM',
     bestPartnerName: 'フレネミー監視員',
@@ -290,14 +301,187 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     bestPartnerName: '静観するデジタル賢者',
     frenemyName: '倍速視聴＆画面分割を愛するドパガキ',
   },
+
+  // ===== 17〜24. モード限定・シークレット8タイプ =====
+  {
+    id: 'hard-abyss',
+    code: 'URAG',
+    name: '深層インターネットの住民',
+    tagline: '上世代1%台のミームを呼吸レベルで理解する魔境の民',
+    group: 'god',
+    primaryColor: '#7C3AED',
+    accentColor: '#4ADEAA',
+    motif: 'gamepad-cat',
+    bio: '裏・激ムズ検定を圧倒的解像度で攻略したネット最深部の住人。おすすめ欄の向こう側まで見通す千里眼の持ち主です。',
+    licenseCondition: '一般人の前でクイヤやタゴサク構文を注釈なしで連発しないこと',
+    bestPartnerCode: 'ALGO',
+    bestPartnerName: 'アルゴリズム本体',
+    frenemyName: 'デジタルデトックス合宿のパンフレット',
+    isLimited: true,
+    limitedBadge: '【裏】限定',
+    unlockHint: '裏・激ムズで純度80%以上',
+  },
+  {
+    id: 'hard-midnight',
+    code: 'MIKO',
+    name: '深夜3時の切り抜き職人',
+    tagline: '表の流行より、ちょっと変なバズり方に魂が震える通',
+    group: 'active',
+    primaryColor: '#9333EA',
+    accentColor: '#FDE68A',
+    motif: 'night-owl',
+    bio: '裏・激ムズ検定で確かな界隈耐性を証明！王道トレンドより深夜の配信切り抜きや癖の強いSNSミームに嗅覚が反応するタイプ。',
+    licenseCondition: '深夜3時の「あと1本だけ切り抜き」は本当に1本で切り上げること',
+    bestPartnerCode: 'DEEP',
+    bestPartnerName: '深夜アングラ界隈の主',
+    frenemyName: '朝の爽やかルーティン動画（セロガキ系）',
+    isLimited: true,
+    limitedBadge: '【裏】限定',
+    unlockHint: '裏・激ムズで純度50〜79%',
+  },
+  {
+    id: 'hard-normie',
+    code: 'ZAKO',
+    name: '裏世界に迷い込んだ一般人',
+    tagline: '深層ミームはほぼ初見！光の当たる世界で生きてて偉い',
+    group: 'retro',
+    primaryColor: '#6366F1',
+    accentColor: '#67E8F9',
+    motif: 'coffee-chill',
+    bio: '裏・激ムズ検定の魔境へ果敢に飛び込み見事に洗礼を受けた清らかな魂。知らない言葉が多いほど実は人生が健全な証拠です！',
+    licenseCondition: '裏検定で受けたダメージは王道10問と甘いスイーツで癒やすこと',
+    bestPartnerCode: 'HLTH',
+    bestPartnerName: '伝説の健康脳（化石級）',
+    frenemyName: '「え、これ知らないの？」と煽ってくる界隈民',
+    isLimited: true,
+    limitedBadge: '【裏】限定',
+    unlockHint: '裏・激ムズで純度49%以下',
+  },
+  {
+    id: 'surv-monster',
+    code: 'SURV',
+    name: 'エンドレス耐久モンスター',
+    tagline: 'ライフ3で20問超え！もはや歩く2026年トレンド辞典',
+    group: 'god',
+    primaryColor: '#D61F6E',
+    accentColor: '#FDE68A',
+    motif: 'galaxy-crown',
+    bio: '王道から深層ミームまで加速し続ける全200問サバイバルで20問以上の壁を突破！集中力もトレンド網羅率も化け物級の猛者です。',
+    licenseCondition: '自分のサバイバル最高突破記録を友達のタイムラインへ叩きつけること',
+    bestPartnerCode: 'URAG',
+    bestPartnerName: '深層インターネットの住民',
+    frenemyName: '20問目で突然飛んでくる謎のマイナーミーム',
+    isLimited: true,
+    limitedBadge: 'サバイバル限定',
+    unlockHint: 'サバイバルで20問以上突破',
+  },
+  {
+    id: 'surv-runner',
+    code: 'RUNR',
+    name: '限界チャレンジ疾走勢',
+    tagline: 'あと1問が止まらない！ライフ1からが本番の勝負師',
+    group: 'active',
+    primaryColor: '#E11D48',
+    accentColor: '#4ADEAA',
+    motif: 'fast-forward',
+    bio: 'サバイバルモードで着実に連勝を積み上げるタフな挑戦者。ライフが残り1になってからの粘り強さに定評があります。',
+    licenseCondition: '記録が途切れたら悔しがって必ず「もう1回」を押すこと',
+    bestPartnerCode: 'SURV',
+    bestPartnerName: 'エンドレス耐久モンスター',
+    frenemyName: 'ケアレスミスのうっかり誤タップ',
+    isLimited: true,
+    limitedBadge: 'サバイバル限定',
+    unlockHint: 'サバイバルで8〜19問突破',
+  },
+  {
+    id: 'surv-instant',
+    code: 'INST',
+    name: '3秒で散った特攻隊長',
+    tagline: '勢いだけで突撃して秒速終了！潔さだけは100点満点',
+    group: 'retro',
+    primaryColor: '#F43F5E',
+    accentColor: '#FDE68A',
+    motif: 'lightning-bolt',
+    bio: 'サバイバルの洗礼を秒速で浴びた伝説のチャレンジャー。笑い話としては最高においしいレア称号をいきなり引き当てました！',
+    licenseCondition: '次はまず図鑑を1分だけチラ見してからリベンジ突撃すること',
+    bestPartnerCode: 'ZAKO',
+    bestPartnerName: '裏世界に迷い込んだ一般人',
+    frenemyName: '1問目から容赦なく刺してくる世代差トラップ',
+    isLimited: true,
+    limitedBadge: 'サバイバル限定',
+    unlockHint: 'サバイバル0〜2問で終了',
+  },
+  {
+    id: 'daily-prophet',
+    code: 'DAY1',
+    name: '日替わり完全制覇の予言者',
+    tagline: '今日の10問を1ミスもなく撃ち抜いた本日のMVP',
+    group: 'god',
+    primaryColor: '#0284C7',
+    accentColor: '#FDE68A',
+    motif: 'crown-phone',
+    bio: '全ユーザー共通の「今日の10問」をノーミス完全制覇！今日のトレンド運と知識の両方を味方につけた選ばれしMVPです。',
+    licenseCondition: '今日のうちに友達へ挑戦状を送り、完全勝利の証拠を見せつけること',
+    bestPartnerCode: 'ALGO',
+    bestPartnerName: 'アルゴリズム本体',
+    frenemyName: '明日0時の問題リセットタイマー',
+    isLimited: true,
+    limitedBadge: '今日の10問限定',
+    unlockHint: '今日の10問で10/10全問正解',
+  },
+  {
+    id: 'speed-sonic',
+    code: 'SONC',
+    name: '0.1秒で察する神速反射民',
+    tagline: '問題文を読み終わる前に指が正解を押していた反射神経の鬼',
+    group: 'god',
+    primaryColor: '#059669',
+    accentColor: '#FDE68A',
+    motif: 'radar-glasses',
+    bio: '最終問題の早押しを残り4秒以上の異次元スピードで撃ち抜いた反応速度モンスター。脳より先に親指が2026年トレンドを記憶しています。',
+    licenseCondition: '普段の会話でも友達のボケに0.5秒以内でツッコミを入れること',
+    bestPartnerCode: 'DPGK',
+    bestPartnerName: '2倍速ドパガキ王',
+    frenemyName: '画面がフリーズする電波の悪い地下鉄',
+    isLimited: true,
+    limitedBadge: '神速早押し限定',
+    unlockHint: '早押しを残り4秒以上で正解＆合格',
+  },
 ];
 
 export function resolveArchetype(
   purity: number,
   scoreCount: number,
   topAxis: AxisKey,
-  seed: number
+  seed: number,
+  ctx?: ResolveArchetypeContext
 ): GenZArchetype {
+  // 1. 裏・激ムズ限定タイプ（3種）
+  if (ctx?.mode === 'hard') {
+    if (purity >= 80) return GENZ_ARCHETYPES.find((a) => a.id === 'hard-abyss')!;
+    if (purity >= 50) return GENZ_ARCHETYPES.find((a) => a.id === 'hard-midnight')!;
+    return GENZ_ARCHETYPES.find((a) => a.id === 'hard-normie')!;
+  }
+
+  // 2. エンドレスサバイバル限定タイプ（3種）
+  if (ctx?.mode === 'survival') {
+    const streak = ctx.survivalStreak ?? scoreCount;
+    if (streak >= 20) return GENZ_ARCHETYPES.find((a) => a.id === 'surv-monster')!;
+    if (streak >= 8) return GENZ_ARCHETYPES.find((a) => a.id === 'surv-runner')!;
+    if (streak <= 2 && !ctx.retiredEarly) return GENZ_ARCHETYPES.find((a) => a.id === 'surv-instant')!;
+  }
+
+  // 3. 今日の10問パーフェクト限定タイプ（1種）
+  if (ctx?.mode === 'daily' && ctx.totalCount && scoreCount >= ctx.totalCount) {
+    return GENZ_ARCHETYPES.find((a) => a.id === 'daily-prophet')!;
+  }
+
+  // 4. 神速早押し限定タイプ（1種：残り4.0秒以上で早押し正解＆合格）
+  if (scoreCount >= 7 && (ctx?.maxSpeedRemaining ?? 0) >= 4.0) {
+    return GENZ_ARCHETYPES.find((a) => a.id === 'speed-sonic')!;
+  }
+
+  // 5. 基本16タイプ（純度帯 × 5界隈）
   if (scoreCount === 0 || purity < 30) {
     return GENZ_ARCHETYPES.find((a) => a.id === 'healthy-fossil')!;
   }
