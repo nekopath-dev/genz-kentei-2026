@@ -5,7 +5,6 @@ import {
   CalendarCheck,
   CaretDown,
   CheckCircle,
-  CheckSquare,
   ClockCounterClockwise,
   Fire,
   IdentificationCard,
@@ -95,8 +94,6 @@ function renderModeIcon(mode: PlayMode, size = 15, color?: string) {
       return <Skull size={size} color={color} aria-hidden="true" />;
     case 'daily':
       return <CalendarCheck size={size} color={color} aria-hidden="true" />;
-    case 'top30':
-      return <CheckSquare size={size} color={color} aria-hidden="true" />;
   }
 }
 
@@ -114,7 +111,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenDictionary,
 }) => {
   const allMastered = isAllModesMastered(mastery);
-  const clearedCount = [mastery.standard, mastery.hard, mastery.top30].filter(Boolean).length;
+  const clearedCount = [mastery.standard, mastery.hard, mastery.survival].filter(Boolean).length;
   const dailyDone = collection.dailyQuizCompletedDate === getTodayDateKey();
   const activeTheme = MODE_THEMES[selectedMode];
   const isDark = theme === 'dark';
@@ -124,7 +121,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const eyebrowLabel =
     selectedMode === 'survival' && collection.bestSurvivalStreak > 0
-      ? `ライフ3・全120問（自己ベスト ${collection.bestSurvivalStreak}問）`
+      ? `ライフ3・全200問（自己ベスト ${collection.bestSurvivalStreak}問）`
       : selectedMode === 'daily' && dailyDone
         ? `本日分クリア済✓（${getTodayDateKey().replace(/-/g, '/')}）`
         : activeTheme.eyebrow;
@@ -204,38 +201,46 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   : `7px 7px 0 ${activeTheme.accentBg}`,
           }}
         >
-          {/* Visible Mode Switcher Pill Bar */}
+          {/* Visible 4-Mode Switcher Pill Bar with "迷ったらこれ！" pointer on ガチ10問 */}
           <div className="mode-switcher" role="tablist" aria-label="検定モードを選ぶ">
             {MODE_ORDER.map((m) => {
               const meta = MODE_THEMES[m];
               const isActive = selectedMode === m;
               return (
-                <button
-                  key={m}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  className={`mode-pill ${isActive ? 'active' : ''}`}
-                  style={
-                    isActive
-                      ? {
-                          background: meta.accentBg,
-                          color: meta.accentText,
-                        }
-                      : undefined
-                  }
-                  onClick={() => onSelectMode(m)}
-                >
-                  {renderModeIcon(m, 15, isActive ? meta.accentText : undefined)}
-                  <span>{meta.shortLabel}</span>
-                </button>
+                <div key={m} className="mode-pill-slot">
+                  {m === 'standard' && (
+                    <span className="mode-recommend-tag" aria-hidden="true">
+                      迷ったらこれ！
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`mode-pill ${isActive ? 'active' : ''}`}
+                    style={
+                      isActive
+                        ? {
+                            background: meta.accentBg,
+                            color: meta.accentText,
+                          }
+                        : undefined
+                    }
+                    onClick={() => onSelectMode(m)}
+                  >
+                    {renderModeIcon(m, 15, isActive ? meta.accentText : undefined)}
+                    <span>{meta.shortLabel}</span>
+                  </button>
+                </div>
               );
             })}
           </div>
 
+          {/* SINGLE Clean Badge ABOVE Title (No duplicate subtitle chip below!) */}
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 10 }}>
             <div
-              className="home-eyebrow"
+              key={selectedMode}
+              className="home-eyebrow pop-in"
               style={{
                 marginBottom: 0,
                 background: modeTintBg,
@@ -260,7 +265,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
           </div>
 
-          <h1 className="home-title" style={{ fontSize: 'clamp(2.25rem, 9.2vw, 3.85rem)', marginBottom: 10 }}>
+          <h1 className="home-title" style={{ fontSize: 'clamp(2.25rem, 9.2vw, 3.85rem)', marginBottom: 14 }}>
             Z世代検定
             <span
               style={{
@@ -272,19 +277,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               2026
             </span>
           </h1>
-
-          {/* Clear Per-Mode Subtitle Badge */}
-          <div
-            key={selectedMode}
-            className="mode-subtitle-chip pop-in"
-            style={{
-              background: modeTintBg,
-              color: modeAccentText,
-            }}
-          >
-            {renderModeIcon(selectedMode, 15, modeAccentText)}
-            <span>{activeTheme.fullLabel} — {activeTheme.subtitlePill}</span>
-          </div>
 
           <p className="home-lead" style={{ marginBottom: 22 }}>
             {activeTheme.leadLine1}
@@ -367,7 +359,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               )}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-              {(['standard', 'hard', 'top30'] as PlayMode[]).map((m) => {
+              {(['standard', 'hard', 'survival'] as PlayMode[]).map((m) => {
                 const rec = mastery[m];
                 return (
                   <div
@@ -379,7 +371,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     }}
                   >
                     <div style={{ fontSize: 11.5, fontWeight: 800 }}>
-                      {m === 'standard' ? 'Z世代検定' : m === 'hard' ? '【裏】激ムズ' : 'TOP30'}
+                      {m === 'standard' ? 'ガチ10問' : m === 'hard' ? '【裏】激ムズ' : 'サバイバル'}
                     </div>
                     {rec ? (
                       <div className="mono-font" style={{ fontSize: 13, fontWeight: 900, color: 'var(--green-text)', marginTop: 2 }}>

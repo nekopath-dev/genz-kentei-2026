@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowSquareOut,
   ClockCounterClockwise,
+  Crown,
   Fire,
   Gift,
   Lock,
@@ -18,6 +19,7 @@ import { RARITY_META, Rarity, TREND_CARDS, TrendCard } from '../data/cards';
 import { CollectionState, PlayMode, ResultHistoryEntry } from '../utils/storage';
 import { playTap } from '../utils/sound';
 import { Modal } from './Modal';
+import { CompleteCelebrationModal } from './CompleteCelebrationModal';
 
 export type DictTab = 'binder' | 'history' | 'words' | 'gap' | 'top30';
 
@@ -26,7 +28,6 @@ const HISTORY_MODE_LABEL: Record<PlayMode, string> = {
   hard: '裏・激ムズ',
   daily: '今日の10問',
   survival: 'サバイバル',
-  top30: 'TOP30診断',
 };
 
 function formatHistoryDate(iso: string): string {
@@ -43,6 +44,7 @@ function formatHistoryDate(iso: string): string {
 }
 
 interface DictionaryViewProps {
+  nickname: string;
   collection: CollectionState;
   history: ResultHistoryEntry[];
   initialTab?: DictTab;
@@ -54,6 +56,7 @@ interface DictionaryViewProps {
 }
 
 export const DictionaryView: React.FC<DictionaryViewProps> = ({
+  nickname,
   collection,
   history,
   initialTab = 'binder',
@@ -67,6 +70,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
   const [rarityFilter, setRarityFilter] = useState<'ALL' | Rarity>('ALL');
   const [query, setQuery] = useState('');
   const [selectedCard, setSelectedCard] = useState<TrendCard | null>(null);
+  const [secretModalOpen, setSecretModalOpen] = useState(false);
 
   // Sync tab when parent requests a specific tab (e.g., "全ランキングを見る" -> top30!)
   useEffect(() => {
@@ -260,6 +264,27 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       {/* TAB 1: Sequential No.01-30 Trading Card Binder with Owned Counts */}
       {tab === 'binder' && (
         <section role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {/* Secret 30/30 Complete Celebration Banner! */}
+          {ownedSet.size >= TREND_CARDS.length && (
+            <div className="secret-complete-banner">
+              <div style={{ fontWeight: 900, fontSize: 13.5 }}>
+                <Crown size={16} weight="fill" style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
+                👑 全30種コンプリート達成！隠し演出＆記念画像を解放済み
+              </div>
+              <button
+                type="button"
+                className="neo-btn neo-btn-dark neo-btn-sm"
+                style={{ width: 'auto' }}
+                onClick={() => {
+                  playTap();
+                  setSecretModalOpen(true);
+                }}
+              >
+                隠し演出＆シェア画像を開く
+              </button>
+            </div>
+          )}
+
           {/* Persistent Equipped Card Banner */}
           <div className="equipped-banner" aria-label="現在免許証に装着中のカード">
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
@@ -695,6 +720,14 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           </>
         )}
       </Modal>
+      {/* Secret 30/30 Complete Celebration Modal (Confetti + Image Share!) */}
+      <CompleteCelebrationModal
+        open={secretModalOpen}
+        nickname={nickname}
+        totalPulls={collection.totalPulls}
+        onClose={() => setSecretModalOpen(false)}
+        onToast={onToast}
+      />
     </div>
   );
 };

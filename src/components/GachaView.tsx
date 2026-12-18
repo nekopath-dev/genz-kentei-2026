@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowCounterClockwise,
+  ArrowRight,
   ArrowSquareOut,
   BookOpen,
   Coins,
   Crown,
-  DownloadSimple,
+  IdentificationCard,
   Lightning,
   ShareNetwork,
   Sparkle,
@@ -27,13 +28,27 @@ import {
   getRemainingFreePulls,
 } from '../utils/storage';
 import { calcLevelUpBonusPts, getLevelProgress } from '../utils/level';
-import { renderCompleteCardAsset, RenderedCardAsset } from '../utils/shareCard';
-import { playCorrect, playFanfare, playScanBeep, playTap } from '../utils/sound';
+import { createProvisionalSampleResult, DiagnosisResult } from '../utils/scoring';
+import {
+  LICENSE_STICKER_PCT,
+  renderLicenseCardAsset,
+  RenderedCardAsset,
+} from '../utils/shareCard';
+import {
+  playCorrect,
+  playGachaRarityReveal,
+  playScanBeep,
+  playTap,
+} from '../utils/sound';
 import { Modal } from './Modal';
+import { CompleteCelebrationModal } from './CompleteCelebrationModal';
 
 interface GachaViewProps {
   nickname: string;
   collection: CollectionState;
+  latestResult: DiagnosisResult | null;
+  allMastered: boolean;
+  customAvatarUrl: string | null;
   onUpdateCollection: (next: CollectionState) => void;
   onEquipCard: (cardId: string | null) => void;
   onOpenAlbum: () => void;
@@ -44,6 +59,9 @@ interface GachaViewProps {
 export const GachaView: React.FC<GachaViewProps> = ({
   nickname,
   collection,
+  latestResult,
+  allMastered,
+  customAvatarUrl,
   onUpdateCollection,
   onEquipCard,
   onOpenAlbum,
@@ -52,17 +70,84 @@ export const GachaView: React.FC<GachaViewProps> = ({
 }) => {
   const [opening, setOpening] = useState(false);
   const [packGlow, setPackGlow] = useState<Rarity | null>(null);
+  const [cutinPhase, setCutinPhase] = useState<'none' | 'ssr' | 'ur' | 'lr-fake' | 'lr-upgrade'>('none');
   const [burstKey, setBurstKey] = useState(0);
   const [pulled, setPulled] = useState<Array<{ card: TrendCard; isNew: boolean; refundPts: number }>>([]);
   const [lastDeltaLabel, setLastDeltaLabel] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<TrendCard | null>(null);
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
-  const [completeAsset, setCompleteAsset] = useState<RenderedCardAsset | null>(null);
+
+  // Live License Preview inside Gacha (shows real license OR provisional sample license!)
+  const [licensePreview, setLicensePreview] = useState<RenderedCardAsset | null>(null);
+  const [equipAnim, setEquipAnim] = useState<{ key: number; label: string; isFullFrame: boolean } | null>(null);
+  const licensePreviewRef = useRef<HTMLDivElement | null>(null);
+  const equipTimerRef = useRef<number | null>(null);
 
   const ownedSet = new Set(collection.ownedIds);
   const completePct = Math.round((ownedSet.size / TREND_CARDS.length) * 100);
   const allCollected = ownedSet.size >= TREND_CARDS.length;
   const freeLeft = getRemainingFreePulls(collection);
+  const levelInfo = useMemo(() => getLevelProgress(collection.xp ?? 0), [collection.xp]);
+
+  const equippedCard = collection.equippedCardId
+    ? TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null
+    : null;
+
+  const isProvisional = !latestResult;
+  const previewResult = useMemo(
+    () => latestResult ?? createProvisionalSampleResult(nickname),
+    [latestResult, nickname]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    let builtUrl: string | null = null;
+    renderLicenseCardAsset(previewResult, allMastered, equippedCard, levelInfo.level, null, customAvatarUrl)
+      .then((asset) => {
+        if (cancelled) {
+          URL.revokeObjectURL(asset.objectUrl);
+          return;
+        }
+        builtUrl = asset.objectUrl;
+        setLicensePreview(asset);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (builtUrl) URL.revokeObjectURL(builtUrl);
+    };
+  }, [previewResult, allMastered, equippedCard, levelInfo.level, customAvatarUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (equipTimerRef.current) window.clearTimeout(equipTimerRef.current);
+    };
+  }, []);
+
+  const triggerGachaEquip = (card: TrendCard | null) => {
+    if (card) {
+      playCorrect();
+      onEquipCard(card.id);
+      const meta = RARITY_META[card.rarity];
+      const isFullFrame = card.rarity === 'LR' || card.rarity === 'UR';
+      if (equipTimerRef.current) window.clearTimeout(equipTimerRef.current);
+      setEquipAnim({
+        key: Date.now(),
+        label: `✨ ここに装着！${meta.equipEffectShort}`,
+        isFullFrame,
+      });
+      equipTimerRef.current = window.setTimeout(() => setEquipAnim(null), 1900);
+      onToast(`[${card.rarity}] ${card.item.name} を免許証に装着！（${meta.equipEffectShort}）`);
+      window.setTimeout(() => {
+        licensePreviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 100);
+    } else {
+      playTap();
+      onEquipCard(null);
+      setEquipAnim(null);
+      onToast('免許証のデコ装着を外しました');
+    }
+  };
 
   const runPull = (count: number, costPts: number, isDailyFree: boolean, guaranteedNew = false) => {
     if (opening) return;
@@ -72,6 +157,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
     }
 
     playTap();
+    const wasAlreadyComplete = ownedSet.size >= TREND_CARDS.length;
     const cards = drawRandomCards(count, guaranteedNew ? ownedSet : undefined);
     const highest = getHighestRarity(cards);
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -88,7 +174,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
         if (isNew) newCardsCount += 1;
         nextOwned.add(card.id);
         nextCounts[card.id] = (nextCounts[card.id] ?? 0) + 1;
-        // Economy fix: ONLY duplicates refund small PT; new cards grant +25 XP!
+        // Economy fix: ONLY duplicates refund small Z-PT; new cards grant +25 XP!
         const refundPts = isNew ? 0 : RARITY_META[card.rarity].dupeRefundPts;
         dupeRefundTotal += refundPts;
         return { card, isNew, refundPts };
@@ -118,6 +204,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       onUpdateCollection(nextState);
       setPulled(detailed);
       setOpening(false);
+      setCutinPhase('none');
       setBurstKey((k) => k + 1);
 
       const parts: string[] = [];
@@ -131,26 +218,32 @@ export const GachaView: React.FC<GachaViewProps> = ({
       }
       setLastDeltaLabel(parts.join(' ／ '));
 
-      if (highest === 'LR' || highest === 'UR') {
-        playFanfare();
-        if (!reduced) {
-          import('canvas-confetti')
-            .then((mod) => {
-              mod.default({
-                particleCount: highest === 'LR' ? 110 : 65,
-                spread: 76,
-                origin: { y: 0.55 },
-                colors:
-                  highest === 'LR'
-                    ? ['#FF3B8D', '#FDE68A', '#4ADEAA', '#67E8F9']
-                    : ['#FDE68A', '#F59E0B', '#FFFFFF'],
-                disableForReducedMotion: true,
-              });
-            })
-            .catch(() => {});
-        }
-      } else {
-        playCorrect();
+      playGachaRarityReveal(highest);
+
+      if (!reduced && (highest === 'LR' || highest === 'UR' || highest === 'SSR')) {
+        import('canvas-confetti')
+          .then((mod) => {
+            mod.default({
+              particleCount: highest === 'LR' ? 130 : highest === 'UR' ? 85 : 42,
+              spread: highest === 'LR' ? 92 : 70,
+              origin: { y: 0.52 },
+              colors:
+                highest === 'LR'
+                  ? ['#FF3B8D', '#FDE68A', '#4ADEAA', '#67E8F9', '#FFFFFF']
+                  : highest === 'UR'
+                    ? ['#FDE68A', '#F59E0B', '#FFFFFF']
+                    : ['#FF5EA8', '#A855F7', '#67E8F9'],
+              disableForReducedMotion: true,
+            });
+          })
+          .catch(() => {});
+      }
+
+      // Secret 30/30 Completion Celebration!
+      if (!wasAlreadyComplete && nextOwned.size >= TREND_CARDS.length) {
+        window.setTimeout(() => {
+          setCompleteModalOpen(true);
+        }, 700);
       }
     };
 
@@ -163,36 +256,39 @@ export const GachaView: React.FC<GachaViewProps> = ({
     setOpening(true);
     setPackGlow(highest);
     playScanBeep(0);
-    window.setTimeout(() => playScanBeep(1), 210);
-    window.setTimeout(() => {
-      playScanBeep(2);
-      commit();
-    }, 560);
-  };
 
-  const openCompleteReward = async () => {
-    playTap();
-    setCompleteModalOpen(true);
-    if (!completeAsset) {
-      try {
-        const asset = await renderCompleteCardAsset(nickname, collection.totalPulls);
-        setCompleteAsset(asset);
-      } catch {
-        onToast('記念証の生成に失敗しました');
-      }
+    // YouTuberガチャ / ポケポケ inspired Rarity-Differentiated Cut-In Timing!
+    if (highest === 'LR') {
+      // 偽演出(SR風) → 虹昇格カットイン!!
+      setCutinPhase('lr-fake');
+      window.setTimeout(() => {
+        playScanBeep(2);
+        setCutinPhase('lr-upgrade');
+      }, 480);
+      window.setTimeout(() => commit(), 1450);
+    } else if (highest === 'UR') {
+      window.setTimeout(() => {
+        playScanBeep(1);
+        setCutinPhase('ur');
+      }, 260);
+      window.setTimeout(() => commit(), 1100);
+    } else if (highest === 'SSR') {
+      window.setTimeout(() => {
+        playScanBeep(1);
+        setCutinPhase('ssr');
+      }, 220);
+      window.setTimeout(() => commit(), 820);
+    } else if (highest === 'SR') {
+      window.setTimeout(() => playScanBeep(1), 220);
+      window.setTimeout(() => commit(), 560);
+    } else {
+      window.setTimeout(() => commit(), 420);
     }
   };
 
-  const handleDownloadComplete = () => {
-    if (!completeAsset) return;
+  const openCompleteReward = () => {
     playTap();
-    const a = document.createElement('a');
-    a.href = completeAsset.objectUrl;
-    a.download = completeAsset.file.name;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    onToast('全30種コンプリート記念証を保存しました！');
+    setCompleteModalOpen(true);
   };
 
   const handleShareCardX = (card: TrendCard) => {
@@ -213,66 +309,9 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
   const glowMeta = packGlow ? RARITY_META[packGlow] : null;
   const singleCost = freeLeft > 0 ? 0 : 15;
-  const equippedCard = collection.equippedCardId
-    ? TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null
-    : null;
 
   return (
     <div className="pop-in gacha-layout">
-      {/* Persistent Currently-Equipped License Deco Status Bar */}
-      <div className="equipped-banner" aria-label="現在免許証に装着中のカード">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <span
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 10,
-              background: equippedCard ? RARITY_META[equippedCard.rarity].frameBg : 'var(--card-bg)',
-              border: '2px solid var(--ink)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 19,
-              flexShrink: 0,
-            }}
-            aria-hidden="true"
-          >
-            {equippedCard ? equippedCard.emoji : '🪪'}
-          </span>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 900, color: 'var(--ink-muted)' }}>
-              現在の免許証デコ装着中（結果カードの枠＆写真に反映）
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 900 }}>
-              {equippedCard ? (
-                <>
-                  [{equippedCard.rarity}] {equippedCard.item.name}
-                  <span style={{ marginLeft: 6, fontSize: 11.5, color: 'var(--green-text)' }}>
-                    {RARITY_META[equippedCard.rarity].equipEffectShort}
-                  </span>
-                </>
-              ) : (
-                <span style={{ color: 'var(--ink-muted)' }}>未装着（引いたカードを選ぶと装着できます）</span>
-              )}
-            </div>
-          </div>
-        </div>
-        {equippedCard && (
-          <button
-            type="button"
-            className="icon-btn"
-            style={{ minHeight: 32, padding: '4px 10px', fontSize: 11.5 }}
-            onClick={() => {
-              playTap();
-              onEquipCard(null);
-              onToast('免許証のデコ装着を外しました');
-            }}
-          >
-            外す
-          </button>
-        )}
-      </div>
-
       {/* Pack Opener Stage */}
       <section className="neo-card gacha-stage-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
@@ -289,35 +328,19 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </div>
           <div
             className="soft-panel mono-font"
-            style={{ padding: '7px 12px', textAlign: 'right' }}
+            style={{ padding: '8px 13px', fontSize: 16, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 5 }}
           >
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>所持 Z-PT</div>
-            <div style={{ fontSize: 16, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 4 }}>
-              <Coins size={15} color="#B87A00" aria-hidden="true" />
-              <span>{collection.zPoints} Z-PT</span>
-            </div>
+            <Coins size={16} color="#D97706" aria-hidden="true" />
+            <span>{collection.zPoints} Z-PT</span>
           </div>
         </div>
 
         {/* 30/30 Complete Commemorative Banner! */}
         {allCollected && (
-          <div
-            style={{
-              background: 'linear-gradient(135deg, #FFE600 0%, #FFB800 100%)',
-              color: '#141414',
-              border: '2.5px solid #141414',
-              borderRadius: 16,
-              padding: '12px 14px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-            }}
-          >
+          <div className="secret-complete-banner">
             <div style={{ fontWeight: 900, fontSize: 13.5 }}>
-              <Crown size={16} style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
-              全30種コンプリート達成！称号「2026トレンド完全制覇者」
+              <Crown size={16} weight="fill" style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
+              👑 隠し演出解放！全30種コンプリート「2026トレンド完全制覇者」
             </div>
             <button
               type="button"
@@ -325,13 +348,29 @@ export const GachaView: React.FC<GachaViewProps> = ({
               style={{ width: 'auto' }}
               onClick={openCompleteReward}
             >
-              記念証カードを発行
+              記念証を見る＆シェア
             </button>
           </div>
         )}
 
-        {/* CENTER IN-PLACE THEATER: Pack rips & bursts into cards RIGHT HERE! */}
-        <div className="gacha-theater">
+        {/* CENTER IN-PLACE THEATER: Rarity-Specific Cut-Ins (R/SR/SSR/UR/LR 昇格!) */}
+        <div className={`gacha-theater ${cutinPhase !== 'none' ? `cutin-${cutinPhase}` : ''}`}>
+          {cutinPhase !== 'none' && (
+            <div className={`gacha-cutin-banner phase-${cutinPhase}`} aria-live="polite">
+              {cutinPhase === 'lr-fake' && (
+                <span>✨ ただのカードじゃない…！？</span>
+              )}
+              {cutinPhase === 'lr-upgrade' && (
+                <span>🌈 虹昇格!! LEGEND RARE 確定!! 🌈</span>
+              )}
+              {cutinPhase === 'ur' && (
+                <span>⚡ GOLD FLASH!! ULTRA RARE 確定!! ⚡</span>
+              )}
+              {cutinPhase === 'ssr' && (
+                <span>💜 SUPER RARE 確定演出!! ✨</span>
+              )}
+            </div>
+          )}
           {burstKey > 0 && !opening && pulled.length > 0 && (
             <div
               key={`burst-${burstKey}`}
@@ -695,6 +734,98 @@ export const GachaView: React.FC<GachaViewProps> = ({
         </div>
       </section>
 
+      {/* LIVE LICENSE / PROVISIONAL LICENSE PREVIEW RIGHT ON GACHA SCREEN! */}
+      <section ref={licensePreviewRef} className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15 }}>
+            <IdentificationCard size={18} color="var(--green-text)" aria-hidden="true" />
+            <span>{isProvisional ? '仮免許証デコプレビュー' : 'あなたの免許証デコプレビュー'}</span>
+          </div>
+          {equippedCard ? (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span className="mono-font" style={{ fontSize: 11, fontWeight: 900, background: '#121A18', color: '#4ADEAA', padding: '3px 9px', borderRadius: 999 }}>
+                装着中：{equippedCard.emoji} [{equippedCard.rarity}] {equippedCard.item.name}
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 28, padding: '3px 9px', fontSize: 11 }}
+                onClick={() => triggerGachaEquip(null)}
+              >
+                外す
+              </button>
+            </div>
+          ) : (
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+              未装着（カードを装着するとここが変化！）
+            </span>
+          )}
+        </div>
+
+        <div style={{ fontSize: 12, fontWeight: 800, color: equippedCard ? 'var(--green-text)' : 'var(--ink-muted)' }}>
+          {equippedCard
+            ? `反映中：${RARITY_META[equippedCard.rarity].equipEffectDesc}`
+            : '引いたカードの詳細から「装着」を押すと、免許証の写真下ステッカーや外枠（LR虹ホロ／UR金箔）がリアルタイムで変わります！'}
+        </div>
+
+        <div
+          style={{
+            background: 'var(--surface-soft)',
+            border: 'var(--border-subtle)',
+            borderRadius: 14,
+            padding: 8,
+            display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <div style={{ position: 'relative', width: '100%', maxWidth: 560, aspectRatio: '1200 / 675', borderRadius: 10, overflow: 'hidden' }}>
+            {licensePreview ? (
+              <img
+                src={licensePreview.objectUrl}
+                alt={isProvisional ? '仮免許証デコプレビュー' : '免許証デコプレビュー'}
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+              />
+            ) : (
+              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                免許証を読み込み中…
+              </div>
+            )}
+
+            {equipAnim && (
+              <div key={equipAnim.key} className="equip-anim-overlay" aria-live="polite">
+                <div className="equip-anim-sweep" />
+                {equipAnim.isFullFrame && (
+                  <div className="equip-spot-ring" style={{ inset: '0px', borderRadius: 10 }} />
+                )}
+                <div className="equip-spot-ring" style={{ ...LICENSE_STICKER_PCT, borderRadius: 8 }} />
+                <div className="equip-callout-pill" style={{ top: '44%' }}>
+                  {equipAnim.label}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {isProvisional && (
+          <div className="soft-panel" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ fontSize: 12, fontWeight: 800, lineHeight: 1.5 }}>
+              <strong>これは仮免許証（サンプル）です！</strong>
+              <br />
+              検定を受けると、あなた自身の16タイプ＆純度の本免許に変わります。
+            </div>
+            <button
+              type="button"
+              className="neo-btn neo-btn-sm"
+              style={{ width: 'auto' }}
+              onClick={onGoToQuizHome}
+            >
+              <span>検定を受けて本免許を発行</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </section>
+
       {/* Portal Modal: Card Details */}
       <Modal
         open={Boolean(selectedCard)}
@@ -754,14 +885,9 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 type="button"
                 className={`neo-btn neo-btn-sm ${collection.equippedCardId === selectedCard.id ? 'neo-btn-yellow' : ''}`}
                 onClick={() => {
-                  playTap();
                   const already = collection.equippedCardId === selectedCard.id;
-                  onEquipCard(already ? null : selectedCard.id);
-                  onToast(
-                    already
-                      ? '免許証のデコ装着を外しました'
-                      : `[${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着！（${RARITY_META[selectedCard.rarity].equipEffectShort}）`
-                  );
+                  triggerGachaEquip(already ? null : selectedCard);
+                  setSelectedCard(null);
                 }}
               >
                 <Star size={15} aria-hidden="true" />
@@ -792,43 +918,14 @@ export const GachaView: React.FC<GachaViewProps> = ({
         )}
       </Modal>
 
-      {/* Portal Modal: 30/30 Complete Commemorative PNG */}
-      <Modal
+      {/* Secret 30/30 Complete Celebration Modal (Confetti + Image Share!) */}
+      <CompleteCelebrationModal
         open={completeModalOpen}
+        nickname={nickname}
+        totalPulls={collection.totalPulls}
         onClose={() => setCompleteModalOpen(false)}
-        ariaLabel="全30種コンプリート記念証"
-        maxWidth={500}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontWeight: 900, fontSize: 16 }}>👑 全30種コンプリート記念証</span>
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ minHeight: 34, padding: '4px 9px' }}
-              onClick={() => setCompleteModalOpen(false)}
-              aria-label="閉じる"
-            >
-              <X size={15} />
-            </button>
-          </div>
-          {completeAsset ? (
-            <>
-              <img
-                src={completeAsset.objectUrl}
-                alt="全30種コンプリート記念証"
-                style={{ width: '100%', borderRadius: 12, display: 'block' }}
-              />
-              <button type="button" className="neo-btn neo-btn-yellow" onClick={handleDownloadComplete}>
-                <DownloadSimple size={19} aria-hidden="true" />
-                <span>コンプリート記念画像を保存（PNG）</span>
-              </button>
-            </>
-          ) : (
-            <div style={{ textAlign: 'center', padding: 28, fontWeight: 800 }}>記念証を生成中…</div>
-          )}
-        </div>
-      </Modal>
+        onToast={onToast}
+      />
     </div>
   );
 };

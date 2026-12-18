@@ -1,4 +1,5 @@
 import { AxisKey } from './rankings';
+import { EXTRA_QUESTIONS_2026 } from './questionsExtra2026';
 
 export type QuestionDifficulty = 'standard' | 'hard';
 export type QuestionKind = 'meaning' | 'origin' | 'gap' | 'speed';
@@ -44,12 +45,14 @@ const ttSearch = (q: string) =>
   `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;
 
 /**
- * 全120問（スタンダード80問＋裏・激ムズ40問）
- * - すべての問題に公式調査出典＋実在する公式サイト／公式MV／動画検索リンクを掲載
- * - サイバーエージェント2026調査／Simeji 2026／SHIBUYA109 lab. 2026／マイナビティーンズラボ 2026／2026新語・流行語大賞に基づく
+ * 全200問（スタンダード130問＋裏・激ムズ70問）
+ * - すべての問題に2026年公式調査・公的アワード出典＋実在する公式サイト／公式MV／動画検索リンクを掲載
+ * - サイバーエージェント2026／Simeji／SHIBUYA109 lab.／マイナビ／Z総研／JC・JK流行語大賞／
+ *   2026新語・流行語大賞／三省堂今年の新語／ネット流行語100／日経トレンディ／Yahoo!検索大賞／
+ *   TikTokトレンド大賞／Billboard・Spotify／本屋大賞・マンガ大賞・日本ゲーム大賞・冬季五輪公式記録に基づく
  * - 選択肢文字数を均等化し「長い選択肢が正解」バイアスを排除
  */
-export const QUIZ_QUESTIONS: QuizQuestion[] = [
+const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
   // ================= STANDARD POOL (80問：通常74問 + 最終早押し6問) =================
   {
     id: 's1',
@@ -3303,6 +3306,11 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     linkKind: 'official',
     timeLimitSec: 8,
   },
+];
+
+export const QUIZ_QUESTIONS: QuizQuestion[] = [
+  ...BASE_QUIZ_QUESTIONS,
+  ...EXTRA_QUESTIONS_2026,
 ];
 
 /**

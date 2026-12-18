@@ -1,4 +1,4 @@
-import { AXES, AxisKey, TOP30_RANKING } from '../data/rankings';
+import { AXES, AxisKey } from '../data/rankings';
 import { QuizQuestion } from '../data/questions';
 import { GenZArchetype, resolveArchetype } from '../data/archetypes';
 import { PlayMode } from './storage';
@@ -84,7 +84,6 @@ export const MODE_LABELS: Record<PlayMode, string> = {
   hard: '【裏】激ムズ検定',
   daily: '今日の10問',
   survival: 'Z世代サバイバル',
-  top30: 'TOP30診断',
 };
 
 const KAIWAI_MAP: Record<AxisKey, { name: string; emoji: string }> = {
@@ -518,121 +517,45 @@ export function evaluateSurvival(
   };
 }
 
-export function evaluateTop30(checkedRanks: Set<number>, nickname: string): DiagnosisResult {
-  const totalCount = TOP30_RANKING.length;
-  const checkedItems = TOP30_RANKING.filter((_, idx) => checkedRanks.has(idx));
-  const scoreCount = checkedItems.length;
-
-  const purity = Math.min(100, Math.round((scoreCount / 22) * 100));
-  const deviation = calcDeviation(purity);
-  const trendEraLabel = calcTrendEraLabel(purity);
-
-  const axisEarned: Record<AxisKey, number> = {
-    slang: 0,
-    tiktok: 0,
-    oshi: 0,
-    lifestyle: 0,
-    subculture: 0,
-  };
-  const axisTotal: Record<AxisKey, number> = {
-    slang: 0,
-    tiktok: 0,
-    oshi: 0,
-    lifestyle: 0,
-    subculture: 0,
-  };
-  const axisGapSum: Record<AxisKey, number> = {
-    slang: 0,
-    tiktok: 0,
-    oshi: 0,
-    lifestyle: 0,
-    subculture: 0,
-  };
-
-  let seed = 0;
-  TOP30_RANKING.forEach((item, idx) => {
-    axisTotal[item.axis] += 1;
-    if (checkedRanks.has(idx)) {
-      axisEarned[item.axis] += 1;
-      axisGapSum[item.axis] += Math.abs(item.gapPt ?? 5);
-      seed += idx + 1;
-    }
-  });
-
-  const axisScores = {} as Record<AxisKey, number>;
-  for (const ax of AXES) {
-    const t = axisTotal[ax.key];
-    axisScores[ax.key] = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : 0;
-  }
-
-  const profile = getRankProfile(purity, 'top30');
-  const topAxis = pickTopAxis(axisScores, axisGapSum, seed);
-  const kaiwai = pickKaiwai(purity, scoreCount, topAxis);
-  const archetype = resolveArchetype(purity, scoreCount, topAxis, seed);
-  const gapItems = checkedItems.filter((x) => (x.gapPt ?? 0) > 0);
-  const avgGapCleared =
-    gapItems.length > 0
-      ? Number((gapItems.reduce((s, x) => s + (x.gapPt ?? 0), 0) / gapItems.length).toFixed(1))
-      : 0;
-
-  // Build comment strictly from ACTUALLY CHECKED TOP30 items (zero mismatch!)
-  const topPickedNames = [...checkedItems]
-    .sort((a, b) => (b.gapPt ?? 0) - (a.gapPt ?? 0))
-    .slice(0, 3)
-    .map((x) => `「${x.name}」`);
-
-  const top30Comment =
-    scoreCount === 0
-      ? 'TOP30の中から選んだ項目は0個！ショート動画やSNSの荒波から一番遠い、奇跡の健康脳の持ち主です。下の図鑑で2026年の流行をひと通り覗いてみよう！'
-      : `あなたが選んだ${topPickedNames.join('・')}などを中心に、TOP30中${scoreCount}個をキャッチアップ！${archetype.bio}`;
-
-  const top30Condition =
-    scoreCount === 0
-      ? 'まずはTOP30の1〜3位（ドパガキ・M!LK・もっちゅりん）を図鑑でチェックすること'
-      : `選んだ${topPickedNames[0]}を今月中に友達との会話へ1回以上混ぜること`;
-
-  const sortedForReceipt = [...TOP30_RANKING]
-    .map((item, idx) => ({ item, hit: checkedRanks.has(idx) }))
-    .sort((a, b) => Number(b.hit) - Number(a.hit) || (b.item.gapPt ?? 0) - (a.item.gapPt ?? 0))
-    .slice(0, 10);
-
-  const passed = scoreCount >= 12;
-  const viralHook =
-    scoreCount >= 24
-      ? `TOP30中${scoreCount}個知っててガチ現役すぎ🔥`
-      : scoreCount === 0
-        ? `30個中0個で完全な健康脳だった😇`
-        : `TOP30中 ${scoreCount}/30個 知ってた！`;
-
+/**
+ * 検定未受験のユーザーでもガチャ画面で「装着すると免許証のどこが変わるか」を
+ * リアルタイム体感できる仮免許証（サンプル）結果を生成！
+ */
+export function createProvisionalSampleResult(nickname = ''): DiagnosisResult {
+  const archetype = resolveArchetype(76, 8, 'slang', 2026);
+  const profile = getRankProfile(76, 'standard');
   return {
-    mode: 'top30',
-    nickname: nickname.trim().slice(0, 14) || '名無しのZ民',
-    purity,
-    deviation,
-    trendEraLabel,
-    scoreCount,
-    totalCount,
-    passed,
-    viralHook,
+    mode: 'standard',
+    nickname: nickname.trim().slice(0, 14) || '仮免許のZ民',
+    purity: 76,
+    deviation: calcDeviation(76),
+    trendEraLabel: '仮免許サンプル',
+    scoreCount: 8,
+    totalCount: 10,
+    passed: true,
+    viralHook: '検定を受けるとあなたの本免許に更新！',
     speedBonusPct: 0,
     ...profile,
+    licenseTierLabel: '仮免許（サンプル）',
+    grade: '仮免許プレビュー',
     title: archetype.name,
     subtitle: archetype.tagline,
-    comment: top30Comment,
-    licenseCondition: top30Condition,
-    kaiwaiName: kaiwai.name,
-    kaiwaiEmoji: kaiwai.emoji,
+    comment: '検定を受けると、あなた自身のスコア・16タイプ・ニックネームで本免許証が発行されます！',
+    licenseCondition: 'まずはガチ10問検定を受けて、あなた専用の本免許を発行すること！',
+    kaiwaiName: KAIWAI_MAP.slang.name,
+    kaiwaiEmoji: KAIWAI_MAP.slang.emoji,
     bestMatch: `${archetype.bestPartnerName}（${archetype.bestPartnerCode}）`,
     frenemyMatch: archetype.frenemyName,
     archetype,
-    axisScores,
-    avgGapCleared,
-    receiptItems: sortedForReceipt.map(({ item, hit }) => ({
-      label: `#${String(item.rank).padStart(2, '0')} ${item.name}`,
-      rightText: hit ? `✓ ${item.genZRate}%` : '—  未選択',
-      hit,
-      explanation: item.shortDesc,
-    })),
+    axisScores: {
+      slang: 80,
+      tiktok: 75,
+      oshi: 70,
+      lifestyle: 80,
+      subculture: 65,
+    },
+    avgGapCleared: 14.5,
+    receiptItems: [],
   };
 }
 
@@ -662,10 +585,10 @@ export function parseChallengeFromUrl(): ChallengeData | null {
 
     const purity = Math.round(Math.min(100, Math.max(0, pNum)));
     const mode: PlayMode =
-      rawM === 'hard' || rawM === 'top30' || rawM === 'daily' || rawM === 'survival' ? rawM : 'standard';
+      rawM === 'hard' || rawM === 'daily' || rawM === 'survival' ? rawM : 'standard';
     const survivalStreak =
       mode === 'survival' && rawS !== null && Number.isFinite(Number(rawS))
-        ? Math.max(0, Math.min(120, Math.round(Number(rawS))))
+        ? Math.max(0, Math.min(200, Math.round(Number(rawS))))
         : undefined;
     const derived =
       mode === 'survival' && typeof survivalStreak === 'number'
@@ -736,7 +659,7 @@ export function buildShareText(
     const cleared = result.survivalStreak ?? result.scoreCount;
     if (cleared >= 30) {
       return [
-        `全120問のZ世代サバイバル（ライフ3）で【${cleared}問突破】して${typeLabel}認定されたんだけど強すぎ？👑`,
+        `全200問のZ世代サバイバル（ライフ3）で【${cleared}問突破】して${typeLabel}認定されたんだけど強すぎ？👑`,
         `誰かこの記録超えてみて👇`,
         `#Z世代検定2026`,
       ].join('\n');
@@ -750,29 +673,13 @@ export function buildShareText(
     }
     const cause = missedWord ? `「${missedWord}」でライフ0になって` : '';
     return [
-      `全120問のZ世代サバイバル（ライフ3）、${cause}【${cleared}問突破】で終了ｗ`,
+      `全200問のZ世代サバイバル（ライフ3）、${cause}【${cleared}問突破】で終了ｗ`,
       `タイプは${typeLabel}だった！みんな何問まで耐えられる？👇`,
       `#Z世代検定2026`,
     ].join('\n');
   }
 
-  // 3. TOP30 サクッと診断
-  if (result.mode === 'top30') {
-    if (result.scoreCount === 0) {
-      return [
-        `2026年の流行TOP30、1個も知らなくて純度0%の${typeLabel}だった😇`,
-        `みんな30個中いくつ知ってる？👇`,
-        `#Z世代検定2026`,
-      ].join('\n');
-    }
-    return [
-      `2026年の流行TOP30チェックしたら${result.scoreCount}/30個知ってて${typeLabel}だった（純度${result.purity}%）`,
-      `みんなは何個当てはまる？👇`,
-      `#Z世代検定2026`,
-    ].join('\n');
-  }
-
-  // 4. 通常10問 ／ 裏・激ムズ ／ 今日の10問
+  // 3. 通常10問 ／ 裏・激ムズ ／ 今日の10問
   const modeName =
     result.mode === 'hard'
       ? 'Z世代検定2026【裏・激ムズ】'

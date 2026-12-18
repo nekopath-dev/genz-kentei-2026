@@ -1,7 +1,7 @@
 import { DiagnosisResult } from './scoring';
 import { getTodayDateKey } from '../data/questions';
 
-export type PlayMode = 'standard' | 'hard' | 'daily' | 'survival' | 'top30';
+export type PlayMode = 'standard' | 'hard' | 'daily' | 'survival';
 export type ThemeMode = 'light' | 'dark';
 
 export const DAILY_FREE_PULL_LIMIT = 3;
@@ -132,7 +132,7 @@ export function recordModeClear(result: DiagnosisResult): MasteryBook {
 }
 
 export function isAllModesMastered(book: MasteryBook): boolean {
-  return Boolean(book.standard && book.hard && book.top30);
+  return Boolean(book.standard && book.hard && book.survival);
 }
 
 function getYesterdayKey(): string {

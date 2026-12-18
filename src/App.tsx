@@ -29,7 +29,6 @@ import {
   DiagnosisResult,
   evaluateQuiz,
   evaluateSurvival,
-  evaluateTop30,
   parseChallengeFromUrl,
 } from './utils/scoring';
 import {
@@ -69,19 +68,17 @@ import {
 } from './utils/storage';
 import { HomeView } from './components/HomeView';
 import { QuizView } from './components/QuizView';
-import { Top30CheckerView } from './components/Top30CheckerView';
 import { ResultView } from './components/ResultView';
 import { DictionaryView, DictTab } from './components/DictionaryView';
 import { GachaView } from './components/GachaView';
 import { Modal } from './components/Modal';
 
-type Screen = 'home' | 'quiz' | 'top30' | 'gacha' | 'result' | 'dictionary';
+type Screen = 'home' | 'quiz' | 'gacha' | 'result' | 'dictionary';
 
 function parseHashScreen(): Screen {
   const h = window.location.hash.replace('#', '').split('?')[0];
   if (h === 'gacha' || h === 'dict' || h === 'dictionary') return h === 'gacha' ? 'gacha' : 'dictionary';
   if (h === 'result') return 'result';
-  if (h === 'top30') return 'top30';
   return 'home';
 }
 
@@ -125,6 +122,7 @@ export const App: React.FC = () => {
   const [pendingNav, setPendingNav] = useState<Screen | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [walletOpen, setWalletOpen] = useState(false);
   const [soundPromptOpen, setSoundPromptOpen] = useState(() => !hasSoundPreferenceSaved());
 
   const mainRef = useRef<HTMLElement | null>(null);
@@ -149,11 +147,9 @@ export const App: React.FC = () => {
     const activeMode: PlayMode =
       screen === 'quiz'
         ? quizMode
-        : screen === 'top30'
-          ? 'top30'
-          : screen === 'home'
-            ? selectedHomeMode
-            : 'standard';
+        : screen === 'home'
+          ? selectedHomeMode
+          : 'standard';
     document.documentElement.setAttribute('data-mode', activeMode);
   }, [screen, quizMode, selectedHomeMode]);
 
@@ -175,7 +171,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const onPopState = () => {
       const target = parseHashScreen();
-      if ((screenRef.current === 'quiz' || screenRef.current === 'top30') && inProgressRef.current && target !== screenRef.current) {
+      if (screenRef.current === 'quiz' && inProgressRef.current && target !== screenRef.current) {
         // Re-push current hash and open confirmation modal instead of silently erasing progress!
         try {
           window.history.pushState({ screen: screenRef.current }, '', `#${screenRef.current}`);
@@ -275,7 +271,7 @@ export const App: React.FC = () => {
   const requestNavigate = useCallback(
     (target: Screen, dictTab?: DictTab) => {
       playTap();
-      if ((screen === 'quiz' || screen === 'top30') && inProgress && target !== screen) {
+      if (screen === 'quiz' && inProgress && target !== screen) {
         setPendingNav(target);
         if (dictTab) setDictInitialTab(dictTab);
         return;
@@ -296,20 +292,16 @@ export const App: React.FC = () => {
       setSelectedHomeMode(mode);
       setInProgress(false);
       setSessionId((s) => s + 1);
-      if (mode === 'top30') {
-        navigateTo('top30');
-      } else {
-        const history = loadQuestionHistory();
-        setQuizMode(mode);
-        setActiveQuestions(
-          mode === 'survival'
-            ? pickSurvivalDeck(history)
-            : mode === 'daily'
-              ? pickDailyQuestions(getTodayDateKey(), 10)
-              : pickRandomQuestions(mode, 10, history)
-        );
-        navigateTo('quiz');
-      }
+      const history = loadQuestionHistory();
+      setQuizMode(mode);
+      setActiveQuestions(
+        mode === 'survival'
+          ? pickSurvivalDeck(history)
+          : mode === 'daily'
+            ? pickDailyQuestions(getTodayDateKey(), 10)
+            : pickRandomQuestions(mode, 10, history)
+      );
+      navigateTo('quiz');
     },
     [navigateTo]
   );
@@ -411,65 +403,6 @@ export const App: React.FC = () => {
     [quizMode, nickname, collection, updateCollection, navigateTo]
   );
 
-  const handleFinishTop30 = useCallback(
-    (checked: Set<number>) => {
-      playTap();
-      const diagnosed = evaluateTop30(checked, nickname);
-      const prevXp = collection.xp ?? 0;
-      const xpBreakdown = calcQuizXpGain([], 'top30', 0);
-      const nextXp = prevXp + xpBreakdown.total;
-      const prevLv = getLevelProgress(prevXp).level;
-      const nextLv = getLevelProgress(nextXp).level;
-      const levelUpBonusPts = calcLevelUpBonusPts(prevLv, nextLv);
-      setLastXpEvent({
-        prevXp,
-        nextXp,
-        gainedXp: xpBreakdown.total,
-        prevLevel: prevLv,
-        nextLevel: nextLv,
-        leveledUp: nextLv > prevLv,
-        levelUpBonusPts,
-        breakdown: xpBreakdown,
-      });
-
-      setResult(diagnosed);
-      saveLastResult(diagnosed);
-      const savedHist = appendResultHistory(diagnosed);
-      setResultHistory(savedHist.entries);
-      setActiveHistoryId(savedHist.entryId);
-      setMastery(recordModeClear(diagnosed));
-
-      const earnedPts = 30 + levelUpBonusPts;
-      const nextOwned = new Set(collection.ownedIds);
-      const nextCounts = { ...collection.cardCounts };
-      let newlyUnlocked = 0;
-      Array.from(checked)
-        .slice(0, 5)
-        .forEach((idx) => {
-          const card = TREND_CARDS[idx];
-          if (card && !nextOwned.has(card.id) && newlyUnlocked < 3) {
-            nextOwned.add(card.id);
-            nextCounts[card.id] = (nextCounts[card.id] ?? 0) + 1;
-            newlyUnlocked += 1;
-          }
-        });
-
-      setLastRewardPts(earnedPts);
-      setUnlockedCardsCount(newlyUnlocked);
-      updateCollection({
-        ...collection,
-        ownedIds: Array.from(nextOwned),
-        cardCounts: nextCounts,
-        zPoints: collection.zPoints + earnedPts,
-        xp: nextXp,
-      });
-
-      setInProgress(false);
-      navigateTo('result');
-    },
-    [nickname, collection, updateCollection, navigateTo]
-  );
-
   const handleResultNicknameChange = useCallback(
     (nextName: string) => {
       const trimmed = nextName.slice(0, 14);
@@ -548,7 +481,7 @@ export const App: React.FC = () => {
           <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
             <button
               type="button"
-              className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
+              className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'result' ? 'active' : ''}`}
               onClick={() => requestNavigate('home')}
             >
               <Lightning size={16} aria-hidden="true" />
@@ -572,7 +505,7 @@ export const App: React.FC = () => {
             </button>
           </nav>
 
-          {/* Right Status (Lv -> Result History + Z-PT visible on BOTH Mobile & PC!) + Theme + Sound */}
+          {/* Right Status (Lv -> Result History + Z-PT Wallet Popup!) + Theme + Sound */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button
               type="button"
@@ -586,8 +519,11 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="status-chip"
-              onClick={() => requestNavigate('gacha')}
-              title="ガチャで使える Z-PT"
+              onClick={() => {
+                playTap();
+                setWalletOpen(true);
+              }}
+              title="Z-PT残高・貯める／使う"
             >
               <Coins size={15} color="#D97706" aria-hidden="true" />
               <span>{collection.zPoints} Z-PT</span>
@@ -659,18 +595,13 @@ export const App: React.FC = () => {
             />
           )}
 
-          {screen === 'top30' && (
-            <Top30CheckerView
-              key={`top30-${sessionId}`}
-              onProgressChange={setInProgress}
-              onComplete={handleFinishTop30}
-            />
-          )}
-
           {screen === 'gacha' && (
             <GachaView
               nickname={nickname}
               collection={collection}
+              latestResult={result ?? resultHistory[0]?.result ?? null}
+              allMastered={allMastered}
+              customAvatarUrl={customAvatarUrl}
               onUpdateCollection={updateCollection}
               onEquipCard={handleEquipCard}
               onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
@@ -695,9 +626,9 @@ export const App: React.FC = () => {
               onEquipCard={handleEquipCard}
               onReplaySameMode={() => startMode(result.mode)}
               onRetryHome={() => requestNavigate('home')}
-              onTrySurvival={() => goToHomeWithMode('survival')}
-              onTryHard={() => goToHomeWithMode('hard')}
-              onTrySameChallengeMode={(m) => goToHomeWithMode(m)}
+              onTrySurvival={() => startMode('survival')}
+              onTryHard={() => startMode('hard')}
+              onTrySameChallengeMode={(m) => startMode(m)}
               onOpenGacha={() => requestNavigate('gacha')}
               onOpenDictionary={() => requestNavigate('dictionary', 'binder')}
               onOpenHistory={() => requestNavigate('dictionary', 'history')}
@@ -707,6 +638,7 @@ export const App: React.FC = () => {
 
           {screen === 'dictionary' && (
             <DictionaryView
+              nickname={nickname}
               collection={collection}
               history={resultHistory}
               initialTab={dictInitialTab}
@@ -796,7 +728,7 @@ export const App: React.FC = () => {
       <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
         <button
           type="button"
-          className={`mobile-nav-btn ${screen === 'home' || screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
+          className={`mobile-nav-btn ${screen === 'home' || screen === 'quiz' || screen === 'result' ? 'active' : ''}`}
           onClick={() => requestNavigate('home')}
         >
           <Lightning size={20} aria-hidden="true" />
@@ -819,6 +751,85 @@ export const App: React.FC = () => {
           <span>図鑑 {ownedCount}/30</span>
         </button>
       </nav>
+
+      {/* Portal Modal: Z-PT Wallet (Balance + Earn / Spend Quick Selector!) */}
+      <Modal
+        open={walletOpen}
+        onClose={() => setWalletOpen(false)}
+        ariaLabelledBy="wallet-modal-title"
+        maxWidth={400}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 id="wallet-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Coins size={20} color="#D97706" aria-hidden="true" />
+              <span>Z-PT ウォレット</span>
+            </h2>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ minHeight: 34, padding: '4px 9px' }}
+              onClick={() => setWalletOpen(false)}
+              aria-label="閉じる"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <div
+            style={{
+              background: '#121A18',
+              color: '#FFFFFF',
+              borderRadius: 16,
+              padding: '16px 14px',
+              textAlign: 'center',
+              border: '2.5px solid #121A18',
+            }}
+          >
+            <div style={{ fontSize: 11.5, fontWeight: 800, color: '#A7F3D0', marginBottom: 4 }}>
+              現在の残高
+            </div>
+            <div className="mono-font" style={{ fontSize: 32, fontWeight: 900, color: '#4ADEAA', lineHeight: 1.1 }}>
+              {collection.zPoints} <span style={{ fontSize: 16 }}>Z-PT</span>
+            </div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: '#D6EDE5', marginTop: 6 }}>
+              Lv.{headerLevel.level} {headerLevel.title} ／ 図鑑 {ownedCount}/{TREND_CARDS.length}種
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <button
+              type="button"
+              className="neo-btn"
+              onClick={() => {
+                setWalletOpen(false);
+                goToHomeWithMode('standard');
+              }}
+            >
+              <Lightning size={18} aria-hidden="true" />
+              <div style={{ textAlign: 'left', flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 900 }}>検定で貯める</div>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>クリア +40〜60 Z-PT ／ 毎日ログボ +30 Z-PT</div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              className="neo-btn neo-btn-yellow"
+              onClick={() => {
+                setWalletOpen(false);
+                requestNavigate('gacha');
+              }}
+            >
+              <Gift size={18} aria-hidden="true" />
+              <div style={{ textAlign: 'left', flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 900 }}>ガチャで使う</div>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>1回 15 Z-PT ／ 5連 50 Z-PT ／ 未所持確定 80 Z-PT</div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Portal Modal: Initial Sound ON/OFF Selection */}
       <Modal
@@ -959,6 +970,41 @@ export const App: React.FC = () => {
               <li>
                 <a href="https://www.jiyu.co.jp/singo/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
                   株式会社自由国民社「2026 T&amp;D保険グループ 新語・流行語大賞」（2026年12月公式発表）
+                </a>
+              </li>
+              <li>
+                <a href="https://dictionary.sanseido-publ.co.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社三省堂 辞書を編む人が選ぶ「今年の新語2026」
+                </a>
+              </li>
+              <li>
+                <a href="https://nettrend100.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社ドワンゴ・ピクシブ株式会社「ネット流行語100 2026」
+                </a>
+              </li>
+              <li>
+                <a href="https://xtrend.nikkei.com/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社日経BP『日経トレンディ』「2026年ヒット商品ベスト30」
+                </a>
+              </li>
+              <li>
+                <a href="https://searchaward.yahoo.co.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  LINEヤフー株式会社「Yahoo!検索大賞 2026」
+                </a>
+              </li>
+              <li>
+                <a href="https://amf.tokyo.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社AMF「JC・JK流行語大賞 2026」／ N.D.Promotion「Z総研（αZ総研）2026」
+                </a>
+              </li>
+              <li>
+                <a href="https://www.kanken.or.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  日本漢字能力検定協会「今年の漢字 2026」／ 本屋大賞・マンガ大賞・日本ゲーム大賞 2026
+                </a>
+              </li>
+              <li>
+                <a href="https://www.billboard-japan.com/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  Billboard JAPAN・Spotify 2026年年間ランキング ／ TikTokトレンド大賞 2026 ／ JOC公式記録
                 </a>
               </li>
             </ul>

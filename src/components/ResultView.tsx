@@ -981,12 +981,12 @@ export const ResultView: React.FC<ResultViewProps> = ({
                     style={
                       cardTab === 'x'
                         ? { ...LICENSE_STICKER_PCT, borderRadius: 8 }
-                        : { ...STORY_STICKER_PCT, borderRadius: 999 }
+                        : { ...STORY_STICKER_PCT, borderRadius: 8 }
                     }
                   />
                   <div
                     className="equip-callout-pill"
-                    style={{ top: cardTab === 'x' ? '45%' : '31%' }}
+                    style={{ top: cardTab === 'x' ? '44%' : '20%' }}
                   >
                     {equipAnim.label}
                   </div>
@@ -1230,7 +1230,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
       {/* AREA 4: NEXT-STEP NAVIGATION & REPLAY */}
       <div className="result-area-actions" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {/* Next-Step Motivation Row: Navigates to Home pre-selected to Survival/Hard so user starts calmly! */}
+        {/* Direct Challenge CTAs — wording matches instant launch 100%! */}
         {result.mode !== 'survival' && (
           <button
             type="button"
@@ -1239,7 +1239,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
           >
             <Fire size={20} aria-hidden="true" />
             <span>
-              エンドレスサバイバルを見に行く（ライフ3・全120問
+              エンドレスサバイバルに挑戦！（ライフ3・全200問
               {collection.bestSurvivalStreak > 0 ? `／BEST ${collection.bestSurvivalStreak}問` : ''}）
             </span>
           </button>
@@ -1251,8 +1251,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <Gift size={16} color="#D97706" />
             </span>
             <div>
-              <div className="home-sub-title">トレカガチャ</div>
-              <div className="home-sub-desc">新カードで +25XP＆装着</div>
+              <div className="home-sub-title">トレカガチャへ</div>
+              <div className="home-sub-desc">新カードで +25XP＆免許デコ</div>
             </div>
           </button>
 
@@ -1262,8 +1262,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 <Skull size={16} color="#7C3AED" />
               </span>
               <div>
-                <div className="home-sub-title">裏・激ムズ検定</div>
-                <div className="home-sub-desc">モードを選んで挑戦</div>
+                <div className="home-sub-title">裏・激ムズに挑戦！</div>
+                <div className="home-sub-desc">上級10問をすぐスタート</div>
               </div>
             </button>
           ) : (
@@ -1273,7 +1273,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </span>
               <div>
                 <div className="home-sub-title">2026トレンド図鑑</div>
-                <div className="home-sub-desc">全データ＆解説</div>
+                <div className="home-sub-desc">全データ＆解説を見る</div>
               </div>
             </button>
           )}
@@ -1285,11 +1285,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
             <span>
               {result.mode === 'survival'
                 ? 'もう1回サバイバル！'
-                : result.mode === 'top30'
-                  ? 'もう1回チェック'
-                  : !result.passed
-                    ? '別の10問でリベンジ'
-                    : '別の10問でもう1回'}
+                : !result.passed
+                  ? '別の10問でリベンジ'
+                  : '別の10問でもう1回'}
             </span>
           </button>
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenHistory}>

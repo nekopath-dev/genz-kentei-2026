@@ -17,21 +17,24 @@ export const LEVEL_MILESTONES: LevelMilestone[] = [
   { level: 10, title: 'Z世代マスター', stars: 2, bonusPts: 100 },
   { level: 15, title: 'アルゴリズム支配者', stars: 2, bonusPts: 120 },
   { level: 20, title: '2026伝説のZ民', stars: 3, bonusPts: 150 },
-  { level: 30, title: '界隈ゴッド', stars: 3, bonusPts: 200 },
-  { level: 50, title: '時代を創る者', stars: 3, bonusPts: 300 },
+  { level: 25, title: '界隈ゴッド', stars: 3, bonusPts: 200 },
+  { level: 30, title: '時代を創る者', stars: 3, bonusPts: 300 },
 ];
 
-export const MAX_LEVEL = 99;
+export const MAX_LEVEL = 30;
 
 /**
- * 実際のヒットゲーム（Duolingo / RPG）の設計に基づく非線形XPカーブ：
- * - Lv.1→2 (90XP) は初回プレイで全敗しても必ず到達（即時報酬・離脱防止）
- * - Lv.2→3 (138XP) は初回高得点で一気に到達 or 普通スコアで「あと少し」のニアミス効果
- * - 中盤以降はゆるやかな多項式カーブでやり込みの証に
+ * 行動心理学＆ヒットゲーム（Duolingo / RPG / ポケポケ）の成長設計に基づく非線形XPカーブ：
+ * - Lv.1→2 (88XP)：初回プレイで0点でも必ず到達（Endowed Progress Effect／初回成功体験で離脱防止）
+ * - Lv.2→3 (130XP)：初回高得点なら1回で到達、平均スコアなら「あと少し」で2回目へ誘導（ツァイガルニク効果）
+ * - Lv.5 ★ (累計約590XP)：約3回プレイ（1セッション内の明確な中間ゴール）
+ * - Lv.10 ★★ (累計約2,350XP)：約10回プレイ（100問体験・中級者帯）
+ * - Lv.20 ★★★ (累計約9,100XP)：全200問＋ガチャ図鑑やり込み層
+ * - Lv.30 MAX ★★★：現実的にカンストを目指せる上限（旧Lv.99は数千回必要で形骸化していたため見直し）
  */
 export function xpNeededForLevel(level: number): number {
   const lv = Math.max(1, Math.floor(level));
-  return Math.round(60 + lv * 30 + Math.pow(lv - 1, 1.55) * 18);
+  return Math.round(60 + lv * 28 + Math.pow(lv - 1, 1.48) * 14);
 }
 
 export interface LevelProgress {
@@ -124,17 +127,6 @@ export function calcQuizXpGain(
   mode: PlayMode,
   freshQuestionCount: number
 ): XpGainBreakdown {
-  if (mode === 'top30') {
-    return {
-      total: 75,
-      base: 75,
-      correct: 0,
-      freshBonus: 0,
-      speedBonus: 0,
-      modeBonus: 0,
-    };
-  }
-
   const correctCount = records.filter((r) => r.isCorrect).length;
   const hasSpeedBonus = records.some(
     (r) => r.isCorrect && r.question.timeLimitSec && typeof r.timeRemaining === 'number' && r.timeRemaining >= 2.5
