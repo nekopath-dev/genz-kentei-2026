@@ -358,9 +358,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Reward Preview Teaser */}
         <section className="neo-card" style={{ padding: '15px 16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <div style={{ fontWeight: 900, fontSize: 14 }}>🎁 検定するとこの2枚が即発行！</div>
+            <div style={{ fontWeight: 900, fontSize: 14 }}>🎁 検定すると3種の限定カードが即発行！</div>
             <span className="sticker-tag" style={{ background: 'var(--lime)', fontSize: 11, padding: '2px 8px' }}>
-              名前変更OK
+              全16タイプ
             </span>
           </div>
 

@@ -1,5 +1,6 @@
 import { AXES, AxisKey, TOP30_RANKING } from '../data/rankings';
 import { QuizQuestion } from '../data/questions';
+import { GenZArchetype, resolveArchetype } from '../data/archetypes';
 import { PlayMode } from './storage';
 
 export interface AnswerRecord {
@@ -41,6 +42,7 @@ export interface DiagnosisResult {
   kaiwaiEmoji: string;
   bestMatch: string;
   frenemyMatch: string;
+  archetype: GenZArchetype;
   axisScores: Record<AxisKey, number>; // 0 - 100
   avgGapCleared: number;
   receiptItems: ReceiptItem[];
@@ -187,12 +189,32 @@ export function getRankProfile(purity: number, mode: PlayMode) {
   };
 }
 
-function pickKaiwai(
-  purity: number,
-  scoreCount: number,
+function pickTopAxis(
   axisScores: Record<AxisKey, number>,
   axisWeightTieBreak: Record<AxisKey, number>,
   seed: number
+): AxisKey {
+  let bestScore = -1;
+  let candidates: AxisKey[] = [];
+  for (const ax of AXES) {
+    const s = axisScores[ax.key] ?? 0;
+    if (s > bestScore) {
+      bestScore = s;
+      candidates = [ax.key];
+    } else if (s === bestScore) {
+      candidates.push(ax.key);
+    }
+  }
+  candidates.sort((a, b) => (axisWeightTieBreak[b] ?? 0) - (axisWeightTieBreak[a] ?? 0));
+  const topWeight = axisWeightTieBreak[candidates[0]] ?? 0;
+  const tiedTop = candidates.filter((k) => Math.abs((axisWeightTieBreak[k] ?? 0) - topWeight) < 0.01);
+  return tiedTop[Math.abs(seed) % tiedTop.length];
+}
+
+function pickKaiwai(
+  purity: number,
+  scoreCount: number,
+  topAxis: AxisKey
 ) {
   if (scoreCount === 0 || purity < 25) {
     return {
@@ -210,25 +232,7 @@ function pickKaiwai(
       frenemy: 'スマホ通信制限（128kbps）',
     };
   }
-
-  let bestScore = -1;
-  let candidates: AxisKey[] = [];
-  for (const ax of AXES) {
-    const s = axisScores[ax.key] ?? 0;
-    if (s > bestScore) {
-      bestScore = s;
-      candidates = [ax.key];
-    } else if (s === bestScore) {
-      candidates.push(ax.key);
-    }
-  }
-
-  // Tie-break by cleared gap weight, then deterministic hash so slang doesn't monopolize
-  candidates.sort((a, b) => (axisWeightTieBreak[b] ?? 0) - (axisWeightTieBreak[a] ?? 0));
-  const topWeight = axisWeightTieBreak[candidates[0]] ?? 0;
-  const tiedTop = candidates.filter((k) => Math.abs((axisWeightTieBreak[k] ?? 0) - topWeight) < 0.01);
-  const chosen = tiedTop[Math.abs(seed) % tiedTop.length];
-  return KAIWAI_MAP[chosen];
+  return KAIWAI_MAP[topAxis];
 }
 
 export function evaluateQuiz(
@@ -295,7 +299,9 @@ export function evaluateQuiz(
   }
 
   const profile = getRankProfile(purity, mode);
-  const kaiwai = pickKaiwai(purity, scoreCount, axisScores, axisGapSum, patternSeed);
+  const topAxis = pickTopAxis(axisScores, axisGapSum, patternSeed);
+  const kaiwai = pickKaiwai(purity, scoreCount, topAxis);
+  const archetype = resolveArchetype(purity, scoreCount, topAxis, patternSeed);
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 
   return {
@@ -308,10 +314,15 @@ export function evaluateQuiz(
     totalCount,
     speedBonusPct,
     ...profile,
+    title: archetype.name,
+    subtitle: archetype.tagline,
+    comment: archetype.bio,
+    licenseCondition: archetype.licenseCondition,
     kaiwaiName: kaiwai.name,
     kaiwaiEmoji: kaiwai.emoji,
-    bestMatch: kaiwai.best,
-    frenemyMatch: kaiwai.frenemy,
+    bestMatch: `${archetype.bestPartnerName}（${archetype.bestPartnerCode}）`,
+    frenemyMatch: archetype.frenemyName,
+    archetype,
     axisScores,
     avgGapCleared,
     receiptItems: records.map((r, i) => {
@@ -377,7 +388,9 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
   }
 
   const profile = getRankProfile(purity, 'top30');
-  const kaiwai = pickKaiwai(purity, scoreCount, axisScores, axisGapSum, seed);
+  const topAxis = pickTopAxis(axisScores, axisGapSum, seed);
+  const kaiwai = pickKaiwai(purity, scoreCount, topAxis);
+  const archetype = resolveArchetype(purity, scoreCount, topAxis, seed);
   const gapItems = checkedItems.filter((x) => (x.gapPt ?? 0) > 0);
   const avgGapCleared =
     gapItems.length > 0
@@ -399,10 +412,15 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
     totalCount,
     speedBonusPct: 0,
     ...profile,
+    title: archetype.name,
+    subtitle: archetype.tagline,
+    comment: archetype.bio,
+    licenseCondition: archetype.licenseCondition,
     kaiwaiName: kaiwai.name,
     kaiwaiEmoji: kaiwai.emoji,
-    bestMatch: kaiwai.best,
-    frenemyMatch: kaiwai.frenemy,
+    bestMatch: `${archetype.bestPartnerName}（${archetype.bestPartnerCode}）`,
+    frenemyMatch: archetype.frenemyName,
+    archetype,
     axisScores,
     avgGapCleared,
     receiptItems: sortedForReceipt.map(({ item, hit }) => ({
@@ -494,8 +512,8 @@ export function buildShareText(result: DiagnosisResult, challenge?: ChallengeDat
 
   return [
     header,
-    `${result.gradeEmoji} ${result.grade}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
-    `🏷️ ${result.kaiwaiName}（偏差値${result.deviation}）`,
+    `[${result.archetype.code}] ${result.archetype.name}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
+    `${result.gradeEmoji} ${result.grade}・偏差値${result.deviation}`,
     `この記録、超えられる？👇`,
     `#Z世代検定2026`,
   ].join('\n');

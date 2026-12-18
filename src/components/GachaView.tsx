@@ -14,6 +14,7 @@ import { playCorrect, playFanfare, playScanBeep, playTap } from '../utils/sound'
 interface GachaViewProps {
   collection: CollectionState;
   onUpdateCollection: (next: CollectionState) => void;
+  onEquipCard: (cardId: string | null) => void;
   onOpenAlbum: () => void;
   onStartQuiz: () => void;
   onToast: (msg: string) => void;
@@ -22,6 +23,7 @@ interface GachaViewProps {
 export const GachaView: React.FC<GachaViewProps> = ({
   collection,
   onUpdateCollection,
+  onEquipCard,
   onOpenAlbum,
   onStartQuiz,
   onToast,
@@ -58,6 +60,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       });
 
       const nextState: CollectionState = {
+        ...collection,
         ownedIds: Array.from(nextOwned),
         zPoints: collection.zPoints - costPts + earnedPts,
         totalPulls: collection.totalPulls + count,
@@ -490,21 +493,44 @@ export const GachaView: React.FC<GachaViewProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
-              <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleShareCardX(selectedCard)}>
-                <Share2 size={15} aria-hidden="true" />
-                <span>このカードを𝕏で自慢する</span>
-                <ExternalLink size={12} aria-hidden="true" />
-              </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <button
                 type="button"
-                className="neo-btn neo-btn-white neo-btn-sm"
-                style={{ width: 'auto', padding: '0 14px' }}
-                onClick={() => setSelectedCard(null)}
-                aria-label="閉じる"
+                className={`neo-btn neo-btn-sm ${collection.equippedCardId === selectedCard.id ? 'neo-btn-yellow' : ''}`}
+                onClick={() => {
+                  playTap();
+                  const already = collection.equippedCardId === selectedCard.id;
+                  onEquipCard(already ? null : selectedCard.id);
+                  onToast(
+                    already
+                      ? '免許証の推し装備を外しました'
+                      : `🪪 [${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着しました！`
+                  );
+                }}
               >
-                <X size={16} aria-hidden="true" />
+                <Star size={15} aria-hidden="true" />
+                <span>
+                  {collection.equippedCardId === selectedCard.id
+                    ? '✅ 免許証に推し装備中！（タップで解除）'
+                    : '🪪 このカードを免許証の推しバッジに装着する'}
+                </span>
               </button>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
+                <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleShareCardX(selectedCard)}>
+                  <Share2 size={15} aria-hidden="true" />
+                  <span>このカードを𝕏で自慢する</span>
+                  <ExternalLink size={12} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-white neo-btn-sm"
+                  style={{ width: 'auto', padding: '0 14px' }}
+                  onClick={() => setSelectedCard(null)}
+                  aria-label="閉じる"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

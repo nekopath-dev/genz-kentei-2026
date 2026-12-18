@@ -132,6 +132,14 @@ export const App: React.FC = () => {
     saveCollection(next);
   }, []);
 
+  const handleEquipCard = useCallback((cardId: string | null) => {
+    setCollection((prev) => {
+      const next = { ...prev, equippedCardId: cardId };
+      saveCollection(next);
+      return next;
+    });
+  }, []);
+
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
@@ -430,6 +438,7 @@ export const App: React.FC = () => {
               <GachaView
                 collection={collection}
                 onUpdateCollection={updateCollection}
+                onEquipCard={handleEquipCard}
                 onOpenAlbum={() => requestNavigate('dictionary')}
                 onStartQuiz={() => startMode('standard')}
                 onToast={showToast}
@@ -440,9 +449,11 @@ export const App: React.FC = () => {
               <ResultView
                 result={result}
                 allMastered={allMastered}
+                collection={collection}
                 unlockedCardsCount={unlockedCardsCount}
                 challenge={challenge}
                 onNicknameChange={handleResultNicknameChange}
+                onEquipCard={handleEquipCard}
                 onReplaySameMode={() => startMode(result.mode)}
                 onRetryHome={() => requestNavigate('home')}
                 onTryHard={() => startMode('hard')}
@@ -456,10 +467,12 @@ export const App: React.FC = () => {
             {screen === 'dictionary' && (
               <DictionaryView
                 collection={collection}
+                onEquipCard={handleEquipCard}
                 onOpenGacha={() => requestNavigate('gacha')}
                 onBack={() => {
                   navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
                 }}
+                onToast={showToast}
               />
             )}
           </Suspense>

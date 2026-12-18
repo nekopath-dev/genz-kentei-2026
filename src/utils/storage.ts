@@ -15,6 +15,7 @@ export interface CollectionState {
   ownedIds: string[];
   zPoints: number;
   totalPulls: number;
+  equippedCardId: string | null;
 }
 
 const KEY_NICKNAME = 'genz2026_nickname';
@@ -102,16 +103,17 @@ export function isAllModesMastered(book: MasteryBook): boolean {
 
 export function loadCollection(): CollectionState {
   const raw = safeLocalGet(KEY_COLLECTION);
-  if (!raw) return { ownedIds: [], zPoints: 100, totalPulls: 0 };
+  if (!raw) return { ownedIds: [], zPoints: 100, totalPulls: 0, equippedCardId: null };
   try {
     const parsed = JSON.parse(raw);
     return {
       ownedIds: Array.isArray(parsed?.ownedIds) ? parsed.ownedIds : [],
       zPoints: typeof parsed?.zPoints === 'number' ? parsed.zPoints : 100,
       totalPulls: typeof parsed?.totalPulls === 'number' ? parsed.totalPulls : 0,
+      equippedCardId: typeof parsed?.equippedCardId === 'string' ? parsed.equippedCardId : null,
     };
   } catch {
-    return { ownedIds: [], zPoints: 100, totalPulls: 0 };
+    return { ownedIds: [], zPoints: 100, totalPulls: 0, equippedCardId: null };
   }
 }
 
@@ -131,7 +133,9 @@ export function loadLastResult(): DiagnosisResult | null {
   try {
     const raw = window.sessionStorage.getItem(KEY_LAST_RESULT);
     if (!raw) return null;
-    return JSON.parse(raw) as DiagnosisResult;
+    const parsed = JSON.parse(raw) as DiagnosisResult;
+    if (!parsed || !parsed.archetype || !parsed.archetype.code) return null;
+    return parsed;
   } catch {
     return null;
   }

@@ -7,6 +7,7 @@ import {
   Dices,
   Download,
   ExternalLink,
+  IdCard,
   MessageCircle,
   PackageOpen,
   Receipt,
@@ -15,6 +16,7 @@ import {
   Share2,
   Skull,
   Sparkles,
+  Star,
   Swords,
   Trophy,
 } from 'lucide-react';
@@ -26,7 +28,10 @@ import {
   MODE_LABELS,
   RANDOM_NICKNAMES,
 } from '../utils/scoring';
+import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
+import { CollectionState } from '../utils/storage';
 import {
+  renderArchetypeCardAsset,
   renderLicenseCardAsset,
   renderReceiptCardAsset,
   RenderedCardAsset,
@@ -38,9 +43,11 @@ import { RadarChart } from './RadarChart';
 interface ResultViewProps {
   result: DiagnosisResult;
   allMastered: boolean;
+  collection: CollectionState;
   unlockedCardsCount: number;
   challenge: ChallengeData | null;
   onNicknameChange: (nextName: string) => void;
+  onEquipCard: (cardId: string | null) => void;
   onReplaySameMode: () => void;
   onRetryHome: () => void;
   onTryHard: () => void;
@@ -59,9 +66,11 @@ const SCAN_STEPS = [
 export const ResultView: React.FC<ResultViewProps> = ({
   result,
   allMastered,
+  collection,
   unlockedCardsCount,
   challenge,
   onNicknameChange,
+  onEquipCard,
   onReplaySameMode,
   onRetryHome,
   onTryHard,
@@ -76,12 +85,26 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const [scanning, setScanning] = useState(!prefersReduced);
   const [scanIdx, setScanIdx] = useState(0);
-  const [cardTab, setCardTab] = useState<'license' | 'receipt'>('license');
+  const [cardTab, setCardTab] = useState<'license' | 'archetype' | 'receipt'>('license');
   const [licenseAsset, setLicenseAsset] = useState<RenderedCardAsset | null>(null);
+  const [archetypeAsset, setArchetypeAsset] = useState<RenderedCardAsset | null>(null);
   const [receiptAsset, setReceiptAsset] = useState<RenderedCardAsset | null>(null);
   const [rendering, setRendering] = useState(true);
   const [editName, setEditName] = useState(result.nickname === '名無しのZ民' ? '' : result.nickname);
   const [expandedLogIdx, setExpandedLogIdx] = useState<number | null>(null);
+
+  const ownedCards: TrendCard[] = React.useMemo(() => {
+    const ownedSet = new Set(collection.ownedIds);
+    const order = { LR: 0, UR: 1, SSR: 2, SR: 3, R: 4 };
+    return TREND_CARDS.filter((c) => ownedSet.has(c.id)).sort(
+      (a, b) => order[a.rarity] - order[b.rarity] || a.item.rank - b.item.rank
+    );
+  }, [collection.ownedIds]);
+
+  const equippedCard: TrendCard | null = React.useMemo(() => {
+    if (!collection.equippedCardId) return null;
+    return ownedCards.find((c) => c.id === collection.equippedCardId) ?? null;
+  }, [collection.equippedCardId, ownedCards]);
 
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
   const [dispAge, setDispAge] = useState(prefersReduced ? result.mentalAge : 50);
@@ -185,22 +208,27 @@ export const ResultView: React.FC<ResultViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     let localLic: RenderedCardAsset | null = null;
+    let localArch: RenderedCardAsset | null = null;
     let localRec: RenderedCardAsset | null = null;
 
     setRendering(true);
     Promise.all([
-      renderLicenseCardAsset(result, allMastered),
-      renderReceiptCardAsset(result),
+      renderLicenseCardAsset(result, allMastered, equippedCard),
+      renderArchetypeCardAsset(result, equippedCard),
+      renderReceiptCardAsset(result, equippedCard),
     ])
-      .then(([lic, rec]) => {
+      .then(([lic, arch, rec]) => {
         if (cancelled) {
           URL.revokeObjectURL(lic.objectUrl);
+          URL.revokeObjectURL(arch.objectUrl);
           URL.revokeObjectURL(rec.objectUrl);
           return;
         }
         localLic = lic;
+        localArch = arch;
         localRec = rec;
         setLicenseAsset(lic);
+        setArchetypeAsset(arch);
         setReceiptAsset(rec);
         setRendering(false);
       })
@@ -211,9 +239,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
     return () => {
       cancelled = true;
       if (localLic) URL.revokeObjectURL(localLic.objectUrl);
+      if (localArch) URL.revokeObjectURL(localArch.objectUrl);
       if (localRec) URL.revokeObjectURL(localRec.objectUrl);
     };
-  }, [result, allMastered]);
+  }, [result, allMastered, equippedCard]);
 
   const handleNameInput = (val: string) => {
     setEditName(val);
@@ -230,7 +259,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
     onNicknameChange(pick);
   };
 
-  const activeAsset = cardTab === 'license' ? licenseAsset : receiptAsset;
+  const activeAsset =
+    cardTab === 'license' ? licenseAsset : cardTab === 'archetype' ? archetypeAsset : receiptAsset;
   const canNativeFileShare =
     typeof navigator !== 'undefined' &&
     Boolean(activeAsset && navigator.canShare?.({ files: [activeAsset.file] }));
@@ -251,9 +281,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
     }
   };
 
-  const handleDownload = (type: 'license' | 'receipt') => {
+  const handleDownload = (type: 'license' | 'archetype' | 'receipt') => {
     playTap();
-    const asset = type === 'license' ? licenseAsset : receiptAsset;
+    const asset =
+      type === 'license' ? licenseAsset : type === 'archetype' ? archetypeAsset : receiptAsset;
     if (!asset) return;
     const a = document.createElement('a');
     a.href = asset.objectUrl;
@@ -264,7 +295,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
     onToast(
       type === 'license'
         ? '🪪 免許証を保存しました！反応しない場合は画像を長押し保存してね'
-        : '🧾 脳内レシートを保存しました！ストーリーに貼ろう！'
+        : type === 'archetype'
+          ? '🎴 16タイプ・キャラカードを保存しました！SNSに貼ろう！'
+          : '🧾 脳内レシートを保存しました！ストーリーに貼ろう！'
     );
   };
 
@@ -399,17 +432,28 @@ export const ResultView: React.FC<ResultViewProps> = ({
         >
           <div style={{ display: 'flex', justifyContent: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
             <span
+              className="sticker-tag mono-font"
+              style={{
+                background: result.archetype.primaryColor,
+                color: '#FFFFFF',
+                fontSize: 13,
+                padding: '4px 12px',
+              }}
+            >
+              TYPE: {result.archetype.code}
+            </span>
+            <span
               className="sticker-tag"
               style={{
                 background: result.gradeColor,
                 color: result.gradeTextColor,
-                fontSize: 13,
-                padding: '4px 13px',
+                fontSize: 12.5,
+                padding: '4px 12px',
               }}
             >
               {result.gradeEmoji} {result.grade}
             </span>
-            <span className="sticker-tag" style={{ background: '#FFE600', fontSize: 12, padding: '4px 11px' }}>
+            <span className="sticker-tag" style={{ background: '#FFE600', fontSize: 11.5, padding: '4px 10px' }}>
               {result.licenseTierLabel}
             </span>
           </div>
@@ -681,33 +725,130 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </div>
         </div>
 
-        <div className="tab-row" role="tablist" aria-label="シェアカードの種類">
+        <div
+          role="tablist"
+          aria-label="シェアカードの種類"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7 }}
+        >
           <button
             type="button"
             role="tab"
             aria-selected={cardTab === 'license'}
             className={`tab-btn ${cardTab === 'license' ? 'active' : ''}`}
+            style={{ fontSize: 12, padding: '9px 4px' }}
             onClick={() => {
               playTap();
               setCardTab('license');
             }}
           >
-            <CreditCard size={15} aria-hidden="true" />
-            <span>Z世代免許証 (X向け)</span>
+            <CreditCard size={14} aria-hidden="true" />
+            <span>免許証</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cardTab === 'archetype'}
+            className={`tab-btn ${cardTab === 'archetype' ? 'active' : ''}`}
+            style={{ fontSize: 12, padding: '9px 4px' }}
+            onClick={() => {
+              playTap();
+              setCardTab('archetype');
+            }}
+          >
+            <IdCard size={14} aria-hidden="true" />
+            <span>16タイプ</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={cardTab === 'receipt'}
             className={`tab-btn ${cardTab === 'receipt' ? 'active' : ''}`}
+            style={{ fontSize: 12, padding: '9px 4px' }}
             onClick={() => {
               playTap();
               setCardTab('receipt');
             }}
           >
-            <Receipt size={15} aria-hidden="true" />
-            <span>脳内レシート (縦長)</span>
+            <Receipt size={14} aria-hidden="true" />
+            <span>レシート</span>
           </button>
+        </div>
+
+        {/* Equipped Gacha Card Customizer! */}
+        <div className="soft-panel" style={{ padding: '10px 11px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
+            <span style={{ fontSize: 12, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Star size={14} color="#B87A00" aria-hidden="true" />
+              ガチャ推しトレカをカードに装着
+            </span>
+            <span className="mono-font" style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>
+              所持 {ownedCards.length}/30
+            </span>
+          </div>
+          {ownedCards.length > 0 ? (
+            <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap();
+                  onEquipCard(null);
+                }}
+                style={{
+                  flexShrink: 0,
+                  minHeight: 34,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  border: '2px solid #141414',
+                  background: !equippedCard ? '#141414' : '#FFFFFF',
+                  color: !equippedCard ? '#C8FF2E' : '#141414',
+                  fontSize: 11.5,
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                }}
+              >
+                装着なし
+              </button>
+              {ownedCards.map((c) => {
+                const isEq = equippedCard?.id === c.id;
+                const rMeta = RARITY_META[c.rarity];
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => {
+                      playTap();
+                      onEquipCard(c.id);
+                      onToast(`★ [${c.rarity}] ${c.item.name} をカードに装着しました！`);
+                    }}
+                    style={{
+                      flexShrink: 0,
+                      minHeight: 34,
+                      padding: '4px 10px',
+                      borderRadius: 999,
+                      border: '2px solid #141414',
+                      background: isEq ? rMeta.frameBg : '#FFFFFF',
+                      color: '#141414',
+                      fontSize: 11.5,
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                      boxShadow: isEq ? '2px 2px 0 #141414' : 'none',
+                    }}
+                  >
+                    {c.emoji} [{c.rarity}] {c.item.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="neo-btn neo-btn-white neo-btn-sm"
+              onClick={onOpenGacha}
+            >
+              <PackageOpen size={14} aria-hidden="true" />
+              <span>無料トレンドガチャで推しトレカを引いて装着する！</span>
+            </button>
+          )}
         </div>
 
         <div
@@ -723,11 +864,16 @@ export const ResultView: React.FC<ResultViewProps> = ({
           }}
         >
           <div
-            className={cardTab === 'license' && !rendering ? 'holo-wrap' : undefined}
+            className={(cardTab === 'license' || cardTab === 'archetype') && !rendering ? 'holo-wrap' : undefined}
             style={{
               width: '100%',
-              maxWidth: cardTab === 'license' ? '100%' : 265,
-              aspectRatio: cardTab === 'license' ? '1200 / 675' : '900 / 1600',
+              maxWidth: cardTab === 'license' ? '100%' : cardTab === 'archetype' ? 350 : 260,
+              aspectRatio:
+                cardTab === 'license'
+                  ? '1200 / 675'
+                  : cardTab === 'archetype'
+                    ? '1 / 1'
+                    : '900 / 1600',
               background: '#E8E6DC',
               borderRadius: 10,
               display: 'flex',
@@ -741,8 +887,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 src={activeAsset.objectUrl}
                 alt={
                   cardTab === 'license'
-                    ? `${result.nickname}のZ世代認定免許証：${result.grade}・純度${result.purity}%・脳内年齢${result.mentalAge}歳`
-                    : `${result.nickname}のZ世代脳内レシート：${result.grade}・純度${result.purity}%`
+                    ? `${result.nickname}のZ世代認定免許証：${result.archetype.name}・純度${result.purity}%`
+                    : cardTab === 'archetype'
+                      ? `${result.nickname}の16タイプ診断カード：${result.archetype.code} ${result.archetype.name}`
+                      : `${result.nickname}のZ世代脳内レシート：純度${result.purity}%`
                 }
                 style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
               />
@@ -771,7 +919,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <span>
                 {cardTab === 'license'
                   ? '免許証画像を保存する（PNG）'
-                  : '脳内レシートを保存する（ストーリー用）'}
+                  : cardTab === 'archetype'
+                    ? '16タイプ・キャラカードを保存する（PNG）'
+                    : '脳内レシートを保存する（ストーリー用）'}
               </span>
             </button>
           )}
