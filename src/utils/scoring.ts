@@ -1,5 +1,6 @@
 import { AXES, AxisKey, TOP30_RANKING } from '../data/rankings';
 import { QuizQuestion } from '../data/questions';
+import { PlayMode } from './storage';
 
 export interface AnswerRecord {
   question: QuizQuestion;
@@ -8,17 +9,30 @@ export interface AnswerRecord {
   timeRemaining?: number;
 }
 
+export type LicenseTier = 'gold' | 'blue' | 'green' | 'fossil';
+
+export interface ReceiptItem {
+  label: string;
+  rightText: string;
+  hit: boolean;
+  explanation?: string;
+}
+
 export interface DiagnosisResult {
-  mode: 'standard' | 'hard' | 'top30';
+  mode: PlayMode;
   nickname: string;
   purity: number; // 0 - 100
   mentalAge: number; // 15 - 58
   deviation: number; // 35 - 79
   scoreCount: number;
   totalCount: number;
+  speedBonusPct: number;
   grade: string;
   gradeColor: string;
+  gradeTextColor: string;
   gradeEmoji: string;
+  licenseTier: LicenseTier;
+  licenseTierLabel: string;
   title: string;
   subtitle: string;
   comment: string;
@@ -29,11 +43,7 @@ export interface DiagnosisResult {
   frenemyMatch: string;
   axisScores: Record<AxisKey, number>; // 0 - 100
   avgGapCleared: number;
-  receiptItems: Array<{
-    label: string;
-    rightText: string;
-    hit: boolean;
-  }>;
+  receiptItems: ReceiptItem[];
 }
 
 export interface ChallengeData {
@@ -41,8 +51,27 @@ export interface ChallengeData {
   purity: number;
   grade: string;
   mentalAge: number;
-  mode: 'standard' | 'hard' | 'top30';
+  mode: PlayMode;
 }
+
+export const RANDOM_NICKNAMES = [
+  '渋谷のドパガキ',
+  '深夜のヤニねこ',
+  '自称・別班',
+  'もっちゅりん難民',
+  '倍速の民',
+  'フレネミー監視員',
+  'クイヤ目撃者',
+  '推しすぎて滅',
+  '夜の踊り子勢',
+  '健康脳サバイバー',
+];
+
+export const MODE_LABELS: Record<PlayMode, string> = {
+  standard: 'ガチZ世代検定',
+  hard: '【裏】激ムズ検定',
+  top30: 'TOP30チェッカー',
+};
 
 const KAIWAI_MAP: Record<AxisKey, { name: string; emoji: string; best: string; frenemy: string }> = {
   slang: {
@@ -77,17 +106,24 @@ const KAIWAI_MAP: Record<AxisKey, { name: string; emoji: string; best: string; f
   },
 };
 
-function getRankProfile(purity: number, mode: 'standard' | 'hard' | 'top30') {
+export function calcMentalAge(purity: number): number {
+  return Math.round(52 - (purity / 100) * 35); // 100% -> 17歳, 0% -> 52歳
+}
+
+export function getRankProfile(purity: number, mode: PlayMode) {
   const hardBoost = mode === 'hard' ? '【裏】' : '';
   if (purity >= 90) {
     return {
       grade: `${hardBoost}特級Z世代`,
-      gradeColor: '#FF2E93',
+      gradeColor: '#C80064',
+      gradeTextColor: '#FFFFFF',
       gradeEmoji: '👑',
+      licenseTier: 'gold' as LicenseTier,
+      licenseTierLabel: '優良ゴールド免許',
       title: '特級ドパガキ・アルゴリズムの申し子',
-      subtitle: '令和2026年のトレンド、全部あんたが作った？',
+      subtitle: '令和2026年のトレンド、全部あなたが作った？',
       comment:
-        '上世代認知1.4%の壁すら余裕で貫通。もはやTikTokのおすすめ欄より情報スピードが速い生粋のZ世代ネイティブ。今すぐスマホを置いて深呼吸してもいいレベル。',
+        '上世代認知1.4%の壁すら余裕で貫通。もはやTikTokのおすすめ欄より情報スピードが速い生粋のZ世代ネイティブ。今すぐスマホを置いて深呼吸してもいいレベル！',
       licenseCondition: '通常速度の動画視聴は3秒で離脱／『〇〇すぎて滅』を1日3回以上使用すること',
     };
   }
@@ -95,7 +131,10 @@ function getRankProfile(purity: number, mode: 'standard' | 'hard' | 'top30') {
     return {
       grade: `${hardBoost}1級Z世代`,
       gradeColor: '#00C853',
+      gradeTextColor: '#141414',
       gradeEmoji: '🔥',
+      licenseTier: 'gold' as LicenseTier,
+      licenseTierLabel: '優良ゴールド免許',
       title: 'バズ最前線・タイムラインの支配者',
       subtitle: '流行語も推し活もガチで外さない現役感',
       comment:
@@ -106,8 +145,11 @@ function getRankProfile(purity: number, mode: 'standard' | 'hard' | 'top30') {
   if (purity >= 52) {
     return {
       grade: `${hardBoost}2級Z世代`,
-      gradeColor: '#00A8E8',
+      gradeColor: '#00D4FF',
+      gradeTextColor: '#141414',
       gradeEmoji: '⚡',
+      licenseTier: 'blue' as LicenseTier,
+      licenseTierLabel: '一般ブルー免許',
       title: 'ギリ現役・界隈特化型ウォッチャー',
       subtitle: '自分の推し界隈は強いが、他界隈にギャップあり',
       comment:
@@ -118,25 +160,75 @@ function getRankProfile(purity: number, mode: 'standard' | 'hard' | 'top30') {
   if (purity >= 32) {
     return {
       grade: `${hardBoost}3級（上世代境界）`,
-      gradeColor: '#FF9F1C',
-      gradeEmoji: '🌀',
+      gradeColor: '#FFE600',
+      gradeTextColor: '#141414',
+      gradeEmoji: '🔰',
+      licenseTier: 'green' as LicenseTier,
+      licenseTierLabel: '初回グリーン免許',
       title: 'ジェネレーションギャップ体感勢',
       subtitle: '「ドパガキって何？」が口癖になり始めた頃',
       comment:
-        'VIVANTやミスドなどテレビ・世間一般のヒットは分かるけど、TikTok切り抜き発のワードで一気に差がつく典型的な“上世代ボーダー”。今日ここで全部アップデートしよう！',
+        'VIVANTやミスドなど世間一般のヒットは分かるけど、TikTok切り抜き発のワードで一気に差がつく“上世代ボーダー”。下の図鑑で今日ぜんぶアップデートしよう！',
       licenseCondition: '「クイヤ」について聞かれても絶対に知ったかぶりしないこと',
     };
   }
   return {
     grade: `${hardBoost}健康脳（化石級）`,
-    gradeColor: '#7B2CBF',
+    gradeColor: '#6D28D9',
+    gradeTextColor: '#FFFFFF',
     gradeEmoji: '🦕',
+    licenseTier: 'fossil' as LicenseTier,
+    licenseTierLabel: '免許返納・健康脳',
     title: 'デジタルデトックス完了・伝説の健康脳',
     subtitle: 'ショート動画に脳を焼かれていない奇跡の人間',
     comment:
       'Z世代トレンド純度は低め…だが裏を返せば「2時間映画を倍速なしで最後まで観られる」超貴重な健康脳の持ち主！SNSの荒波から最も遠い聖域に生きています。',
     licenseCondition: '倍速視聴禁止／まずは『もっちゅりん』を食べながら復習すること',
   };
+}
+
+function pickKaiwai(
+  purity: number,
+  scoreCount: number,
+  axisScores: Record<AxisKey, number>,
+  axisWeightTieBreak: Record<AxisKey, number>,
+  seed: number
+) {
+  if (scoreCount === 0 || purity < 25) {
+    return {
+      name: '未開拓・健康脳界隈',
+      emoji: '🌿',
+      best: '早寝早起きデジタルデトックス界隈',
+      frenemy: '2倍速動画ヘビーユーザーのドパガキ',
+    };
+  }
+  if (purity === 100) {
+    return {
+      name: '全界隈マスター（アルゴリズム本体）',
+      emoji: '👑',
+      best: '2026年トレンド最前線',
+      frenemy: 'スマホ通信制限（128kbps）',
+    };
+  }
+
+  let bestScore = -1;
+  let candidates: AxisKey[] = [];
+  for (const ax of AXES) {
+    const s = axisScores[ax.key] ?? 0;
+    if (s > bestScore) {
+      bestScore = s;
+      candidates = [ax.key];
+    } else if (s === bestScore) {
+      candidates.push(ax.key);
+    }
+  }
+
+  // Tie-break by cleared gap weight, then deterministic hash so slang doesn't monopolize
+  candidates.sort((a, b) => (axisWeightTieBreak[b] ?? 0) - (axisWeightTieBreak[a] ?? 0));
+  const topWeight = axisWeightTieBreak[candidates[0]] ?? 0;
+  const tiedTop = candidates.filter((k) => Math.abs((axisWeightTieBreak[k] ?? 0) - topWeight) < 0.01);
+  const chosen = tiedTop[Math.abs(seed) % tiedTop.length];
+  return KAIWAI_MAP[chosen];
 }
 
 export function evaluateQuiz(
@@ -147,10 +239,10 @@ export function evaluateQuiz(
   const totalCount = records.length;
   const scoreCount = records.filter((r) => r.isCorrect).length;
 
-  // Weighted purity: high-gap questions & speed bonus reward slightly more
   let earnedWeight = 0;
   let maxWeight = 0;
   let clearedGapSum = 0;
+  let speedBonusPct = 0;
 
   const axisEarned: Record<AxisKey, number> = {
     slang: 0,
@@ -166,50 +258,55 @@ export function evaluateQuiz(
     lifestyle: 0,
     subculture: 0,
   };
+  const axisGapSum: Record<AxisKey, number> = {
+    slang: 0,
+    tiktok: 0,
+    oshi: 0,
+    lifestyle: 0,
+    subculture: 0,
+  };
 
-  for (const r of records) {
+  let patternSeed = 0;
+  records.forEach((r, idx) => {
     const gapFactor = 1 + Math.max(0, r.question.gapPt) / 35;
-    const w = gapFactor;
-    maxWeight += w;
+    maxWeight += gapFactor;
     axisTotal[r.question.axis] += 1;
     if (r.isCorrect) {
-      earnedWeight += w;
+      earnedWeight += gapFactor;
       clearedGapSum += Math.max(0, r.question.gapPt);
       axisEarned[r.question.axis] += 1;
+      axisGapSum[r.question.axis] += Math.abs(r.question.gapPt);
+      patternSeed += (idx + 3) * 7;
+      if (r.question.timeLimitSec && typeof r.timeRemaining === 'number' && r.timeRemaining >= 2.5) {
+        speedBonusPct += 2;
+      }
     }
-  }
+  });
 
   const rawRatio = maxWeight > 0 ? earnedWeight / maxWeight : 0;
-  const purity = Math.round(Math.min(100, Math.max(0, rawRatio * 100)));
-  const mentalAge = Math.round(52 - (purity / 100) * 35); // 100% -> 17歳, 0% -> 52歳
-  const deviation = Math.round(36 + (purity / 100) * 42); // 36 ~ 78
+  const purity = Math.round(Math.min(100, Math.max(0, rawRatio * 100 + speedBonusPct)));
+  const mentalAge = calcMentalAge(purity);
+  const deviation = Math.round(36 + (purity / 100) * 42);
 
   const axisScores = {} as Record<AxisKey, number>;
-  let topAxis: AxisKey = 'slang';
-  let topAxisScore = -1;
-
   for (const ax of AXES) {
     const t = axisTotal[ax.key];
-    const score = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : Math.round(purity * 0.8);
-    axisScores[ax.key] = score;
-    if (score > topAxisScore) {
-      topAxisScore = score;
-      topAxis = ax.key;
-    }
+    axisScores[ax.key] = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : Math.round(purity * 0.75);
   }
 
   const profile = getRankProfile(purity, mode);
-  const kaiwai = KAIWAI_MAP[topAxis];
+  const kaiwai = pickKaiwai(purity, scoreCount, axisScores, axisGapSum, patternSeed);
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 
   return {
     mode,
-    nickname: nickname.trim() || '名無しのZ民',
+    nickname: nickname.trim().slice(0, 14) || '名無しのZ民',
     purity,
     mentalAge,
     deviation,
     scoreCount,
     totalCount,
+    speedBonusPct,
     ...profile,
     kaiwaiName: kaiwai.name,
     kaiwaiEmoji: kaiwai.emoji,
@@ -217,11 +314,18 @@ export function evaluateQuiz(
     frenemyMatch: kaiwai.frenemy,
     axisScores,
     avgGapCleared,
-    receiptItems: records.map((r, i) => ({
-      label: `Q${String(i + 1).padStart(2, '0')} ${r.question.trendName}`,
-      rightText: r.isCorrect ? `○ +${Math.max(0, r.question.gapPt).toFixed(1)}pt` : '×  0.0pt',
-      hit: r.isCorrect,
-    })),
+    receiptItems: records.map((r, i) => {
+      const gapStr =
+        r.question.gapPt < 0
+          ? `逆GAP ${r.question.gapPt.toFixed(1)}pt`
+          : `+${r.question.gapPt.toFixed(1)}pt`;
+      return {
+        label: `Q${String(i + 1).padStart(2, '0')} ${r.question.trendName}`,
+        rightText: r.isCorrect ? `○ ${gapStr}` : '×  0.0pt',
+        hit: r.isCorrect,
+        explanation: r.question.explanation,
+      };
+    }),
   };
 }
 
@@ -230,9 +334,8 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
   const checkedItems = TOP30_RANKING.filter((_, idx) => checkedRanks.has(idx));
   const scoreCount = checkedItems.length;
 
-  // In reality, even Gen Z respondents pick ~8-18 items out of 30; calibrate generously so 20+ feels god-tier!
   const purity = Math.min(100, Math.round((scoreCount / 22) * 100));
-  const mentalAge = Math.round(52 - (purity / 100) * 35);
+  const mentalAge = calcMentalAge(purity);
   const deviation = Math.round(36 + (purity / 100) * 42);
 
   const axisEarned: Record<AxisKey, number> = {
@@ -249,36 +352,38 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
     lifestyle: 0,
     subculture: 0,
   };
+  const axisGapSum: Record<AxisKey, number> = {
+    slang: 0,
+    tiktok: 0,
+    oshi: 0,
+    lifestyle: 0,
+    subculture: 0,
+  };
 
+  let seed = 0;
   TOP30_RANKING.forEach((item, idx) => {
     axisTotal[item.axis] += 1;
     if (checkedRanks.has(idx)) {
       axisEarned[item.axis] += 1;
+      axisGapSum[item.axis] += Math.abs(item.gapPt ?? 5);
+      seed += idx + 1;
     }
   });
 
   const axisScores = {} as Record<AxisKey, number>;
-  let topAxis: AxisKey = 'oshi';
-  let topAxisScore = -1;
   for (const ax of AXES) {
     const t = axisTotal[ax.key];
-    const score = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : 0;
-    axisScores[ax.key] = score;
-    if (score > topAxisScore) {
-      topAxisScore = score;
-      topAxis = ax.key;
-    }
+    axisScores[ax.key] = t > 0 ? Math.round((axisEarned[ax.key] / t) * 100) : 0;
   }
 
   const profile = getRankProfile(purity, 'top30');
-  const kaiwai = KAIWAI_MAP[topAxis];
+  const kaiwai = pickKaiwai(purity, scoreCount, axisScores, axisGapSum, seed);
   const gapItems = checkedItems.filter((x) => (x.gapPt ?? 0) > 0);
   const avgGapCleared =
     gapItems.length > 0
       ? Number((gapItems.reduce((s, x) => s + (x.gapPt ?? 0), 0) / gapItems.length).toFixed(1))
       : 0;
 
-  // Pick top 10 representative items for receipt (prioritize highest gap checked items)
   const sortedForReceipt = [...TOP30_RANKING]
     .map((item, idx) => ({ item, hit: checkedRanks.has(idx) }))
     .sort((a, b) => Number(b.hit) - Number(a.hit) || (b.item.gapPt ?? 0) - (a.item.gapPt ?? 0))
@@ -286,12 +391,13 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
 
   return {
     mode: 'top30',
-    nickname: nickname.trim() || '名無しのZ民',
+    nickname: nickname.trim().slice(0, 14) || '名無しのZ民',
     purity,
     mentalAge,
     deviation,
     scoreCount,
     totalCount,
+    speedBonusPct: 0,
     ...profile,
     kaiwaiName: kaiwai.name,
     kaiwaiEmoji: kaiwai.emoji,
@@ -303,17 +409,20 @@ export function evaluateTop30(checkedRanks: Set<number>, nickname: string): Diag
       label: `#${String(item.rank).padStart(2, '0')} ${item.name}`,
       rightText: hit ? `✓ ${item.genZRate}%` : '—  未体験',
       hit,
+      explanation: item.shortDesc,
     })),
   };
 }
 
+/**
+ * 改ざん防止＆URL短縮のため ch / p / m の3パラメータのみエンコード
+ */
 export function buildChallengeUrl(result: DiagnosisResult): string {
   const url = new URL(window.location.href);
   url.search = '';
-  url.searchParams.set('ch', result.nickname);
+  url.hash = '';
+  url.searchParams.set('ch', result.nickname.slice(0, 14));
   url.searchParams.set('p', String(result.purity));
-  url.searchParams.set('g', result.grade);
-  url.searchParams.set('a', String(result.mentalAge));
   url.searchParams.set('m', result.mode);
   return url.toString();
 }
@@ -321,40 +430,73 @@ export function buildChallengeUrl(result: DiagnosisResult): string {
 export function parseChallengeFromUrl(): ChallengeData | null {
   try {
     const params = new URLSearchParams(window.location.search);
-    const name = params.get('ch');
-    const p = Number(params.get('p'));
-    const grade = params.get('g');
-    const a = Number(params.get('a'));
-    const m = params.get('m') as 'standard' | 'hard' | 'top30' | null;
-    if (!name || Number.isNaN(p) || !grade || Number.isNaN(a)) return null;
+    const rawName = params.get('ch');
+    const rawP = params.get('p');
+    const rawM = params.get('m');
+    if (!rawName || rawName.trim() === '' || rawP === null || rawP.trim() === '') return null;
+    const pNum = Number(rawP);
+    if (!Number.isFinite(pNum)) return null;
+
+    const purity = Math.round(Math.min(100, Math.max(0, pNum)));
+    const mode: PlayMode = rawM === 'hard' || rawM === 'top30' ? rawM : 'standard';
+    const derived = getRankProfile(purity, mode);
+
     return {
-      name: name.slice(0, 16),
-      purity: Math.min(100, Math.max(0, p)),
-      grade: grade.slice(0, 16),
-      mentalAge: Math.min(99, Math.max(10, a)),
-      mode: m === 'hard' || m === 'top30' ? m : 'standard',
+      name: rawName.trim().slice(0, 14),
+      purity,
+      grade: derived.grade,
+      mentalAge: calcMentalAge(purity),
+      mode,
     };
   } catch {
     return null;
   }
 }
 
-export function buildShareText(result: DiagnosisResult): string {
-  const modeLabel =
+/**
+ * X無料枠（280ウェイト文字／URL23ウェイト込み）に確実に収まるシェアテキストを生成
+ * 性別ニュートラル・二重括弧なし・ユーザーの感想余白25文字以上を確保
+ */
+export function buildShareText(result: DiagnosisResult, challenge?: ChallengeData | null): string {
+  const header =
     result.mode === 'hard'
-      ? '【裏・激ムズ】Z世代検定2026'
+      ? '【Z世代検定2026｜裏・激ムズ】'
       : result.mode === 'top30'
-        ? 'Z世代TOP30チェッカー2026'
-        : 'Z世代検定2026';
+        ? '【Z世代検定2026｜TOP30】'
+        : '【Z世代検定2026】';
+
+  if (challenge) {
+    const diff = result.purity - challenge.purity;
+    const vsLine =
+      diff > 0
+        ? `⚔️ ${challenge.name}(${challenge.purity}%)を+${diff}%差で撃破して滅🔥`
+        : diff === 0
+          ? `⚔️ ${challenge.name}(${challenge.purity}%)と完全ドロー！`
+          : `💀 ${challenge.name}(${challenge.purity}%)に${Math.abs(diff)}%差で敗北…`;
+
+    return [
+      header,
+      vsLine,
+      `${result.gradeEmoji} ${result.grade}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
+      `#Z世代検定2026`,
+    ].join('\n');
+  }
+
+  if (result.purity < 32) {
+    return [
+      header,
+      `${result.gradeEmoji} ${result.grade}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
+      `ドパガキ耐性ゼロで滅…😇`,
+      `逆にあなたは何歳だった？👇`,
+      `#Z世代検定2026`,
+    ].join('\n');
+  }
 
   return [
-    `【${modeLabel}】結果発表✨`,
-    `🪪 認定：${result.gradeEmoji} ${result.grade}（${result.title}）`,
-    `📊 Z世代純度：${result.purity}% ／ 脳内年齢：${result.mentalAge}歳（偏差値${result.deviation}）`,
-    `🏷️ 界隈：${result.kaiwaiEmoji} ${result.kaiwaiName}`,
-    `📝 免許条件：${result.licenseCondition}`,
-    ``,
-    `あなたは俺の記録を超えられる？👇`,
-    `#Z世代検定2026 #ドパガキ判定 #Z世代トレンド2026`,
+    header,
+    `${result.gradeEmoji} ${result.grade}（純度${result.purity}%／脳内${result.mentalAge}歳）`,
+    `🏷️ ${result.kaiwaiName}（偏差値${result.deviation}）`,
+    `この記録、超えられる？👇`,
+    `#Z世代検定2026`,
   ].join('\n');
 }

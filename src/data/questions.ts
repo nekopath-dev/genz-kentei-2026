@@ -105,8 +105,8 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     mode: 'standard',
     kind: 'speed',
     axis: 'lifestyle',
-    badge: '⚡ ドパガキ5秒早押し！',
-    prompt: '【5秒以内に答えよ！】総合3位「もっちゅりん」を発売してバズったお店は？',
+    badge: '⚡ ドパガキ7秒早押し！',
+    prompt: '【7秒以内に答えよ！】総合3位「もっちゅりん」を発売してバズったお店は？',
     subPrompt: '集中力が切れる前に即タップ！',
     options: [
       'ミスタードーナツ',
@@ -123,7 +123,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     explanation: 'ミスタードーナツ創業55周年の新食感ドーナツ！ポン・デ・リングを超える“もっちゅり”食感がSNSでバズり、食べ物・飲み物部門の圧倒的1位に。',
     roastCorrect: '反射神経もZ世代！もっちゅりん並ぶために早起きできる人だ。',
     roastWrong: 'ミスドの新伝説「もっちゅりん」を逃すとは…今すぐ買いに行こう！',
-    timeLimitSec: 5,
+    timeLimitSec: 7,
   },
   {
     id: 's5',
@@ -222,8 +222,8 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     mode: 'standard',
     kind: 'speed',
     axis: 'subculture',
-    badge: '⚡ ドパガキ5秒早押し！',
-    prompt: '【5秒以内に答えよ！】ゲーム部門3位『めっちゃカメレオン』はどんな対戦ゲーム？',
+    badge: '⚡ ドパガキ9秒早押し！',
+    prompt: '【9秒以内に答えよ！】ゲーム部門3位『めっちゃカメレオン』はどんな対戦ゲーム？',
     subPrompt: '直感でタップ！迷ったら負け！',
     options: [
       'お絵描きとかくれんぼを組み合わせた対戦ゲーム',
@@ -240,7 +240,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     explanation: 'お絵描き×かくれんぼの爆笑対戦ゲーム！『トモコレ新作』(1位)・『ぽこ あ ポケモン』(2位)とともに「友達と遊んでSNSにスクショ共有しやすいゲーム」が上位を独占しました。',
     roastCorrect: '即答お見事！友達とボイチャ繋いで一生遊んでるタイプでしょ？',
     roastWrong: 'ちなみに「ランダムな国で一生を終える」のはゲーム部門10位の『80億分の1』！',
-    timeLimitSec: 5,
+    timeLimitSec: 9,
   },
   {
     id: 's10',
@@ -387,8 +387,8 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     mode: 'hard',
     kind: 'speed',
     axis: 'tiktok',
-    badge: '⚡ 5秒早押し・音源6位',
-    prompt: '【5秒以内！】TikTok音源部門6位『エアロピクルス』でエアロビを踊っているキャラは？',
+    badge: '⚡ 8秒早押し・音源6位',
+    prompt: '【8秒以内！】TikTok音源部門6位『エアロピクルス』でエアロビを踊っているキャラは？',
     options: [
       'キュウリやニンジンなどの野菜インストラクター',
       '青いパペットの男の子とその友達',
@@ -404,7 +404,7 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
     explanation: 'コメアニメ制作のシュールすぎる楽曲＆アニメ！レトロなエアロビクス風の動きをする野菜インストラクターが頭から離れなくなるとTikTokで中毒者が続出。',
     roastCorrect: '脳内でエアロピクルス流れてるでしょ？完璧すぎる！',
     roastWrong: '野菜がエアロビする世界線、それが2026年のTikTok音源6位です。',
-    timeLimitSec: 5,
+    timeLimitSec: 8,
   },
   {
     id: 'h7',
