@@ -1,7 +1,7 @@
 import { DiagnosisResult } from './scoring';
 import { getTodayDateKey } from '../data/questions';
 
-export type PlayMode = 'standard' | 'hard' | 'daily' | 'top30';
+export type PlayMode = 'standard' | 'hard' | 'daily' | 'survival' | 'top30';
 export type ThemeMode = 'light' | 'dark';
 
 export const DAILY_FREE_PULL_LIMIT = 3;
@@ -27,6 +27,7 @@ export interface CollectionState {
   lastLoginDate: string;
   loginStreak: number;
   dailyQuizCompletedDate: string;
+  bestSurvivalStreak: number;
 }
 
 const KEY_NICKNAME = 'genz2026_nickname';
@@ -157,6 +158,7 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
     lastLoginDate: '',
     loginStreak: 0,
     dailyQuizCompletedDate: '',
+    bestSurvivalStreak: 0,
   };
 
   if (raw) {
@@ -184,6 +186,8 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
         loginStreak: typeof parsed?.loginStreak === 'number' ? parsed.loginStreak : 0,
         dailyQuizCompletedDate:
           typeof parsed?.dailyQuizCompletedDate === 'string' ? parsed.dailyQuizCompletedDate : '',
+        bestSurvivalStreak:
+          typeof parsed?.bestSurvivalStreak === 'number' ? parsed.bestSurvivalStreak : 0,
       };
     } catch {
       // Keep default base

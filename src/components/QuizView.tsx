@@ -4,12 +4,15 @@ import {
   BarChart3,
   CheckCircle2,
   ExternalLink,
+  Flag,
   Flame,
   Globe,
+  Heart,
   Play,
   PlayCircle,
   Sparkles,
   Timer,
+  Trophy,
   XCircle,
   Zap,
 } from 'lucide-react';
@@ -19,8 +22,9 @@ import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
 
 interface QuizViewProps {
   questions: QuizQuestion[];
-  mode: 'standard' | 'hard' | 'daily';
+  mode: 'standard' | 'hard' | 'daily' | 'survival';
   relaxedMode: boolean;
+  bestSurvivalStreak?: number;
   onProgressChange?: (inProgress: boolean) => void;
   onFinish: (records: AnswerRecord[]) => void;
 }
@@ -40,11 +44,13 @@ function shuffleOptions(options: string[]): ShuffledOption[] {
 }
 
 const KEYS = ['A', 'B', 'C', 'D'];
+const SURVIVAL_MAX_LIVES = 3;
 
 export const QuizView: React.FC<QuizViewProps> = ({
   questions,
   mode,
   relaxedMode,
+  bestSurvivalStreak = 0,
   onProgressChange,
   onFinish,
 }) => {
@@ -53,6 +59,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [selectedOrigIdx, setSelectedOrigIdx] = useState<number | null>(null);
   const [timedOut, setTimedOut] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [lives, setLives] = useState(SURVIVAL_MAX_LIVES);
+  const [heartShakeKey, setHeartShakeKey] = useState(0);
+
+  const isSurvival = mode === 'survival';
 
   const [speedStarted, setSpeedStarted] = useState(false);
   const [skipSpeedTimer, setSkipSpeedTimer] = useState(false);
@@ -104,6 +114,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
         setTimedOut(true);
         setAnsweredRemaining(0);
         setStreak(0);
+        if (isSurvival) {
+          setLives((l) => Math.max(0, l - 1));
+          setHeartShakeKey((k) => k + 1);
+        }
         playWrong();
         setRecords((prev) => [
           ...prev,
@@ -113,7 +127,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     }, 60);
 
     return () => window.clearInterval(interval);
-  }, [q, hasSpeedLimit, speedStarted, answered, currentIdx]);
+  }, [q, hasSpeedLimit, speedStarted, answered, currentIdx, isSurvival]);
 
   useEffect(() => {
     if (!answered) return;
@@ -153,7 +167,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 spread: 50,
                 startVelocity: 24,
                 origin: { y: 0.65 },
-                colors: ['#C8FF2E', '#00D4FF', '#FFE600'],
+                colors: ['#4ADEAA', '#FF3B8D', '#FDE68A'],
                 disableForReducedMotion: true,
               });
             })
@@ -162,6 +176,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
       } else {
         playWrong();
         setStreak(0);
+        if (isSurvival) {
+          setLives((l) => Math.max(0, l - 1));
+          setHeartShakeKey((k) => k + 1);
+        }
       }
 
       setRecords((prev) => [
@@ -174,13 +192,15 @@ export const QuizView: React.FC<QuizViewProps> = ({
         },
       ]);
     },
-    [q, answered, currentIdx, hasSpeedLimit, speedStarted]
+    [q, answered, currentIdx, hasSpeedLimit, speedStarted, isSurvival]
   );
+
+  const survivalEnded = isSurvival && answered && lives <= 0;
 
   const handleNext = useCallback(() => {
     if (!answered) return;
     playTap();
-    if (currentIdx + 1 >= questions.length) {
+    if (survivalEnded || currentIdx + 1 >= questions.length) {
       if (finishedRef.current) return;
       finishedRef.current = true;
       onFinish(records);
@@ -195,7 +215,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
     deadlineRef.current = null;
     setCurrentIdx((i) => i + 1);
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [answered, currentIdx, questions.length, onFinish, records]);
+  }, [answered, survivalEnded, currentIdx, questions.length, onFinish, records]);
+
+  const handleRetireSurvival = useCallback(() => {
+    if (!isSurvival || records.length === 0 || finishedRef.current) return;
+    playTap();
+    finishedRef.current = true;
+    onFinish(records);
+  }, [isSurvival, records, onFinish]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -240,60 +267,171 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const displayPrompt = useRelaxedCopy && q.relaxedPrompt ? q.relaxedPrompt : q.prompt;
   const displayBadge = useRelaxedCopy && q.relaxedBadge ? q.relaxedBadge : q.badge;
+  const correctSoFar = records.filter((r) => r.isCorrect).length;
+  const liveBest = Math.max(bestSurvivalStreak, correctSoFar);
+  const survivalStageLabel =
+    currentIdx < 12 ? 'STAGE 1 王道編' : currentIdx < 40 ? 'STAGE 2 SNS編' : 'STAGE 3 深層ミーム編';
   const modeHeaderLabel =
-    mode === 'hard' ? '【裏】激ムズ検定' : mode === 'daily' ? '今日の10問' : 'ガチZ世代検定';
+    mode === 'hard'
+      ? '【裏】激ムズ検定'
+      : mode === 'daily'
+        ? '今日の10問'
+        : mode === 'survival'
+          ? '🔥 Z世代サバイバル'
+          : 'ガチZ世代検定';
 
   return (
-    <div className={`pop-in quiz-layout ${mode === 'hard' ? 'hard-stage' : ''}`}>
-      {/* LEFT COLUMN: Question Stage */}
+    <div className={`pop-in quiz-layout ${mode === 'hard' ? 'hard-stage' : isSurvival ? 'survival-stage' : ''}`}>
+      {/* Question Stage */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
-        {/* Progress & Streak Bar */}
-        <div className="neo-card" style={{ padding: '12px 15px' }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              marginBottom: 8,
-              fontSize: 13,
-              fontWeight: 900,
-            }}
-          >
-            <span className="mono-font">
-              {modeHeaderLabel} Q{currentIdx + 1} / {questions.length}
-            </span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {streak >= 2 && (
-                <span
-                  className="sticker-tag pop-in"
-                  style={{ background: 'var(--pink-btn)', color: '#fff', fontSize: 11.5, padding: '2px 9px' }}
-                >
-                  <Flame size={12} aria-hidden="true" /> {streak}連続正解
+        {/* Progress & Streak Bar (Or Survival Hearts HUD!) */}
+        {isSurvival ? (
+          <div className="neo-card survival-hud-bar" style={{ padding: '13px 16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="mono-font" style={{ fontSize: 13, fontWeight: 900, color: '#4ADEAA' }}>
+                  🔥 Q{currentIdx + 1} / {questions.length}
                 </span>
-              )}
-              <span className="mono-font" style={{ color: 'var(--green-text)' }}>
-                正解 {records.filter((r) => r.isCorrect).length}
-              </span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 900,
+                    background: currentIdx >= 40 ? '#D61F6E' : 'rgba(74,222,170,0.18)',
+                    color: currentIdx >= 40 ? '#FFFFFF' : '#4ADEAA',
+                    border: '1px solid rgba(74,222,170,0.45)',
+                    borderRadius: 999,
+                    padding: '2px 9px',
+                  }}
+                >
+                  {survivalStageLabel}
+                </span>
+              </div>
+
+              {/* 3 Hearts Life Meter */}
+              <div
+                key={heartShakeKey}
+                className={heartShakeKey > 0 ? 'heart-shake' : ''}
+                aria-label={`残りライフ ${lives} / ${SURVIVAL_MAX_LIVES}`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                {Array.from({ length: SURVIVAL_MAX_LIVES }).map((_, i) => {
+                  const alive = i < lives;
+                  return (
+                    <Heart
+                      key={i}
+                      size={20}
+                      fill={alive ? '#FF3B8D' : 'transparent'}
+                      color={alive ? '#FF3B8D' : 'rgba(255,255,255,0.28)'}
+                      strokeWidth={2.5}
+                      aria-hidden="true"
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12.5, fontWeight: 900 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono-font" style={{ color: '#FFFFFF' }}>
+                  突破 <strong style={{ color: '#4ADEAA', fontSize: 16 }}>{correctSoFar}</strong>問
+                </span>
+                {streak >= 2 && (
+                  <span
+                    className="pop-in"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                      background: '#D61F6E',
+                      color: '#FFFFFF',
+                      borderRadius: 999,
+                      padding: '2px 8px',
+                      fontSize: 11,
+                    }}
+                  >
+                    <Flame size={11} aria-hidden="true" /> {streak}連続
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono-font" style={{ color: '#FDE68A', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Trophy size={13} aria-hidden="true" />
+                  BEST {liveBest}問
+                </span>
+                {records.length >= 1 && lives > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRetireSurvival}
+                    style={{
+                      background: 'rgba(255,255,255,0.1)',
+                      color: '#D6EDE5',
+                      border: '1px solid rgba(255,255,255,0.25)',
+                      borderRadius: 999,
+                      padding: '3px 9px',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                    }}
+                  >
+                    <Flag size={11} aria-hidden="true" />
+                    <span>終了して結果へ</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-          <div
-            className="bar-track"
-            role="progressbar"
-            aria-label="クイズ進捗"
-            aria-valuenow={currentIdx + (answered ? 1 : 0)}
-            aria-valuemin={0}
-            aria-valuemax={questions.length}
-            style={{ height: 10 }}
-          >
+        ) : (
+          <div className="neo-card" style={{ padding: '12px 15px' }}>
             <div
-              className="bar-fill"
               style={{
-                width: `${progressPct}%`,
-                background: mode === 'hard' ? '#FF2E93' : 'var(--lime)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 8,
+                fontSize: 13,
+                fontWeight: 900,
               }}
-            />
+            >
+              <span className="mono-font">
+                {modeHeaderLabel} Q{currentIdx + 1} / {questions.length}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {streak >= 2 && (
+                  <span
+                    className="sticker-tag pop-in"
+                    style={{ background: 'var(--pink-btn)', color: '#fff', fontSize: 11.5, padding: '2px 9px' }}
+                  >
+                    <Flame size={12} aria-hidden="true" /> {streak}連続正解
+                  </span>
+                )}
+                <span className="mono-font" style={{ color: 'var(--green-text)' }}>
+                  正解 {correctSoFar}
+                </span>
+              </div>
+            </div>
+            <div
+              className="bar-track"
+              role="progressbar"
+              aria-label="クイズ進捗"
+              aria-valuenow={currentIdx + (answered ? 1 : 0)}
+              aria-valuemin={0}
+              aria-valuemax={questions.length}
+              style={{ height: 10 }}
+            >
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${progressPct}%`,
+                  background: mode === 'hard' ? '#FF3B8D' : 'var(--lime)',
+                }}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Question Card */}
         <section key={q.id} className="neo-card question-enter" style={{ padding: '22px 20px' }}>
@@ -302,17 +440,17 @@ export const QuizView: React.FC<QuizViewProps> = ({
               className="sticker-tag"
               style={{
                 background: hasSpeedLimit
-                  ? '#FFE600'
+                  ? '#FDE68A'
                   : mode === 'hard'
                     ? 'var(--pink-btn)'
                     : 'var(--lime)',
-                color: mode === 'hard' && !hasSpeedLimit ? '#FFFFFF' : '#141414',
+                color: mode === 'hard' && !hasSpeedLimit ? '#FFFFFF' : '#121A18',
               }}
             >
               {hasSpeedLimit && <Zap size={12} aria-hidden="true" />}
               {displayBadge}
             </span>
-            <span className="sticker-tag" style={{ background: '#FFFFFF', color: '#141414', fontSize: 11.5 }}>
+            <span className="sticker-tag" style={{ background: '#FFFFFF', color: '#121A18', fontSize: 11.5 }}>
               {q.rankLabel}
             </span>
           </div>
@@ -320,20 +458,20 @@ export const QuizView: React.FC<QuizViewProps> = ({
           {hasSpeedLimit && !speedStarted ? (
             <div
               style={{
-                background: '#141414',
+                background: '#121A18',
                 color: '#FFFFFF',
                 borderRadius: 18,
                 padding: '26px 18px',
                 textAlign: 'center',
                 marginTop: 6,
-                border: '2px solid rgba(255,255,255,0.16)',
+                border: '2px solid rgba(74,222,170,0.28)',
               }}
             >
               <div
                 className="mono-font"
                 style={{
                   display: 'inline-block',
-                  background: '#FF2E93',
+                  background: '#D61F6E',
                   color: '#FFFFFF',
                   fontSize: 11.5,
                   fontWeight: 900,
@@ -342,18 +480,18 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   marginBottom: 10,
                 }}
               >
-                FINAL Q{currentIdx + 1} / {questions.length}
+                {isSurvival ? `SPEED BOSS Q${currentIdx + 1}` : `FINAL Q${currentIdx + 1} / ${questions.length}`}
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
-                <Timer size={34} color="#FFE600" aria-hidden="true" />
+                <Timer size={34} color="#FDE68A" aria-hidden="true" />
               </div>
-              <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 21, color: '#C8FF2E' }}>
-                ラスト1問・早押しボーナス！
+              <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 21, color: '#4ADEAA' }}>
+                {isSurvival ? '早押しボス問題！' : 'ラスト1問・早押しボーナス！'}
               </h1>
-              <p style={{ margin: '0 0 18px', fontSize: 13.5, lineHeight: 1.65, fontWeight: 700, color: '#EAEAEA' }}>
-                最後の1問だけ制限時間 <strong className="mono-font" style={{ color: '#FFE600', fontSize: 16 }}>{q.timeLimitSec}秒</strong>！
+              <p style={{ margin: '0 0 18px', fontSize: 13.5, lineHeight: 1.65, fontWeight: 700, color: '#D6EDE5' }}>
+                この問題だけ制限時間 <strong className="mono-font" style={{ color: '#FDE68A', fontSize: 16 }}>{q.timeLimitSec}秒</strong>！
                 <br />
-                ボタンを押すと問題が出てカウント開始します（素早く正解で <strong>+2%</strong>）
+                ボタンを押すと問題が出てカウント開始します（素早く正解でボーナス！）
               </p>
               <button
                 type="button"
@@ -394,7 +532,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 <div
                   className={urgent ? 'pulse-urgent' : ''}
                   style={{
-                    background: answered ? (timedOut ? '#B8005A' : '#141414') : urgent ? '#B8005A' : '#141414',
+                    background: answered ? (timedOut ? '#BE185D' : '#121A18') : urgent ? '#BE185D' : '#121A18',
                     color: '#FFFFFF',
                     borderRadius: 14,
                     padding: '9px 12px',
@@ -421,7 +559,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                             : '早押し回答完了'
                         : '残り時間'}
                     </span>
-                    <span className="mono-font" style={{ fontSize: 16, color: urgent ? '#FFFFFF' : '#C8FF2E' }}>
+                    <span className="mono-font" style={{ fontSize: 16, color: urgent ? '#FFFFFF' : '#4ADEAA' }}>
                       {answered
                         ? timedOut
                           ? '0.0s'
@@ -429,12 +567,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
                         : `${(timeLeft ?? q.timeLimitSec ?? 0).toFixed(1)}s`}
                     </span>
                   </div>
-                  <div className="bar-track" style={{ height: 8, background: '#333' }}>
+                  <div className="bar-track" style={{ height: 8, background: '#263833' }}>
                     <div
                       className="bar-fill"
                       style={{
                         width: `${(((answered ? answeredRemaining ?? 0 : timeLeft ?? 0) / (q.timeLimitSec ?? 1)) * 100)}%`,
-                        background: urgent ? '#FFE600' : '#C8FF2E',
+                        background: urgent ? '#FDE68A' : '#4ADEAA',
                         transition: 'width 0.08s linear',
                       }}
                     />
@@ -476,7 +614,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                         className="option-key"
                         style={
                           answered && isThisCorrect
-                            ? { background: '#007A33', color: '#fff', borderColor: '#007A33' }
+                            ? { background: '#047857', color: '#fff', borderColor: '#047857' }
                             : answered && isThisSelected
                               ? { background: 'var(--pink-btn)', color: '#fff', borderColor: 'var(--pink-btn)' }
                               : undefined
@@ -489,9 +627,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
                         <span
                           className="option-result-badge"
                           style={{
-                            color: '#007A33',
+                            color: '#047857',
                             background: '#FFFFFF',
-                            border: '1.5px solid #007A33',
+                            border: '1.5px solid #047857',
                           }}
                         >
                           ✓ 正解
@@ -501,9 +639,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
                         <span
                           className="option-result-badge"
                           style={{
-                            color: '#C80064',
+                            color: '#D61F6E',
                             background: '#FFFFFF',
-                            border: '1.5px solid #C80064',
+                            border: '1.5px solid #D61F6E',
                           }}
                         >
                           ✕ 選択
@@ -522,21 +660,31 @@ export const QuizView: React.FC<QuizViewProps> = ({
       {answered && (
         <div ref={feedbackRef} aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <section className="neo-card feedback-reveal">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                {isCorrectNow ? (
-                  <CheckCircle2 size={24} color="#00A846" strokeWidth={2.8} aria-hidden="true" />
-                ) : (
-                  <XCircle size={24} color="#FF2E93" strokeWidth={2.8} aria-hidden="true" />
-                )}
-                <div style={{ fontSize: 18, fontWeight: 900 }}>
-                  {timedOut ? 'タイムアップ！' : isCorrectNow ? '正解！！' : '不正解…！'}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {isCorrectNow ? (
+                    <CheckCircle2 size={24} color="#10B981" strokeWidth={2.8} aria-hidden="true" />
+                  ) : (
+                    <XCircle size={24} color="#FF3B8D" strokeWidth={2.8} aria-hidden="true" />
+                  )}
+                  <div style={{ fontSize: 18, fontWeight: 900 }}>
+                    {survivalEnded
+                      ? '💔 ライフ0！サバイバル終了'
+                      : timedOut
+                        ? 'タイムアップ！'
+                        : isCorrectNow
+                          ? '正解！！'
+                          : isSurvival
+                            ? `不正解…！（残りライフ ${lives}）`
+                            : '不正解…！'}
+                  </div>
                 </div>
               </div>
 
               <div
                 style={{
-                  background: '#141414',
-                  color: isCorrectNow ? '#C8FF2E' : '#FFE600',
+                  background: '#121A18',
+                  color: isCorrectNow ? '#4ADEAA' : '#FDE68A',
                   borderRadius: 12,
                   padding: '9px 12px',
                   fontSize: 13.5,
@@ -624,7 +772,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                         <span className="mono-font" style={{ color: 'var(--green-text)' }}>{q.genZRate}%</span>
                       </div>
                       <div className="bar-track" style={{ height: 10 }}>
-                        <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate * 2)}%`, background: '#00C853' }} />
+                        <div className="bar-fill" style={{ width: `${Math.min(100, q.genZRate * 2)}%`, background: '#10B981' }} />
                       </div>
                     </div>
                     <div>
@@ -667,11 +815,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
             </section>
 
             <div className="sticky-cta" style={{ marginTop: 0 }}>
-              <button type="button" className="neo-btn" onClick={handleNext}>
+              <button
+                type="button"
+                className={`neo-btn ${survivalEnded ? 'neo-btn-pink' : ''}`}
+                onClick={handleNext}
+              >
                 <span>
-                  {currentIdx + 1 >= questions.length
-                    ? '結果とカードを見る！'
-                    : `次の問題へ（Q${currentIdx + 2}/${questions.length}）`}
+                  {survivalEnded
+                    ? `🔥 ${correctSoFar}問突破の結果＆カードを見る！`
+                    : currentIdx + 1 >= questions.length
+                      ? '結果とカードを見る！'
+                      : isSurvival
+                        ? `次の問題へ（Q${currentIdx + 2}・残り❤️${lives}）`
+                        : `次の問題へ（Q${currentIdx + 2}/${questions.length}）`}
                 </span>
                 <ArrowRight size={19} aria-hidden="true" />
               </button>

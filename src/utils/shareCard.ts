@@ -373,9 +373,9 @@ function getLicenseBandGradient(
     grad.addColorStop(0.55, '#00B8FF');
     grad.addColorStop(1, '#4D7CFE');
   } else if (tier === 'green') {
-    grad.addColorStop(0, '#C8FF2E');
-    grad.addColorStop(0.5, '#72F194');
-    grad.addColorStop(1, '#00C853');
+    grad.addColorStop(0, '#6EE7B7');
+    grad.addColorStop(0.5, '#4ADEAA');
+    grad.addColorStop(1, '#10B981');
   } else {
     grad.addColorStop(0, '#D8B4FE');
     grad.addColorStop(0.5, '#A78BFA');
@@ -412,26 +412,26 @@ export async function renderLicenseCardAsset(
   const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
   const fontMono = '"JetBrains Mono", monospace';
 
-  // Outer backdrop (Upgrades to rainbow foil if LR card equipped, gold foil if UR!)
+  // Outer backdrop (Plan 2 Mint-Core x Cherry Pink! Upgrades to rainbow foil if LR, gold foil if UR!)
   if (equippedCard?.rarity === 'LR') {
     const holo = ctx.createLinearGradient(0, 0, W, H);
-    holo.addColorStop(0, '#FF2E93');
-    holo.addColorStop(0.35, '#FFE600');
-    holo.addColorStop(0.68, '#C8FF2E');
-    holo.addColorStop(1, '#00D4FF');
+    holo.addColorStop(0, '#FF3B8D');
+    holo.addColorStop(0.35, '#FDE68A');
+    holo.addColorStop(0.68, '#4ADEAA');
+    holo.addColorStop(1, '#67E8F9');
     ctx.fillStyle = holo;
     ctx.fillRect(0, 0, W, H);
   } else if (equippedCard?.rarity === 'UR') {
     const gold = ctx.createLinearGradient(0, 0, W, H);
-    gold.addColorStop(0, '#FFE600');
-    gold.addColorStop(0.5, '#FFB800');
-    gold.addColorStop(1, '#FFF3A1');
+    gold.addColorStop(0, '#FDE68A');
+    gold.addColorStop(0.5, '#FBBF24');
+    gold.addColorStop(1, '#FEF3C7');
     ctx.fillStyle = gold;
     ctx.fillRect(0, 0, W, H);
   } else {
-    ctx.fillStyle = '#FAFAF5';
+    ctx.fillStyle = '#E8FAF3';
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = 'rgba(20, 20, 20, 0.05)';
+    ctx.strokeStyle = 'rgba(18, 26, 24, 0.055)';
     ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 30) {
       ctx.beginPath();
@@ -452,7 +452,7 @@ export async function renderLicenseCardAsset(
   const cardW = W - pad * 2;
   const cardH = H - pad * 2;
 
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   roundRect(ctx, pad + 10, pad + 10, cardW, cardH, 28);
   ctx.fill();
 
@@ -460,7 +460,7 @@ export async function renderLicenseCardAsset(
   roundRect(ctx, pad, pad, cardW, cardH, 28);
   ctx.fill();
   ctx.lineWidth = 5;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = '#121A18';
   ctx.stroke();
 
   // Header band strictly clipped inside card corners
@@ -497,35 +497,38 @@ export async function renderLicenseCardAsset(
   // Tier Pill (clamped radius = height / 2 = 20!)
   const { stars } = getLevelTitleAndStars(level);
   const starStr = stars > 0 ? ' ' + '★'.repeat(stars) : '';
+  const isSurvival = result.mode === 'survival';
   const tierText =
-    challenge
-      ? result.purity > challenge.purity
-        ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利!`
-        : result.purity === challenge.purity
-          ? `⚔️ ${challenge.name}と完全ドロー!`
-          : `💀 ${challenge.name}に-${challenge.purity - result.purity}%敗北`
-      : result.licenseTier === 'gold'
-        ? `★ 優良ゴールド免許${starStr}`
-        : `${result.licenseTierLabel}${starStr}`;
+    isSurvival
+      ? `🔥 SURVIVAL ${result.survivalStreak ?? result.scoreCount}問突破！`
+      : challenge
+        ? result.purity > challenge.purity
+          ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利!`
+          : result.purity === challenge.purity
+            ? `⚔️ ${challenge.name}と完全ドロー!`
+            : `💀 ${challenge.name}に-${challenge.purity - result.purity}%敗北`
+        : result.licenseTier === 'gold'
+          ? `★ 優良ゴールド免許${starStr}`
+          : `${result.licenseTierLabel}${starStr}`;
 
   ctx.font = `900 17px ${fontSans}`;
   const tierW = Math.min(350, ctx.measureText(tierText).width + 34);
-  ctx.fillStyle = challenge ? '#C80064' : result.licenseTier === 'gold' ? '#141414' : '#FFFFFF';
+  ctx.fillStyle = isSurvival || challenge ? '#D61F6E' : result.licenseTier === 'gold' ? '#121A18' : '#FFFFFF';
   roundRect(ctx, pad + 334, pad + 26, tierW, 40, 20);
   ctx.fill();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = '#121A18';
   ctx.stroke();
-  ctx.fillStyle = challenge ? '#FFFFFF' : result.licenseTier === 'gold' ? '#FFE600' : '#141414';
+  ctx.fillStyle = isSurvival || challenge ? '#FFFFFF' : result.licenseTier === 'gold' ? '#4ADEAA' : '#121A18';
   ctx.textAlign = 'center';
   drawFittedText(ctx, tierText, pad + 334 + tierW / 2, pad + 52, tierW - 18, 17, 13, '900', fontSans);
 
   // Right level + type serial code
   const serialText = `LV.${String(level).padStart(2, '0')}  TYPE:${result.archetype.code}`;
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   roundRect(ctx, W - pad - 266, pad + 24, 238, 44, 12);
   ctx.fill();
-  ctx.fillStyle = '#C8FF2E';
+  ctx.fillStyle = '#4ADEAA';
   ctx.font = `800 17px ${fontMono}`;
   ctx.fillText(serialText, W - pad - 147, pad + 52);
   ctx.textAlign = 'left';
@@ -536,11 +539,11 @@ export async function renderLicenseCardAsset(
   const photoW = 286;
   const photoH = 382;
 
-  ctx.fillStyle = '#FFF9E8';
+  ctx.fillStyle = '#F2FBF7';
   roundRect(ctx, leftX, contentY, photoW, photoH, 22);
   ctx.fill();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = '#121A18';
   ctx.stroke();
 
   // Mascot portrait
@@ -658,15 +661,15 @@ export async function renderLicenseCardAsset(
   drawFittedText(ctx, result.grade, gradeX + gradeW / 2, contentY + 28, gradeW - 20, 19, 14, '900', fontSans);
 
   const passX = gradeX + gradeW + 12;
-  const passW = Math.min(180, rightX + rightW - passX);
-  ctx.fillStyle = result.passed ? '#007A33' : '#141414';
+  const passW = Math.min(190, rightX + rightW - passX);
+  ctx.fillStyle = isSurvival ? '#D61F6E' : result.passed ? '#047857' : '#121A18';
   roundRect(ctx, passX, contentY, passW, 42, 21);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = result.passed ? '#FFFFFF' : '#FFE600';
+  ctx.fillStyle = isSurvival || result.passed ? '#FFFFFF' : '#FDE68A';
   drawFittedText(
     ctx,
-    result.passed ? '🎉 検定 合格' : '💀 検定 不合格',
+    isSurvival ? `🔥 ${result.survivalStreak ?? result.scoreCount}問突破` : result.passed ? '🎉 検定 合格' : '💀 検定 不合格',
     passX + passW / 2,
     contentY + 28,
     passW - 18,
@@ -678,22 +681,28 @@ export async function renderLicenseCardAsset(
   ctx.textAlign = 'left';
 
   // Row 2: Huge Archetype Title + Tagline
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   drawFittedText(ctx, result.archetype.name, rightX, contentY + 102, rightW, 46, 28, '400', fontDisplay);
 
-  ctx.fillStyle = '#C80064';
+  ctx.fillStyle = '#BE185D';
   drawFittedText(ctx, formatTagline(result.archetype.tagline), rightX, contentY + 136, rightW, 19, 14, '900', fontSans);
 
-  // Row 3: 3 Big KPI Boxes (Purity / Deviation / Trend Style)
+  // Row 3: 3 Big KPI Boxes (Survival shows Cleared / Max Combo / Best!)
   const kpiY = contentY + 158;
   const kpiGap = 14;
   const kpiW = (rightW - kpiGap * 2) / 3;
   const kpiH = 104;
-  const kpis = [
-    { label: 'Z世代純度', val: `${result.purity}%`, bg: '#141414', fg: '#C8FF2E', lfg: '#FFFFFF', isMono: true },
-    { label: 'Z世代偏差値', val: `${result.deviation}`, bg: '#FFE600', fg: '#141414', lfg: '#141414', isMono: true },
-    { label: 'トレンド体感', val: result.trendEraLabel, bg: '#E0FAFF', fg: '#141414', lfg: '#141414', isMono: false },
-  ];
+  const kpis = isSurvival
+    ? [
+        { label: '突破問題数', val: `${result.survivalStreak ?? result.scoreCount}問`, bg: '#121A18', fg: '#4ADEAA', lfg: '#FFFFFF', isMono: true },
+        { label: '最大連続正解', val: `${result.maxCombo ?? result.scoreCount}連`, bg: '#FDE68A', fg: '#121A18', lfg: '#121A18', isMono: true },
+        { label: '自己ベスト', val: `${result.survivalBest ?? result.scoreCount}問`, bg: '#E0F7FA', fg: '#BE185D', lfg: '#121A18', isMono: true },
+      ]
+    : [
+        { label: 'Z世代純度', val: `${result.purity}%`, bg: '#121A18', fg: '#4ADEAA', lfg: '#FFFFFF', isMono: true },
+        { label: 'Z世代偏差値', val: `${result.deviation}`, bg: '#FDE68A', fg: '#121A18', lfg: '#121A18', isMono: true },
+        { label: 'トレンド体感', val: result.trendEraLabel, bg: '#E0F7FA', fg: '#121A18', lfg: '#121A18', isMono: false },
+      ];
 
   kpis.forEach((k, idx) => {
     const kx = rightX + idx * (kpiW + kpiGap);
@@ -729,14 +738,14 @@ export async function renderLicenseCardAsset(
   const qrSize = 102;
   const condW = rightW - qrSize - 16;
 
-  ctx.fillStyle = '#F6F5EE';
+  ctx.fillStyle = '#EDF9F4';
   roundRect(ctx, rightX, condY, condW, qrSize, 16);
   ctx.fill();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = '#121A18';
   ctx.stroke();
 
-  ctx.fillStyle = '#C80064';
+  ctx.fillStyle = '#BE185D';
   ctx.font = `900 15px ${fontSans}`;
   ctx.fillText('▼ 免許の条件等', rightX + 16, condY + 28);
 
@@ -1497,21 +1506,26 @@ export async function renderStoryCardAsset(
   const fontMono = '"JetBrains Mono", monospace';
   const arch = result.archetype;
 
-  // 1. Vibrant Story Backdrop (Safe-zone outer canvas)
+  // 1. Vibrant Mint-Core x Cherry Pink Story Backdrop (Safe-zone outer canvas)
+  const isSurvival = result.mode === 'survival';
   const foil = ctx.createLinearGradient(0, 0, W, H);
   if (equippedCard?.rarity === 'LR') {
-    foil.addColorStop(0, '#FF2E93');
-    foil.addColorStop(0.35, '#FFE600');
-    foil.addColorStop(0.68, '#C8FF2E');
-    foil.addColorStop(1, '#00D4FF');
+    foil.addColorStop(0, '#FF3B8D');
+    foil.addColorStop(0.35, '#FDE68A');
+    foil.addColorStop(0.68, '#4ADEAA');
+    foil.addColorStop(1, '#67E8F9');
   } else if (equippedCard?.rarity === 'UR') {
-    foil.addColorStop(0, '#FFE600');
-    foil.addColorStop(0.5, '#FFB800');
+    foil.addColorStop(0, '#FDE68A');
+    foil.addColorStop(0.5, '#FBBF24');
     foil.addColorStop(1, '#FF5EA8');
+  } else if (isSurvival) {
+    foil.addColorStop(0, '#121A18');
+    foil.addColorStop(0.5, '#D61F6E');
+    foil.addColorStop(1, '#4ADEAA');
   } else {
-    foil.addColorStop(0, arch.primaryColor);
-    foil.addColorStop(0.55, arch.accentColor);
-    foil.addColorStop(1, '#00D4FF');
+    foil.addColorStop(0, '#4ADEAA');
+    foil.addColorStop(0.55, '#6EE7B7');
+    foil.addColorStop(1, '#FF3B8D');
   }
   ctx.fillStyle = foil;
   ctx.fillRect(0, 0, W, H);
@@ -1535,37 +1549,39 @@ export async function renderStoryCardAsset(
   const cardH = 1490;
   const cx = W / 2;
 
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   roundRect(ctx, cardX + 14, cardY + 14, cardW, cardH, 38);
   ctx.fill();
 
-  ctx.fillStyle = '#FFFDF5';
+  ctx.fillStyle = '#F7FDFB';
   roundRect(ctx, cardX, cardY, cardW, cardH, 38);
   ctx.fill();
   ctx.lineWidth = 6;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = '#121A18';
   ctx.stroke();
 
   // Top Header Bar inside card
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   roundRect(ctx, cardX + 28, cardY + 28, cardW - 56, 72, 20);
   ctx.fill();
 
-  ctx.fillStyle = '#C8FF2E';
+  ctx.fillStyle = '#4ADEAA';
   ctx.font = `800 22px ${fontMono}`;
   ctx.textAlign = 'left';
-  ctx.fillText('Z世代検定 2026 // STORY', cardX + 52, cardY + 72);
+  ctx.fillText(isSurvival ? 'Z世代サバイバル 2026 // STORY' : 'Z世代検定 2026 // STORY', cardX + 52, cardY + 72);
 
-  const rightHeaderLabel = challenge
-    ? result.purity > challenge.purity
-      ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利`
-      : result.purity === challenge.purity
-        ? `⚔️ ${challenge.name}とドロー`
-        : `💀 ${challenge.name}に-${challenge.purity - result.purity}%`
-    : `LV.${String(level).padStart(2, '0')}  ${result.gradeEmoji} ${result.grade}`;
+  const rightHeaderLabel = isSurvival
+    ? `🔥 ${result.survivalStreak ?? result.scoreCount}問突破！ (LV.${String(level).padStart(2, '0')})`
+    : challenge
+      ? result.purity > challenge.purity
+        ? `⚔️ ${challenge.name}に+${result.purity - challenge.purity}%勝利`
+        : result.purity === challenge.purity
+          ? `⚔️ ${challenge.name}とドロー`
+          : `💀 ${challenge.name}に-${challenge.purity - result.purity}%`
+      : `LV.${String(level).padStart(2, '0')}  ${result.gradeEmoji} ${result.grade}`;
 
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#FFE600';
+  ctx.fillStyle = isSurvival ? '#FF5EA8' : '#FDE68A';
   drawFittedText(ctx, rightHeaderLabel, cardX + cardW - 52, cardY + 72, 410, 22, 16, '900', fontSans);
   ctx.textAlign = 'left';
 
@@ -1575,22 +1591,22 @@ export async function renderStoryCardAsset(
   // Code + Level Pill right under mascot
   const codePillW = 310;
   const codePillH = 52;
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   roundRect(ctx, cx - codePillW / 2, cardY + 362, codePillW, codePillH, 26);
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#FFFFFF';
   ctx.stroke();
-  ctx.fillStyle = '#FFE600';
+  ctx.fillStyle = '#4ADEAA';
   ctx.font = `800 28px ${fontMono}`;
   ctx.textAlign = 'center';
   ctx.fillText(`${arch.code}  /  LV.${String(level).padStart(2, '0')}`, cx, cardY + 398);
 
   // Archetype Name & Tagline
-  ctx.fillStyle = '#141414';
+  ctx.fillStyle = '#121A18';
   drawFittedText(ctx, arch.name, cx, cardY + 480, cardW - 84, 54, 34, '400', fontDisplay);
 
-  ctx.fillStyle = '#C80064';
+  ctx.fillStyle = '#BE185D';
   drawFittedText(ctx, formatTagline(arch.tagline), cx, cardY + 526, cardW - 88, 24, 17, '900', fontSans);
 
   let yCursor = cardY + 556;
@@ -1600,15 +1616,15 @@ export async function renderStoryCardAsset(
     const eqW = cardW - 140;
     const eqH = 48;
     const eqGrad = ctx.createLinearGradient(cx - eqW / 2, yCursor, cx + eqW / 2, yCursor + eqH);
-    eqGrad.addColorStop(0, '#FFE600');
-    eqGrad.addColorStop(1, '#C8FF2E');
+    eqGrad.addColorStop(0, '#FDE68A');
+    eqGrad.addColorStop(1, '#4ADEAA');
     ctx.fillStyle = eqGrad;
     roundRect(ctx, cx - eqW / 2, yCursor, eqW, eqH, 24);
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#141414';
+    ctx.strokeStyle = '#121A18';
     ctx.stroke();
-    ctx.fillStyle = '#141414';
+    ctx.fillStyle = '#121A18';
     drawFittedText(
       ctx,
       `${equippedCard.emoji} ★推し装備：[${equippedCard.rarity}] ${equippedCard.item.name}`,
@@ -1623,17 +1639,23 @@ export async function renderStoryCardAsset(
     yCursor += 66;
   }
 
-  // 4. 3 Big KPI Boxes
+  // 4. 3 Big KPI Boxes (Survival shows Cleared / Max Combo / Best!)
   const innerX = cardX + 36;
   const innerW = cardW - 72;
   const kpiGap = 16;
   const kpiW = (innerW - kpiGap * 2) / 3;
   const kpiH = 114;
-  const kpis = [
-    { label: 'Z世代純度', val: `${result.purity}%`, bg: '#141414', fg: '#C8FF2E', lfg: '#FFFFFF', isMono: true },
-    { label: 'Z世代偏差値', val: `${result.deviation}`, bg: '#FFE600', fg: '#141414', lfg: '#141414', isMono: true },
-    { label: 'トレンド感', val: result.trendEraLabel, bg: '#E0FAFF', fg: '#141414', lfg: '#141414', isMono: false },
-  ];
+  const kpis = isSurvival
+    ? [
+        { label: '突破問題数', val: `${result.survivalStreak ?? result.scoreCount}問`, bg: '#121A18', fg: '#4ADEAA', lfg: '#FFFFFF', isMono: true },
+        { label: '最大連続', val: `${result.maxCombo ?? result.scoreCount}連`, bg: '#FDE68A', fg: '#121A18', lfg: '#121A18', isMono: true },
+        { label: '自己ベスト', val: `${result.survivalBest ?? result.scoreCount}問`, bg: '#E0F7FA', fg: '#BE185D', lfg: '#121A18', isMono: true },
+      ]
+    : [
+        { label: 'Z世代純度', val: `${result.purity}%`, bg: '#121A18', fg: '#4ADEAA', lfg: '#FFFFFF', isMono: true },
+        { label: 'Z世代偏差値', val: `${result.deviation}`, bg: '#FDE68A', fg: '#121A18', lfg: '#121A18', isMono: true },
+        { label: 'トレンド感', val: result.trendEraLabel, bg: '#E0F7FA', fg: '#121A18', lfg: '#121A18', isMono: false },
+      ];
 
   kpis.forEach((st, i) => {
     const sx = innerX + i * (kpiW + kpiGap);
@@ -1728,17 +1750,24 @@ export async function renderStoryCardAsset(
 
   // 6. Baton-Relay Mention Box (Designed so users place Instagram @mention sticker right here!)
   const mentionY = yCursor + panelH + 18;
-  ctx.fillStyle = '#FFF3B0';
+  ctx.fillStyle = '#E8FAF3';
   roundRect(ctx, innerX, mentionY, innerW, mentionBoxH, 20);
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = '#121A18';
   ctx.stroke();
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#C80064';
+  ctx.fillStyle = '#BE185D';
   ctx.font = `900 22px ${fontSans}`;
-  ctx.fillText('⚔️ 次に挑戦してほしい友達をメンション ▶ @______________', cx, mentionY + 50, innerW - 32);
+  ctx.fillText(
+    isSurvival
+      ? '🔥 この突破記録を超えてほしい友達 ▶ @______________'
+      : '⚔️ 次に挑戦してほしい友達をメンション ▶ @______________',
+    cx,
+    mentionY + 50,
+    innerW - 32
+  );
 
   // 7. Bottom Row: Player Info + Real Scannable QR!
   const footY = cardY + cardH - 140;

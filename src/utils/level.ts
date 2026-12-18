@@ -140,6 +140,22 @@ export function calcQuizXpGain(
     (r) => r.isCorrect && r.question.timeLimitSec && typeof r.timeRemaining === 'number' && r.timeRemaining >= 2.5
   );
 
+  if (mode === 'survival') {
+    const base = 50;
+    const correct = correctCount * 14;
+    const freshBonus = Math.min(20, Math.max(0, freshQuestionCount)) * 4;
+    const speedBonus = hasSpeedBonus ? 30 : 0;
+    const modeBonus = correctCount >= 10 ? 45 : 20;
+    return {
+      total: base + correct + freshBonus + speedBonus + modeBonus,
+      base,
+      correct,
+      freshBonus,
+      speedBonus,
+      modeBonus,
+    };
+  }
+
   const base = 60;
   const correct = correctCount * 18;
   const freshBonus = Math.min(10, Math.max(0, freshQuestionCount)) * 5;

@@ -7,6 +7,7 @@ import {
   Dices,
   Download,
   ExternalLink,
+  Flame,
   Maximize2,
   MessageCircle,
   PackageOpen,
@@ -59,6 +60,7 @@ interface ResultViewProps {
   onEquipCard: (cardId: string | null) => void;
   onReplaySameMode: () => void;
   onRetryHome: () => void;
+  onTrySurvival: () => void;
   onTryHard: () => void;
   onTrySameChallengeMode: (mode: ChallengeData['mode']) => void;
   onOpenGacha: () => void;
@@ -81,6 +83,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   onEquipCard,
   onReplaySameMode,
   onRetryHome,
+  onTrySurvival,
   onTryHard,
   onTrySameChallengeMode,
   onOpenGacha,
@@ -147,7 +150,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 particleCount: result.purity >= 90 || lastXpEvent?.leveledUp ? 95 : 65,
                 spread: 74,
                 origin: { y: 0.55 },
-                colors: ['#FFE600', '#C8FF2E', '#FF2E93', '#00D4FF'],
+                colors: ['#4ADEAA', '#FF3B8D', '#FDE68A', '#10B981'],
                 disableForReducedMotion: true,
               });
             })
@@ -323,7 +326,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   if (revealing) {
     return (
       <section className="neo-card pop-in" style={{ textAlign: 'center', padding: '52px 20px' }}>
-        <Sparkles size={40} color="#C80064" style={{ marginBottom: 10 }} aria-hidden="true" />
+        <Sparkles size={40} color="#D61F6E" style={{ marginBottom: 10 }} aria-hidden="true" />
         <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 22 }}>
           結果カードを発行中…
         </h1>
@@ -377,11 +380,31 @@ export const ResultView: React.FC<ResultViewProps> = ({
             <span
               className="sticker-tag"
               style={{
-                background: result.passed ? '#007A33' : '#141414',
-                color: result.passed ? '#FFFFFF' : '#FFE600',
+                background:
+                  result.mode === 'survival'
+                    ? result.isNewSurvivalBest
+                      ? '#D61F6E'
+                      : '#121A18'
+                    : result.passed
+                      ? '#047857'
+                      : '#121A18',
+                color:
+                  result.mode === 'survival'
+                    ? result.isNewSurvivalBest
+                      ? '#FFFFFF'
+                      : '#4ADEAA'
+                    : result.passed
+                      ? '#FFFFFF'
+                      : '#FDE68A',
               }}
             >
-              {result.passed ? '検定 合格' : '検定 不合格'}
+              {result.mode === 'survival'
+                ? result.isNewSurvivalBest
+                  ? '🏆 自己ベスト更新！'
+                  : `🔥 サバイバル ${result.survivalStreak ?? result.scoreCount}問突破`
+                : result.passed
+                  ? '検定 合格'
+                  : '検定 不合格'}
             </span>
             <span
               className="sticker-tag mono-font"
@@ -407,26 +430,49 @@ export const ResultView: React.FC<ResultViewProps> = ({
             {result.viralHook}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-            <div style={{ background: '#141414', color: '#FFFFFF', borderRadius: 14, padding: '11px 6px', border: '2px solid #141414' }}>
-              <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>Z世代純度</div>
-              <div className="mono-font" style={{ fontSize: 'clamp(1.5rem, 5vw, 1.95rem)', fontWeight: 900, color: '#C8FF2E', lineHeight: 1.15 }}>
-                {dispPurity}%
+          {result.mode === 'survival' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              <div style={{ background: '#121A18', color: '#FFFFFF', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>突破問題数</div>
+                <div className="mono-font" style={{ fontSize: 'clamp(1.45rem, 5vw, 1.9rem)', fontWeight: 900, color: '#4ADEAA', lineHeight: 1.15 }}>
+                  {result.survivalStreak ?? result.scoreCount}問
+                </div>
+              </div>
+              <div style={{ background: '#FDE68A', color: '#121A18', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
+                <div style={{ fontSize: 11, fontWeight: 800 }}>最大連続正解</div>
+                <div className="mono-font" style={{ fontSize: 'clamp(1.45rem, 5vw, 1.9rem)', fontWeight: 900, lineHeight: 1.15 }}>
+                  {result.maxCombo ?? result.scoreCount}連
+                </div>
+              </div>
+              <div style={{ background: '#E0F7FA', color: '#121A18', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
+                <div style={{ fontSize: 11, fontWeight: 800 }}>自己ベスト</div>
+                <div className="mono-font" style={{ fontSize: 'clamp(1.45rem, 5vw, 1.9rem)', fontWeight: 900, color: '#BE185D', lineHeight: 1.15 }}>
+                  {result.survivalBest ?? collection.bestSurvivalStreak}問
+                </div>
               </div>
             </div>
-            <div style={{ background: '#FFE600', color: '#141414', borderRadius: 14, padding: '11px 6px', border: '2px solid #141414' }}>
-              <div style={{ fontSize: 11, fontWeight: 800 }}>Z世代偏差値</div>
-              <div className="mono-font" style={{ fontSize: 'clamp(1.5rem, 5vw, 1.95rem)', fontWeight: 900, lineHeight: 1.15 }}>
-                {dispDev}
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+              <div style={{ background: '#121A18', color: '#FFFFFF', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>Z世代純度</div>
+                <div className="mono-font" style={{ fontSize: 'clamp(1.5rem, 5vw, 1.95rem)', fontWeight: 900, color: '#4ADEAA', lineHeight: 1.15 }}>
+                  {dispPurity}%
+                </div>
+              </div>
+              <div style={{ background: '#FDE68A', color: '#121A18', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
+                <div style={{ fontSize: 11, fontWeight: 800 }}>Z世代偏差値</div>
+                <div className="mono-font" style={{ fontSize: 'clamp(1.5rem, 5vw, 1.95rem)', fontWeight: 900, lineHeight: 1.15 }}>
+                  {dispDev}
+                </div>
+              </div>
+              <div style={{ background: '#E0F7FA', color: '#121A18', borderRadius: 14, padding: '11px 6px', border: '2px solid #121A18' }}>
+                <div style={{ fontSize: 11, fontWeight: 800 }}>トレンド体感</div>
+                <div style={{ fontSize: 'clamp(0.95rem, 3.2vw, 1.15rem)', fontWeight: 900, lineHeight: 1.35, marginTop: 4 }}>
+                  {result.trendEraLabel}
+                </div>
               </div>
             </div>
-            <div style={{ background: '#E0FAFF', color: '#141414', borderRadius: 14, padding: '11px 6px', border: '2px solid #141414' }}>
-              <div style={{ fontSize: 11, fontWeight: 800 }}>トレンド体感</div>
-              <div style={{ fontSize: 'clamp(0.95rem, 3.2vw, 1.15rem)', fontWeight: 900, lineHeight: 1.35, marginTop: 4 }}>
-                {result.trendEraLabel}
-              </div>
-            </div>
-          </div>
+          )}
 
           {/* GAME-GRADE XP & LEVEL-UP PROGRESSION PANEL */}
           <div className={`xp-card ${lastXpEvent?.leveledUp ? 'xp-card-levelup' : ''}`}>
@@ -452,7 +498,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             <div className="bar-track" style={{ height: 11 }}>
               <div
                 className="bar-fill xp-bar-fill"
-                style={{ width: `${animatedXpPct}%`, background: 'linear-gradient(90deg, #C8FF2E 0%, #00C853 100%)' }}
+                style={{ width: `${animatedXpPct}%`, background: 'linear-gradient(90deg, #4ADEAA 0%, #10B981 100%)' }}
               />
             </div>
 
@@ -669,7 +715,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 <span>LINE</span>
               </button>
               <button type="button" className="share-circle-btn" onClick={handleCopyChallengeUrl}>
-                <span className="share-circle-icon" style={{ background: '#FFE600', color: '#141414' }}>
+                <span className="share-circle-icon" style={{ background: '#FDE68A', color: '#121A18' }}>
                   <Swords size={15} aria-hidden="true" />
                 </span>
                 <span>挑戦状URL</span>
@@ -757,13 +803,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
                   }}
                   style={{
                     borderRadius: 999,
-                    border: '2px solid #141414',
+                    border: '2px solid #121A18',
                     padding: '4px 10px',
                     fontSize: 11.5,
                     fontWeight: 900,
                     cursor: 'pointer',
-                    background: !equippedCard ? '#141414' : '#FFFFFF',
-                    color: !equippedCard ? '#C8FF2E' : '#141414',
+                    background: !equippedCard ? '#121A18' : '#FFFFFF',
+                    color: !equippedCard ? '#4ADEAA' : '#121A18',
                   }}
                 >
                   装着なし
@@ -898,7 +944,21 @@ export const ResultView: React.FC<ResultViewProps> = ({
           </div>
         </details>
 
-        {/* Next-Step Motivation Row */}
+        {/* Next-Step Motivation Row: Featured Plan A Endless Survival Hook! */}
+        {result.mode !== 'survival' && (
+          <button
+            type="button"
+            className="neo-btn neo-btn-pink"
+            onClick={onTrySurvival}
+          >
+            <Flame size={19} aria-hidden="true" />
+            <span>
+              🔥 エンドレスサバイバルに挑戦！（ライフ3・全120問
+              {collection.bestSurvivalStreak > 0 ? `／BEST ${collection.bestSurvivalStreak}問` : ''}）
+            </span>
+          </button>
+        )}
+
         <div className="home-mini-links">
           <button type="button" className="home-sub-btn" onClick={onOpenGacha}>
             <span className="home-sub-icon" aria-hidden="true">
@@ -913,7 +973,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
           {result.mode !== 'hard' ? (
             <button type="button" className="home-sub-btn" onClick={onTryHard}>
               <span className="home-sub-icon" aria-hidden="true">
-                <Skull size={15} color="#C80064" />
+                <Skull size={15} color="#D61F6E" />
               </span>
               <div>
                 <div className="home-sub-title">裏・激ムズ検定</div>
@@ -937,9 +997,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onReplaySameMode}>
             <RefreshCw size={15} aria-hidden="true" />
             <span>
-              {remainingUnseenCount > 0
-                ? `新問題であと${remainingUnseenCount}問！`
-                : '別問題でもう1回'}
+              {result.mode === 'survival'
+                ? '🔥 もう1回サバイバル！'
+                : remainingUnseenCount > 0
+                  ? `新問題であと${remainingUnseenCount}問！`
+                  : '別問題でもう1回'}
             </span>
           </button>
           <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>

@@ -49,7 +49,7 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
     <div className="pop-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <section className="neo-card" style={{ padding: '16px 18px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-          <span className="sticker-tag" style={{ background: '#141414', color: '#C8FF2E' }}>
+          <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA' }}>
             TOP30 サクッと診断
           </span>
           <span className="mono-font" style={{ fontWeight: 900, fontSize: 14 }}>
@@ -104,8 +104,8 @@ export const Top30CheckerView: React.FC<Top30CheckerViewProps> = ({
                         style={{
                           fontSize: 11,
                           fontWeight: 900,
-                          background: isChecked ? '#141414' : 'var(--surface-soft)',
-                          color: isChecked ? '#C8FF2E' : 'var(--ink)',
+                          background: isChecked ? '#121A18' : 'var(--surface-soft)',
+                          color: isChecked ? '#4ADEAA' : 'var(--ink)',
                           padding: '2px 7px',
                           borderRadius: 6,
                           border: '1.5px solid #141414',

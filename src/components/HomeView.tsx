@@ -35,11 +35,54 @@ interface HomeViewProps {
   onOpenDictionary: (tab?: 'binder' | 'words' | 'gap' | 'top30') => void;
 }
 
-const BG_STREAM_ROWS = [
-  ['ドパガキ', 'フレネミー', '〇〇すぎて滅', 'もっちゅりん', '夜の踊り子', 'ワホー', 'M!LK'],
-  ['せいやのカラコン', 'ヤニねこ', 'ChatGPT構文', 'パペットスンスン', 'メロジョイ', 'モナキ', '別班'],
-  ['ミントコア', 'クッキーメイク', 'setlog', 'アテンション・デトックス', 'ぽこ あ ポケモン', '80億分の1', 'クイヤ'],
-  ['スズキタゴサク構文', 'ベロベロバーアイス', 'ジャングリア沖縄', 'めっちゃカメレオン', 'リズム天国', 'ソーラン節自由形'],
+interface DanmakuSpec {
+  text: string;
+  lane: number; // 0..7 distinct non-overlapping horizontal lanes
+  duration: number; // seconds
+  delay: number; // negative seconds so comments are already gracefully distributed on load!
+  size: string;
+  tone?: 'mint' | 'pink';
+}
+
+const LANE_TOPS = ['8%', '19%', '30%', '41%', '53%', '65%', '76%', '87%'];
+
+/**
+ * ニコニコ動画風の弾幕コメント（8本の独立レーン×各2本を右→左へスムーズに流す）
+ * - 同一レーン内の2本は同一duration＆ちょうど半周期(duration/2)ずらし＋長めの助走距離で、
+ *   320pxの極小スマホ画面でも絶対に文字同士が重ならない！
+ */
+const DANMAKU_COMMENTS: DanmakuSpec[] = [
+  // Lane 0 (top 8%) — duration 22s, 2 items spaced 11s apart
+  { text: 'ドパガキすぎて2倍速じゃないと無理ｗｗ', lane: 0, duration: 22, delay: -2, size: 'clamp(1rem, 2.1vw, 1.7rem)', tone: 'mint' },
+  { text: 'それなすぎて滅！！', lane: 0, duration: 22, delay: -13, size: 'clamp(1.1rem, 2.2vw, 1.8rem)', tone: 'pink' },
+
+  // Lane 1 (top 19%) — duration 18s, 2 items spaced 9s apart
+  { text: 'フレネミー怖すぎ草', lane: 1, duration: 18, delay: -4, size: 'clamp(1.05rem, 2vw, 1.6rem)' },
+  { text: 'もっちゅりん売り切れ泣いた', lane: 1, duration: 18, delay: -13, size: 'clamp(1.05rem, 2vw, 1.65rem)', tone: 'mint' },
+
+  // Lane 2 (top 30%) — duration 24s, 2 items spaced 12s apart
+  { text: 'ミントコア優勝すぎる💚', lane: 2, duration: 24, delay: -1.5, size: 'clamp(1.1rem, 2.1vw, 1.7rem)', tone: 'mint' },
+  { text: 'クイヤって結局なんなんｗ', lane: 2, duration: 24, delay: -13.5, size: 'clamp(1rem, 1.9vw, 1.55rem)' },
+
+  // Lane 3 (top 41%) — duration 20s, 2 items spaced 10s apart
+  { text: '好きすぎて滅！爆裂愛してる！', lane: 3, duration: 20, delay: -5.5, size: 'clamp(1.1rem, 2.2vw, 1.75rem)', tone: 'pink' },
+  { text: 'あかり、信じてるからな…', lane: 3, duration: 20, delay: -15.5, size: 'clamp(1rem, 1.9vw, 1.55rem)' },
+
+  // Lane 4 (top 53%) — duration 23s, 2 items spaced 11.5s apart
+  { text: 'せいやのカラコン1位なの草', lane: 4, duration: 23, delay: -3, size: 'clamp(1.05rem, 2vw, 1.6rem)' },
+  { text: 'りくりゅう金メダル感動した😭😭', lane: 4, duration: 23, delay: -14.5, size: 'clamp(1.05rem, 2vw, 1.65rem)', tone: 'pink' },
+
+  // Lane 5 (top 65%) — duration 19s, 2 items spaced 9.5s apart
+  { text: '夜の踊り子 船首ダンス中毒', lane: 5, duration: 19, delay: -1, size: 'clamp(1.05rem, 2vw, 1.6rem)', tone: 'mint' },
+  { text: 'ワホー！！！！！', lane: 5, duration: 19, delay: -10.5, size: 'clamp(1.15rem, 2.3vw, 1.85rem)', tone: 'pink' },
+
+  // Lane 6 (top 76%) — duration 25s, 2 items spaced 12.5s apart
+  { text: '888888888888', lane: 6, duration: 25, delay: -6, size: 'clamp(1rem, 1.8vw, 1.5rem)' },
+  { text: 'ほんまやで☆なんでやねん☆しらんけど', lane: 6, duration: 25, delay: -18.5, size: 'clamp(1.05rem, 2vw, 1.65rem)', tone: 'pink' },
+
+  // Lane 7 (top 87%) — duration 21s, 2 items spaced 10.5s apart
+  { text: 'アテンション・デトックス大事', lane: 7, duration: 21, delay: -3.5, size: 'clamp(1rem, 1.9vw, 1.55rem)', tone: 'mint' },
+  { text: '全120問サバイバル何問耐えられる？', lane: 7, duration: 21, delay: -14, size: 'clamp(1.05rem, 2vw, 1.65rem)', tone: 'pink' },
 ];
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -57,20 +100,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="pop-in home-layout" style={{ position: 'relative' }}>
-      {/* Faint Flowing 2026 Gen-Z Keywords Full-Viewport Background (Portaled to body so it sweeps edge-to-edge 100vw!) */}
+      {/* Niconico-Style Horizontal Danmaku Comments (Portaled to body for full 100vw sweep!) */}
       {typeof document !== 'undefined' &&
         createPortal(
-          <div className="home-bg-stream" aria-hidden="true">
-            {BG_STREAM_ROWS.map((words, rowIdx) => {
-              const doubled = [...words, ...words, ...words];
-              return (
-                <div key={rowIdx} className={`home-bg-row ${rowIdx % 2 === 1 ? 'reverse' : ''}`}>
-                  {doubled.map((w, i) => (
-                    <span key={`${rowIdx}-${i}`}>{w}</span>
-                  ))}
-                </div>
-              );
-            })}
+          <div className="danmaku-layer" aria-hidden="true">
+            {DANMAKU_COMMENTS.map((c, idx) => (
+              <span
+                key={idx}
+                className={`danmaku-item ${c.tone === 'mint' ? 'tone-mint' : c.tone === 'pink' ? 'tone-pink' : ''}`}
+                style={{
+                  top: LANE_TOPS[c.lane],
+                  fontSize: c.size,
+                  animationDuration: `${c.duration}s`,
+                  animationDelay: `${c.delay}s`,
+                }}
+              >
+                {c.text}
+              </span>
+            ))}
           </div>,
           document.body
         )}
@@ -86,17 +133,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
-                  <Swords size={17} color="#FFE600" aria-hidden="true" />
-                  <span style={{ fontWeight: 900, fontSize: 13.5, color: '#FFE600' }}>
+                  <Swords size={17} color="#4ADEAA" aria-hidden="true" />
+                  <span style={{ fontWeight: 900, fontSize: 13.5, color: '#4ADEAA' }}>
                     {challenge.name} さんからの挑戦状！
                   </span>
                 </div>
                 <div style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.55 }}>
                   {MODE_LABELS[challenge.mode]}：
                   <strong className="mono-font" style={{ fontSize: 16, marginLeft: 4 }}>
-                    Z世代純度 {challenge.purity}%
+                    {challenge.mode === 'survival' && typeof challenge.survivalStreak === 'number'
+                      ? `🔥 ${challenge.survivalStreak}問突破`
+                      : `Z世代純度 ${challenge.purity}%`}
                   </strong>
-                  （{challenge.grade}・{challenge.trendEraLabel}）
+                  （{challenge.grade}）
                 </div>
               </div>
               <button
@@ -116,7 +165,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 16 }}>
             <div className="home-eyebrow" style={{ marginBottom: 0 }}>
               <Sparkles size={13} aria-hidden="true" />
-              <span>無料・全10問（76問収録）・約1分</span>
+              <span>無料・全10問（120問収録）・約1分</span>
             </div>
             {collection.loginStreak >= 2 && (
               <span className="home-eyebrow" style={{ marginBottom: 0, color: 'var(--pink-text)' }}>
@@ -205,14 +254,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {/* Quiet Collapsible Extra Modes & Settings */}
         <details className="home-more-drawer">
           <summary className="home-more-summary">
-            <span>もっと遊ぶ・他のモード（裏激ムズ ／ 今日の10問 ／ TOP30）</span>
+            <span>もっと遊ぶ・他のモード（🔥 サバイバル ／ 裏激ムズ ／ 今日の10問 ／ TOP30）</span>
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <div className="home-more-body">
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 9 }}>
+              <button
+                type="button"
+                className="home-sub-btn"
+                style={{ borderColor: 'var(--pink-btn)', borderWidth: 2 }}
+                onClick={() => onStartMode('survival')}
+              >
+                <span className="home-sub-icon" style={{ background: 'var(--pink-btn)', color: '#fff', borderColor: 'var(--pink-btn)' }} aria-hidden="true">
+                  <Flame size={15} />
+                </span>
+                <div>
+                  <div className="home-sub-title">🔥 Z世代サバイバル</div>
+                  <div className="home-sub-desc">
+                    {collection.bestSurvivalStreak > 0
+                      ? `ライフ3・自己BEST ${collection.bestSurvivalStreak}問`
+                      : 'ライフ3で全120問へ挑む！'}
+                  </div>
+                </div>
+              </button>
+
               <button type="button" className="home-sub-btn" onClick={() => onStartMode('hard')}>
                 <span className="home-sub-icon" aria-hidden="true">
-                  <Skull size={15} color="#C80064" />
+                  <Skull size={15} color="#D61F6E" />
                 </span>
                 <div>
                   <div className="home-sub-title">裏・激ムズ検定</div>
@@ -222,7 +290,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               <button type="button" className="home-sub-btn" onClick={() => onStartMode('daily')}>
                 <span className="home-sub-icon" aria-hidden="true">
-                  <Calendar size={15} color="#007A33" />
+                  <Calendar size={15} color="#047857" />
                 </span>
                 <div>
                   <div className="home-sub-title">今日の10問</div>
@@ -232,7 +300,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
               <button type="button" className="home-sub-btn" onClick={() => onStartMode('top30')}>
                 <span className="home-sub-icon" aria-hidden="true">
-                  <CheckSquare size={15} color="#007799" />
+                  <CheckSquare size={15} color="#0E7490" />
                 </span>
                 <div>
                   <div className="home-sub-title">TOP30 サクッと診断</div>

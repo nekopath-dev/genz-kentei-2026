@@ -89,7 +89,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           >
             <ArrowLeft size={15} aria-hidden="true" /> 戻る
           </button>
-          <span className="sticker-tag" style={{ background: '#141414', color: '#C8FF2E' }}>
+          <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA' }}>
             図鑑 {ownedSet.size}/{TREND_CARDS.length}（{completePct}%）
           </span>
         </div>
@@ -148,7 +148,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     borderRadius: 999,
                     border: '2px solid #141414',
                     background: rarityFilter === r ? '#141414' : '#FFFFFF',
-                    color: rarityFilter === r ? '#C8FF2E' : '#141414',
+                    color: rarityFilter === r ? '#4ADEAA' : '#121A18',
                     fontFamily: 'var(--font-mono)',
                     fontSize: 12,
                     fontWeight: 900,
@@ -362,14 +362,14 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     {item.name}
                     {item.sub && <span style={{ fontSize: 12, color: 'var(--ink-muted)', marginLeft: 5 }}>({item.sub})</span>}
                   </div>
-                  <span className="mono-font" style={{ background: '#141414', color: '#C8FF2E', padding: '2px 8px', borderRadius: 8, fontSize: 12, fontWeight: 800 }}>
+                  <span className="mono-font" style={{ background: '#121A18', color: '#4ADEAA', padding: '2px 8px', borderRadius: 8, fontSize: 12, fontWeight: 800 }}>
                     +{item.gapPt}pt
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 800 }}>
                   <span style={{ width: 52 }}>Z世代</span>
                   <div className="bar-track" style={{ height: 9, flex: 1 }}>
-                    <div className="bar-fill" style={{ width: `${Math.min(100, item.genZRate * 2)}%`, background: '#00C853' }} />
+                    <div className="bar-fill" style={{ width: `${Math.min(100, item.genZRate * 2)}%`, background: '#10B981' }} />
                   </div>
                   <span className="mono-font" style={{ width: 46, textAlign: 'right', color: 'var(--green-text)' }}>{item.genZRate}%</span>
                 </div>

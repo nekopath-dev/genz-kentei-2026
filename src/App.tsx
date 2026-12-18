@@ -18,6 +18,7 @@ import {
   getTodayDateKey,
   pickDailyQuestions,
   pickRandomQuestions,
+  pickSurvivalDeck,
   QUIZ_QUESTIONS,
   QuizQuestion,
 } from './data/questions';
@@ -27,6 +28,7 @@ import {
   ChallengeData,
   DiagnosisResult,
   evaluateQuiz,
+  evaluateSurvival,
   evaluateTop30,
   parseChallengeFromUrl,
 } from './utils/scoring';
@@ -88,7 +90,7 @@ export const App: React.FC = () => {
     if (fromHash === 'result' && !initialResult) return 'home';
     return fromHash;
   });
-  const [quizMode, setQuizMode] = useState<'standard' | 'hard' | 'daily'>('standard');
+  const [quizMode, setQuizMode] = useState<'standard' | 'hard' | 'daily' | 'survival'>('standard');
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
     pickRandomQuestions('standard', 10, loadSeenQuestionIds('standard'))
   );
@@ -164,33 +166,11 @@ export const App: React.FC = () => {
       setScreen(target === 'result' && !result ? 'home' : target);
     };
     window.addEventListener('popstate', onPopState);
-    const chooseSoundPreference = (enableSound: boolean) => {
-    const nextMuted = !enableSound;
-    setMuted(nextMuted);
-    setSoundMuted(nextMuted);
-    saveSoundMuted(nextMuted);
-    setSoundPromptOpen(false);
-    if (enableSound) {
-      playSoundOnChime();
-    }
-  };
-
-  return () => window.removeEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [result]);
 
   useEffect(() => {
-    const chooseSoundPreference = (enableSound: boolean) => {
-    const nextMuted = !enableSound;
-    setMuted(nextMuted);
-    setSoundMuted(nextMuted);
-    saveSoundMuted(nextMuted);
-    setSoundPromptOpen(false);
-    if (enableSound) {
-      playSoundOnChime();
-    }
-  };
-
-  return () => {
+    return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -285,9 +265,11 @@ export const App: React.FC = () => {
       } else {
         setQuizMode(mode);
         setActiveQuestions(
-          mode === 'daily'
-            ? pickDailyQuestions(getTodayDateKey(), 10)
-            : pickRandomQuestions(mode, 10, loadSeenQuestionIds(mode))
+          mode === 'survival'
+            ? pickSurvivalDeck()
+            : mode === 'daily'
+              ? pickDailyQuestions(getTodayDateKey(), 10)
+              : pickRandomQuestions(mode, 10, loadSeenQuestionIds(mode))
         );
         navigateTo('quiz');
       }
@@ -297,7 +279,10 @@ export const App: React.FC = () => {
 
   const handleFinishQuiz = useCallback(
     (records: AnswerRecord[]) => {
-      const diagnosed = evaluateQuiz(records, quizMode, nickname);
+      const diagnosed =
+        quizMode === 'survival'
+          ? evaluateSurvival(records, collection.bestSurvivalStreak ?? 0, nickname)
+          : evaluateQuiz(records, quizMode, nickname);
       let freshCount = 0;
       if (quizMode === 'standard' || quizMode === 'hard') {
         const seenBefore = loadSeenQuestionIds(quizMode);
@@ -334,9 +319,17 @@ export const App: React.FC = () => {
 
       const today = getTodayDateKey();
       const alreadyDaily = quizMode === 'daily' && collection.dailyQuizCompletedDate === today;
+      const survivalBonusPts = quizMode === 'survival' ? Math.min(120, 20 + diagnosed.scoreCount * 3) : 0;
       const earnedPts =
-        (quizMode === 'daily' ? (alreadyDaily ? 20 : 60) : quizMode === 'hard' ? 50 : 40) +
-        levelUpBonusPts;
+        (quizMode === 'survival'
+          ? survivalBonusPts
+          : quizMode === 'daily'
+            ? alreadyDaily
+              ? 20
+              : 60
+            : quizMode === 'hard'
+              ? 50
+              : 40) + levelUpBonusPts;
 
       const nextOwned = new Set(collection.ownedIds);
       const nextCounts = { ...collection.cardCounts };
@@ -360,6 +353,10 @@ export const App: React.FC = () => {
         zPoints: collection.zPoints + earnedPts,
         xp: nextXp,
         dailyQuizCompletedDate: quizMode === 'daily' ? today : collection.dailyQuizCompletedDate,
+        bestSurvivalStreak:
+          quizMode === 'survival'
+            ? Math.max(collection.bestSurvivalStreak ?? 0, diagnosed.scoreCount)
+            : collection.bestSurvivalStreak ?? 0,
       });
 
       setInProgress(false);
@@ -529,7 +526,7 @@ export const App: React.FC = () => {
             <span
               className="status-chip mono-font"
               title={`Lv.${headerLevel.level} ${headerLevel.title}（次まであと ${headerLevel.remainingXp} XP）`}
-              style={{ background: '#141414', color: '#C8FF2E', borderColor: '#141414', padding: '5px 9px' }}
+              style={{ background: '#121A18', color: '#4ADEAA', borderColor: '#121A18', padding: '5px 9px' }}
             >
               Lv.{headerLevel.level}
             </span>
@@ -591,6 +588,7 @@ export const App: React.FC = () => {
               questions={activeQuestions}
               mode={quizMode}
               relaxedMode={relaxedMode}
+              bestSurvivalStreak={collection.bestSurvivalStreak ?? 0}
               onProgressChange={setInProgress}
               onFinish={handleFinishQuiz}
             />
@@ -634,6 +632,7 @@ export const App: React.FC = () => {
               onEquipCard={handleEquipCard}
               onReplaySameMode={() => startMode(result.mode)}
               onRetryHome={() => requestNavigate('home')}
+              onTrySurvival={() => startMode('survival')}
               onTryHard={() => startMode('hard')}
               onTrySameChallengeMode={(m) => startMode(m)}
               onOpenGacha={() => requestNavigate('gacha')}
@@ -658,7 +657,7 @@ export const App: React.FC = () => {
 
         <footer className="source-footer">
           <div>
-            調査データ引用：サイバーエージェント次世代生活研究所／Simeji／SHIBUYA109 lab.／マイナビティーンズラボ 各2026年調査
+            調査データ引用：サイバーエージェント次世代生活研究所／Simeji／SHIBUYA109 lab.／マイナビティーンズラボ／2026新語・流行語大賞 各公式発表
             <br />
             <a
               href="https://www.cyberagent.co.jp/news/detail/id=34093"
@@ -780,10 +779,10 @@ export const App: React.FC = () => {
               width: 56,
               height: 56,
               borderRadius: '50%',
-              background: '#C8FF2E',
-              color: '#141414',
-              border: '2.5px solid #141414',
-              boxShadow: '3px 3px 0 #141414',
+              background: '#4ADEAA',
+              color: '#121A18',
+              border: '2.5px solid #121A18',
+              boxShadow: '3px 3px 0 #121A18',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -903,6 +902,11 @@ export const App: React.FC = () => {
                   株式会社MERY「2026年Z世代トレンドランキング」（Z世代男女1,000名調査）
                 </a>
               </li>
+              <li>
+                <a href="https://www.jiyu.co.jp/singo/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  株式会社自由国民社「2026 T&amp;D保険グループ 新語・流行語大賞」（2026年12月公式発表）
+                </a>
+              </li>
             </ul>
           </div>
 
@@ -975,6 +979,8 @@ export const App: React.FC = () => {
             ・<a href="https://shibuya109lab.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>株式会社SHIBUYA109エンタテイメント「SHIBUYA109 lab.トレンド大賞2026」</a>
             <br />
             ・<a href="https://cm-marketinglab.mynavi.jp/teenslab/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>株式会社マイナビ「マイナビティーンズラボ 2026年トレンドランキング」</a>
+            <br />
+            ・<a href="https://www.jiyu.co.jp/singo/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>株式会社自由国民社「2026 T&amp;D保険グループ 新語・流行語大賞」</a>
           </p>
           <p style={{ margin: 0 }}>
             <strong>3. プライバシーと外部通信</strong>

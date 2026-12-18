@@ -52,8 +52,8 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
             <polygon
               key={lv}
               points={pts}
-              fill={lv === 1 ? '#FFFDF5' : 'none'}
-              stroke="#141414"
+              fill={lv === 1 ? '#F4FBF8' : 'none'}
+              stroke="#121A18"
               strokeWidth={lv === 1 ? 2 : 1}
               strokeDasharray={lv === 1 ? undefined : '3 3'}
               strokeOpacity={lv === 1 ? 0.9 : 0.25}
@@ -81,8 +81,8 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
         {/* Data polygon */}
         <path
           d={dataPath}
-          fill="rgba(200, 255, 46, 0.72)"
-          stroke="#141414"
+          fill="rgba(74, 222, 170, 0.62)"
+          stroke="#121A18"
           strokeWidth={3}
           strokeLinejoin="round"
         />
