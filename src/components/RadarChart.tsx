@@ -6,10 +6,11 @@ interface RadarChartProps {
 }
 
 export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
-  const size = 270;
-  const cx = size / 2;
-  const cy = size / 2;
-  const maxR = 86;
+  const width = 330;
+  const height = 296;
+  const cx = width / 2;
+  const cy = height / 2 + 4;
+  const maxR = 84;
   const levels = [0.25, 0.5, 0.75, 1];
 
   const getPoint = (index: number, ratio: number) => {
@@ -21,7 +22,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
   };
 
   const dataPoints = AXES.map((ax, i) => {
-    const val = Math.max(12, scores[ax.key] ?? 0) / 100;
+    const val = Math.max(10, scores[ax.key] ?? 0) / 100;
     return getPoint(i, val);
   });
 
@@ -29,9 +30,19 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
     dataPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') +
     ' Z';
 
+  const summary = AXES.map((a) => `${a.label}${scores[a.key] ?? 0}%`).join('、');
+
   return (
     <div style={{ display: 'flex', justifyContent: 'center' }}>
-      <svg viewBox={`0 0 ${size} ${size}`} width="100%" style={{ maxWidth: 280, overflow: 'visible' }}>
+      <svg
+        role="img"
+        aria-label={`5大界隈シンクロ・レーダー：${summary}`}
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        style={{ maxWidth: 320 }}
+      >
+        <title>{`5大界隈シンクロ・レーダー：${summary}`}</title>
+
         {/* Grid polygons */}
         {levels.map((lv) => {
           const pts = AXES.map((_, i) => getPoint(i, lv))
@@ -45,7 +56,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
               stroke="#141414"
               strokeWidth={lv === 1 ? 2 : 1}
               strokeDasharray={lv === 1 ? undefined : '3 3'}
-              strokeOpacity={lv === 1 ? 0.9 : 0.28}
+              strokeOpacity={lv === 1 ? 0.9 : 0.25}
             />
           );
         })}
@@ -62,7 +73,7 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
               y2={end.y}
               stroke="#141414"
               strokeWidth={1.2}
-              strokeOpacity={0.3}
+              strokeOpacity={0.28}
             />
           );
         })}
@@ -89,33 +100,45 @@ export const RadarChart: React.FC<RadarChartProps> = ({ scores }) => {
           />
         ))}
 
-        {/* Labels */}
+        {/* High-contrast Labels */}
         {AXES.map((ax, i) => {
-          const lp = getPoint(i, 1.32);
+          const lp = getPoint(i, 1.38);
           const score = scores[ax.key] ?? 0;
           return (
             <g key={ax.key} transform={`translate(${lp.x}, ${lp.y})`}>
               <text
                 textAnchor="middle"
                 dominantBaseline="middle"
-                y={-6}
-                fontSize={12}
+                y={-8}
+                fontSize={12.5}
                 fontWeight={900}
                 fill="#141414"
               >
                 {ax.emoji} {ax.shortLabel}
               </text>
-              <text
-                textAnchor="middle"
-                dominantBaseline="middle"
-                y={10}
-                fontSize={11}
-                fontWeight={800}
-                fontFamily="JetBrains Mono, monospace"
-                fill={ax.color}
-              >
-                {score}%
-              </text>
+              <g transform="translate(0, 10)">
+                <rect
+                  x={-24}
+                  y={-10}
+                  width={48}
+                  height={19}
+                  rx={9.5}
+                  fill="#141414"
+                />
+                <circle cx={-14} cy={0} r={3.5} fill={ax.color} />
+                <text
+                  x={4}
+                  y={1}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fontSize={11}
+                  fontWeight={800}
+                  fontFamily="JetBrains Mono, monospace"
+                  fill="#FFFFFF"
+                >
+                  {score}%
+                </text>
+              </g>
             </g>
           );
         })}
