@@ -1,17 +1,24 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Coins,
   ExternalLink,
   Home,
+  Moon,
   PackageOpen,
   ShieldCheck,
+  Sun,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react';
-import { QUIZ_QUESTIONS } from './data/questions';
+import {
+  getTodayDateKey,
+  pickDailyQuestions,
+  pickRandomQuestions,
+  QuizQuestion,
+} from './data/questions';
 import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
 import {
   AnswerRecord,
@@ -31,6 +38,7 @@ import {
   loadNickname,
   loadRelaxedMode,
   loadSoundMuted,
+  loadThemeMode,
   MasteryBook,
   PlayMode,
   recordModeClear,
@@ -39,30 +47,44 @@ import {
   saveNickname,
   saveRelaxedMode,
   saveSoundMuted,
+  saveThemeMode,
+  ThemeMode,
 } from './utils/storage';
 import { HomeView } from './components/HomeView';
 import { QuizView } from './components/QuizView';
-
-const Top30CheckerView = lazy(() =>
-  import('./components/Top30CheckerView').then((m) => ({ default: m.Top30CheckerView }))
-);
-const ResultView = lazy(() =>
-  import('./components/ResultView').then((m) => ({ default: m.ResultView }))
-);
-const DictionaryView = lazy(() =>
-  import('./components/DictionaryView').then((m) => ({ default: m.DictionaryView }))
-);
-const GachaView = lazy(() =>
-  import('./components/GachaView').then((m) => ({ default: m.GachaView }))
-);
+import { Top30CheckerView } from './components/Top30CheckerView';
+import { ResultView } from './components/ResultView';
+import { DictionaryView, DictTab } from './components/DictionaryView';
+import { GachaView } from './components/GachaView';
+import { Modal } from './components/Modal';
 
 type Screen = 'home' | 'quiz' | 'top30' | 'gacha' | 'result' | 'dictionary';
 
+function parseHashScreen(): Screen {
+  const h = window.location.hash.replace('#', '').split('?')[0];
+  if (h === 'gacha' || h === 'dict' || h === 'dictionary') return h === 'gacha' ? 'gacha' : 'dictionary';
+  if (h === 'result') return 'result';
+  if (h === 'top30') return 'top30';
+  return 'home';
+}
+
 export const App: React.FC = () => {
-  const [screen, setScreen] = useState<Screen>('home');
-  const [quizMode, setQuizMode] = useState<'standard' | 'hard'>('standard');
+  const initialCollectionBundle = useMemo(() => loadCollection(), []);
+  const initialResult = useMemo(() => loadLastResult(), []);
+
+  const [screen, setScreen] = useState<Screen>(() => {
+    const fromHash = parseHashScreen();
+    if (fromHash === 'result' && !initialResult) return 'home';
+    return fromHash;
+  });
+  const [quizMode, setQuizMode] = useState<'standard' | 'hard' | 'daily'>('standard');
+  const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
+    pickRandomQuestions('standard', 10)
+  );
   const [sessionId, setSessionId] = useState(1);
+  const [dictInitialTab, setDictInitialTab] = useState<DictTab>('binder');
   const [nickname, setNickname] = useState(() => loadNickname());
+  const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [muted, setMuted] = useState(() => {
     const initial = loadSoundMuted();
     setSoundMuted(initial);
@@ -70,9 +92,10 @@ export const App: React.FC = () => {
   });
   const [relaxedMode, setRelaxedMode] = useState(() => loadRelaxedMode());
   const [mastery, setMastery] = useState<MasteryBook>(() => loadMasteryBook());
-  const [collection, setCollection] = useState<CollectionState>(() => loadCollection());
+  const [collection, setCollection] = useState<CollectionState>(() => initialCollectionBundle.state);
+  const [lastRewardPts, setLastRewardPts] = useState(0);
   const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
-  const [result, setResult] = useState<DiagnosisResult | null>(() => loadLastResult());
+  const [result, setResult] = useState<DiagnosisResult | null>(() => initialResult);
   const [prevScreenBeforeDict, setPrevScreenBeforeDict] = useState<Screen>('home');
   const [toast, setToast] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<ChallengeData | null>(null);
@@ -82,14 +105,46 @@ export const App: React.FC = () => {
 
   const mainRef = useRef<HTMLElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const inProgressRef = useRef(false);
+  const screenRef = useRef<Screen>(screen);
+
+  useEffect(() => {
+    inProgressRef.current = inProgress;
+  }, [inProgress]);
+
+  useEffect(() => {
+    screenRef.current = screen;
+  }, [screen]);
+
+  // Apply Dark/Light theme attribute to <html>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
 
   useEffect(() => {
     setChallenge(parseChallengeFromUrl());
-  }, []);
+    if (initialCollectionBundle.loginBonusAwarded > 0) {
+      setToast(
+        `🔥 連続ログイン ${initialCollectionBundle.state.loginStreak}日目！ボーナス +${initialCollectionBundle.loginBonusAwarded} Z-PT`
+      );
+      toastTimerRef.current = window.setTimeout(() => setToast(null), 3400);
+    }
+  }, [initialCollectionBundle]);
 
+  // Hash-based History Sync with Mid-Quiz Back Guard!
   useEffect(() => {
-    const onPopState = (e: PopStateEvent) => {
-      const target = (e.state?.screen as Screen | undefined) ?? 'home';
+    const onPopState = () => {
+      const target = parseHashScreen();
+      if ((screenRef.current === 'quiz' || screenRef.current === 'top30') && inProgressRef.current && target !== screenRef.current) {
+        // Re-push current hash and open confirmation modal instead of silently erasing progress!
+        try {
+          window.history.pushState({ screen: screenRef.current }, '', `#${screenRef.current}`);
+        } catch {
+          // Ignore
+        }
+        setPendingNav(target);
+        return;
+      }
       setPendingNav(null);
       setInProgress(false);
       setScreen(target === 'result' && !result ? 'home' : target);
@@ -107,14 +162,14 @@ export const App: React.FC = () => {
   const navigateTo = useCallback((next: Screen) => {
     setScreen(next);
     try {
-      window.history.pushState({ screen: next }, '');
+      const hash = next === 'dictionary' ? '#dict' : `#${next}`;
+      if (window.location.hash !== hash) {
+        window.history.pushState({ screen: next }, '', hash);
+      }
     } catch {
-      // Ignore sandbox history errors
+      // Ignore sandboxed history errors
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
-    window.setTimeout(() => {
-      mainRef.current?.focus({ preventScroll: true });
-    }, 30);
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -146,10 +201,17 @@ export const App: React.FC = () => {
     saveSoundMuted(next);
     if (!next) {
       playTap();
-      showToast('🔊 効果音をONにしました！');
+      showToast('効果音をONにしました');
     } else {
-      showToast('🔇 効果音をミュートにしました');
+      showToast('効果音をOFFにしました');
     }
+  };
+
+  const toggleTheme = () => {
+    playTap();
+    const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
+    setTheme(next);
+    saveThemeMode(next);
   };
 
   const toggleRelaxedMode = () => {
@@ -159,19 +221,17 @@ export const App: React.FC = () => {
     saveRelaxedMode(next);
   };
 
-  const activeQuestions = useMemo(() => {
-    return QUIZ_QUESTIONS.filter((q) => q.mode === quizMode);
-  }, [quizMode]);
-
   const requestNavigate = useCallback(
-    (target: Screen) => {
+    (target: Screen, dictTab?: DictTab) => {
       playTap();
       if ((screen === 'quiz' || screen === 'top30') && inProgress && target !== screen) {
         setPendingNav(target);
+        if (dictTab) setDictInitialTab(dictTab);
         return;
       }
       if (target === 'dictionary') {
         setPrevScreenBeforeDict(screen === 'dictionary' ? 'home' : screen);
+        if (dictTab) setDictInitialTab(dictTab);
       }
       setInProgress(false);
       navigateTo(target);
@@ -188,6 +248,9 @@ export const App: React.FC = () => {
         navigateTo('top30');
       } else {
         setQuizMode(mode);
+        setActiveQuestions(
+          mode === 'daily' ? pickDailyQuestions(getTodayDateKey(), 10) : pickRandomQuestions(mode, 10)
+        );
         navigateTo('quiz');
       }
     },
@@ -201,22 +264,32 @@ export const App: React.FC = () => {
       saveLastResult(diagnosed);
       setMastery(recordModeClear(diagnosed));
 
-      // Unlock cards for correct answers + award +30 Z-PT!
+      const today = getTodayDateKey();
+      const alreadyDaily = quizMode === 'daily' && collection.dailyQuizCompletedDate === today;
+      const earnedPts =
+        quizMode === 'daily' ? (alreadyDaily ? 20 : 60) : quizMode === 'hard' ? 50 : 40;
+
       const nextOwned = new Set(collection.ownedIds);
+      const nextCounts = { ...collection.cardCounts };
       let newlyUnlocked = 0;
       records.forEach((r) => {
         if (!r.isCorrect) return;
         const cid = findCardIdByTrendName(r.question.trendName);
         if (cid && !nextOwned.has(cid)) {
           nextOwned.add(cid);
+          nextCounts[cid] = (nextCounts[cid] ?? 0) + 1;
           newlyUnlocked += 1;
         }
       });
+
+      setLastRewardPts(earnedPts);
       setUnlockedCardsCount(newlyUnlocked);
       updateCollection({
         ...collection,
         ownedIds: Array.from(nextOwned),
-        zPoints: collection.zPoints + 30,
+        cardCounts: nextCounts,
+        zPoints: collection.zPoints + earnedPts,
+        dailyQuizCompletedDate: quizMode === 'daily' ? today : collection.dailyQuizCompletedDate,
       });
 
       setInProgress(false);
@@ -233,8 +306,9 @@ export const App: React.FC = () => {
       saveLastResult(diagnosed);
       setMastery(recordModeClear(diagnosed));
 
-      // Unlock up to 3 random checked cards + award +30 Z-PT!
+      const earnedPts = 30;
       const nextOwned = new Set(collection.ownedIds);
+      const nextCounts = { ...collection.cardCounts };
       let newlyUnlocked = 0;
       Array.from(checked)
         .slice(0, 5)
@@ -242,14 +316,18 @@ export const App: React.FC = () => {
           const card = TREND_CARDS[idx];
           if (card && !nextOwned.has(card.id) && newlyUnlocked < 3) {
             nextOwned.add(card.id);
+            nextCounts[card.id] = (nextCounts[card.id] ?? 0) + 1;
             newlyUnlocked += 1;
           }
         });
+
+      setLastRewardPts(earnedPts);
       setUnlockedCardsCount(newlyUnlocked);
       updateCollection({
         ...collection,
         ownedIds: Array.from(nextOwned),
-        zPoints: collection.zPoints + 30,
+        cardCounts: nextCounts,
+        zPoints: collection.zPoints + earnedPts,
       });
 
       setInProgress(false);
@@ -292,18 +370,17 @@ export const App: React.FC = () => {
   return (
     <>
       <div className="app-shell">
-        {/* Clean Adaptive Header: Brand + Quiet 3-Tab PC Nav + Subtle Sound Toggle */}
         <header className="top-bar">
           <button type="button" className="brand-pill" onClick={() => requestNavigate('home')}>
             <span className="brand-z" aria-hidden="true">Z</span>
             <span>Z世代検定 2026</span>
           </button>
 
-          {/* PC Navigation Tabs (Quiet 3-tab structure, never competes with Home Primary CTA!) */}
+          {/* PC 4-Tab Nav (Includes 検定!) */}
           <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
             <button
               type="button"
-              className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
+              className={`pc-nav-tab ${screen === 'home' ? 'active' : ''}`}
               onClick={() => requestNavigate('home')}
             >
               <Home size={15} aria-hidden="true" />
@@ -311,17 +388,28 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
+              className={`pc-nav-tab ${screen === 'quiz' || screen === 'top30' || screen === 'result' ? 'active' : ''}`}
+              onClick={() => {
+                if (isPlayingQuiz && inProgress) return;
+                startMode('standard');
+              }}
+            >
+              <Zap size={15} aria-hidden="true" />
+              <span>検定</span>
+            </button>
+            <button
+              type="button"
               className={`pc-nav-tab ${screen === 'gacha' ? 'active' : ''}`}
               onClick={() => requestNavigate('gacha')}
             >
               <PackageOpen size={15} aria-hidden="true" />
-              <span>トレカガチャ</span>
+              <span>ガチャ</span>
             </button>
             {!isPlayingQuiz && (
               <button
                 type="button"
                 className={`pc-nav-tab ${screen === 'dictionary' ? 'active' : ''}`}
-                onClick={() => requestNavigate('dictionary')}
+                onClick={() => requestNavigate('dictionary', 'binder')}
               >
                 <BookOpen size={15} aria-hidden="true" />
                 <span>図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
@@ -329,36 +417,47 @@ export const App: React.FC = () => {
             )}
           </nav>
 
-          {/* Right Status & Subtle Sound Controls (No neon lime distraction!) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {/* Right Status (PT visible on BOTH Mobile & PC!) + Theme + Sound */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <button
               type="button"
-              className="status-chip hide-xs"
+              className="status-chip"
               onClick={() => requestNavigate('gacha')}
-              title="トレンドガチャで使えるZ-PT"
+              title="ガチャで使えるZ-PT"
             >
-              <Coins size={14} color="#B87A00" aria-hidden="true" />
+              <Coins size={13} color="#B87A00" aria-hidden="true" />
               <span>{collection.zPoints} PT</span>
             </button>
             <button
               type="button"
               className="icon-btn"
+              style={{ padding: '6px 10px' }}
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'ライトモードへ切替' : 'ダークモードへ切替'}
+              title={theme === 'dark' ? 'ライトモード' : 'ダークモード'}
+            >
+              {theme === 'dark' ? <Sun size={15} color="#FFE600" aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ padding: '6px 10px' }}
               onClick={toggleSound}
               aria-pressed={!muted}
               aria-label={muted ? '効果音をオンにする' : '効果音をミュートにする'}
+              title={muted ? '効果音OFF' : '効果音ON'}
             >
               {muted ? (
-                <VolumeX size={15} color="#666" aria-hidden="true" />
+                <VolumeX size={15} color="var(--ink-muted)" aria-hidden="true" />
               ) : (
-                <Volume2 size={15} color="#007A33" aria-hidden="true" />
+                <Volume2 size={15} color="var(--green-text)" aria-hidden="true" />
               )}
-              <span>{muted ? '音OFF' : '音ON'}</span>
             </button>
           </div>
         </header>
 
-        {/* Main Stage */}
-        <main ref={mainRef} tabIndex={-1} style={{ outline: 'none' }}>
+        {/* Synchronous Screen Rendering — 0ms instant switching, ZERO white Suspense flashes! */}
+        <main ref={mainRef}>
           {screen === 'home' && (
             <HomeView
               challenge={challenge}
@@ -368,7 +467,7 @@ export const App: React.FC = () => {
               onToggleRelaxedMode={toggleRelaxedMode}
               onStartMode={startMode}
               onOpenGacha={() => requestNavigate('gacha')}
-              onOpenDictionary={() => requestNavigate('dictionary')}
+              onOpenDictionary={(tab = 'binder') => requestNavigate('dictionary', tab)}
             />
           )}
 
@@ -383,69 +482,63 @@ export const App: React.FC = () => {
             />
           )}
 
-          <Suspense
-            fallback={
-              <div className="neo-card" style={{ textAlign: 'center', padding: '32px 16px', fontWeight: 800 }}>
-                読み込み中…✨
-              </div>
-            }
-          >
-            {screen === 'top30' && (
-              <Top30CheckerView
-                key={`top30-${sessionId}`}
-                onProgressChange={setInProgress}
-                onComplete={handleFinishTop30}
-              />
-            )}
+          {screen === 'top30' && (
+            <Top30CheckerView
+              key={`top30-${sessionId}`}
+              onProgressChange={setInProgress}
+              onComplete={handleFinishTop30}
+            />
+          )}
 
-            {screen === 'gacha' && (
-              <GachaView
-                collection={collection}
-                onUpdateCollection={updateCollection}
-                onEquipCard={handleEquipCard}
-                onOpenAlbum={() => requestNavigate('dictionary')}
-                onStartQuiz={() => startMode('standard')}
-                onToast={showToast}
-              />
-            )}
+          {screen === 'gacha' && (
+            <GachaView
+              nickname={nickname}
+              collection={collection}
+              onUpdateCollection={updateCollection}
+              onEquipCard={handleEquipCard}
+              onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
+              onStartQuiz={() => startMode('standard')}
+              onToast={showToast}
+            />
+          )}
 
-            {screen === 'result' && result && (
-              <ResultView
-                result={result}
-                allMastered={allMastered}
-                collection={collection}
-                unlockedCardsCount={unlockedCardsCount}
-                challenge={challenge}
-                onNicknameChange={handleResultNicknameChange}
-                onEquipCard={handleEquipCard}
-                onReplaySameMode={() => startMode(result.mode)}
-                onRetryHome={() => requestNavigate('home')}
-                onTryHard={() => startMode('hard')}
-                onTrySameChallengeMode={(m) => startMode(m)}
-                onOpenGacha={() => requestNavigate('gacha')}
-                onOpenDictionary={() => requestNavigate('dictionary')}
-                onToast={showToast}
-              />
-            )}
+          {screen === 'result' && result && (
+            <ResultView
+              result={result}
+              allMastered={allMastered}
+              collection={collection}
+              rewardPts={lastRewardPts}
+              unlockedCardsCount={unlockedCardsCount}
+              challenge={challenge}
+              onNicknameChange={handleResultNicknameChange}
+              onEquipCard={handleEquipCard}
+              onReplaySameMode={() => startMode(result.mode)}
+              onRetryHome={() => requestNavigate('home')}
+              onTryHard={() => startMode('hard')}
+              onTrySameChallengeMode={(m) => startMode(m)}
+              onOpenGacha={() => requestNavigate('gacha')}
+              onOpenDictionary={() => requestNavigate('dictionary', 'binder')}
+              onToast={showToast}
+            />
+          )}
 
-            {screen === 'dictionary' && (
-              <DictionaryView
-                collection={collection}
-                onEquipCard={handleEquipCard}
-                onOpenGacha={() => requestNavigate('gacha')}
-                onBack={() => {
-                  navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
-                }}
-                onToast={showToast}
-              />
-            )}
-          </Suspense>
+          {screen === 'dictionary' && (
+            <DictionaryView
+              collection={collection}
+              initialTab={dictInitialTab}
+              onEquipCard={handleEquipCard}
+              onOpenGacha={() => requestNavigate('gacha')}
+              onBack={() => {
+                navigateTo(prevScreenBeforeDict === 'result' && result ? 'result' : 'home');
+              }}
+              onToast={showToast}
+            />
+          )}
         </main>
 
-        {/* Semantic Footer */}
         <footer className="source-footer">
           <div>
-            データ出典：株式会社サイバーエージェント 次世代生活研究所
+            調査データ引用：株式会社サイバーエージェント 次世代生活研究所
             <br />
             <a
               href="https://www.cyberagent.co.jp/news/detail/id=34093"
@@ -484,53 +577,7 @@ export const App: React.FC = () => {
         </footer>
       </div>
 
-      {/* Privacy & Disclaimer Modal (Essential for safe public SNS launch!) */}
-      {aboutOpen && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="about-modal-title"
-          onClick={() => setAboutOpen(false)}
-        >
-          <div className="modal-card pop-in" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-              <h2 id="about-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ShieldCheck size={18} color="#007A33" aria-hidden="true" />
-                <span>免責事項・プライバシーポリシー</span>
-              </h2>
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ minHeight: 34, padding: '4px 9px' }}
-                onClick={() => setAboutOpen(false)}
-                aria-label="閉じる"
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="body-copy" style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <p style={{ margin: 0 }}>
-                <strong>1. 非公式エンタメサイトについて</strong>
-                <br />
-                本サイトは株式会社サイバーエージェント次世代生活研究所の公開調査「Z世代ヒットトレンドランキング2026」の数値・トレンド情報をもとに個人制作された非公式の無料エンタメサイトです。記載された企業・団体・個人・作品等とは一切関係ありません。
-              </p>
-              <p style={{ margin: 0 }}>
-                <strong>2. データ保存とプライバシー</strong>
-                <br />
-                ニックネーム・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、外部サーバーへ個人情報を送信・収集することはありません。
-              </p>
-              <p style={{ margin: 0 }}>
-                <strong>3. 挑戦状URLについて</strong>
-                <br />
-                「友達に挑戦状を送る」で生成されるURLには入力したニックネームとスコアのみがクエリパラメータとして含まれます。本名などの個人情報は入力しないでください。
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Mobile Bottom Navigation Dock (Hidden on PC >= 900px and during active quiz/top30) */}
+      {/* Mobile Bottom Navigation Dock */}
       {!isPlayingQuiz && (
         <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
           <button
@@ -560,7 +607,7 @@ export const App: React.FC = () => {
           <button
             type="button"
             className={`mobile-nav-btn ${screen === 'dictionary' ? 'active' : ''}`}
-            onClick={() => requestNavigate('dictionary')}
+            onClick={() => requestNavigate('dictionary', 'binder')}
           >
             <BookOpen size={19} aria-hidden="true" />
             <span>図鑑 {ownedCount}/30</span>
@@ -568,44 +615,79 @@ export const App: React.FC = () => {
         </nav>
       )}
 
-      {/* Safe Mid-Quiz Exit Confirmation Modal */}
-      {pendingNav && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="exit-modal-title"
-          onClick={() => setPendingNav(null)}
-        >
-          <div className="modal-card pop-in" onClick={(e) => e.stopPropagation()}>
-            <h2 id="exit-modal-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 900 }}>
-              診断を中断して移動しますか？
-            </h2>
-            <p className="body-copy" style={{ margin: '0 0 16px', fontSize: 13.5 }}>
-              現在までの回答・チェック状況はリセットされます。
-            </p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-              <button
-                type="button"
-                className="neo-btn neo-btn-white neo-btn-sm"
-                onClick={() => {
-                  playTap();
-                  setPendingNav(null);
-                }}
-              >
-                診断を続ける
-              </button>
-              <button
-                type="button"
-                className="neo-btn neo-btn-pink neo-btn-sm"
-                onClick={confirmLeave}
-              >
-                移動する
-              </button>
-            </div>
-          </div>
+      {/* Portal Modal: Privacy & Disclaimer */}
+      <Modal
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        ariaLabelledBy="about-modal-title"
+        maxWidth={440}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <h2 id="about-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <ShieldCheck size={18} color="#00A846" aria-hidden="true" />
+            <span>免責事項・プライバシーポリシー</span>
+          </h2>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ minHeight: 34, padding: '4px 9px' }}
+            onClick={() => setAboutOpen(false)}
+            aria-label="閉じる"
+          >
+            <X size={15} />
+          </button>
         </div>
-      )}
+        <div className="body-copy" style={{ fontSize: 13, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <p style={{ margin: 0 }}>
+            <strong>1. 非公式エンタメサイトについて</strong>
+            <br />
+            本サイトは株式会社サイバーエージェント次世代生活研究所の公開調査「Z世代ヒットトレンドランキング2026」の数値・トレンド情報をもとに個人制作された非公式の無料エンタメサイトです。記載された企業・団体・個人・作品等とは一切関係ありません。
+          </p>
+          <p style={{ margin: 0 }}>
+            <strong>2. データ保存とプライバシー</strong>
+            <br />
+            ニックネーム・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、外部サーバーへ個人情報を送信・収集することはありません。
+          </p>
+          <p style={{ margin: 0 }}>
+            <strong>3. 挑戦状URLについて</strong>
+            <br />
+            「挑戦状URL」には入力したニックネームとスコアのみがクエリパラメータとして含まれます。本名などの個人情報は入力しないでください。
+          </p>
+        </div>
+      </Modal>
+
+      {/* Portal Modal: Mid-Quiz Safe Exit Confirmation */}
+      <Modal
+        open={Boolean(pendingNav)}
+        onClose={() => setPendingNav(null)}
+        ariaLabelledBy="exit-modal-title"
+      >
+        <h2 id="exit-modal-title" style={{ margin: '0 0 8px', fontSize: 18, fontWeight: 900 }}>
+          診断を中断して移動しますか？
+        </h2>
+        <p className="body-copy" style={{ margin: '0 0 16px', fontSize: 13.5 }}>
+          現在までの回答・チェック状況はリセットされます。
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            onClick={() => {
+              playTap();
+              setPendingNav(null);
+            }}
+          >
+            診断を続ける
+          </button>
+          <button
+            type="button"
+            className="neo-btn neo-btn-pink neo-btn-sm"
+            onClick={confirmLeave}
+          >
+            移動する
+          </button>
+        </div>
+      </Modal>
 
       {toast && (
         <div className="toast-pill" role="status" aria-live="polite">

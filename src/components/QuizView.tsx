@@ -1,12 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Flame, Keyboard, Play, Timer, XCircle, Zap } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Flame,
+  Keyboard,
+  Play,
+  Timer,
+  XCircle,
+  Zap,
+} from 'lucide-react';
 import { QuizQuestion } from '../data/questions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
 
 interface QuizViewProps {
   questions: QuizQuestion[];
-  mode: 'standard' | 'hard';
+  mode: 'standard' | 'hard' | 'daily';
   relaxedMode: boolean;
   onProgressChange?: (inProgress: boolean) => void;
   onFinish: (records: AnswerRecord[]) => void;
@@ -40,6 +50,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [selectedOrigIdx, setSelectedOrigIdx] = useState<number | null>(null);
   const [timedOut, setTimedOut] = useState(false);
   const [streak, setStreak] = useState(0);
+  const [showDetail, setShowDetail] = useState(false);
 
   const [speedStarted, setSpeedStarted] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
@@ -100,7 +111,6 @@ export const QuizView: React.FC<QuizViewProps> = ({
     return () => window.clearInterval(interval);
   }, [q, hasSpeedLimit, speedStarted, answered, currentIdx]);
 
-  // Auto-scroll to feedback on mobile viewports (<960px); on PC it's already visible in right column!
   useEffect(() => {
     if (!answered || window.innerWidth >= 960) return;
     const t = window.setTimeout(() => {
@@ -135,8 +145,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
           import('canvas-confetti')
             .then((mod) => {
               mod.default({
-                particleCount: 22,
-                spread: 52,
+                particleCount: 20,
+                spread: 50,
                 startVelocity: 24,
                 origin: { y: 0.65 },
                 colors: ['#C8FF2E', '#00D4FF', '#FFE600'],
@@ -175,6 +185,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     setSelectedOrigIdx(null);
     setTimedOut(false);
     setSpeedStarted(false);
+    setShowDetail(false);
     setTimeLeft(null);
     setAnsweredRemaining(null);
     deadlineRef.current = null;
@@ -223,9 +234,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const isCorrectNow = selectedOrigIdx === q.correctIndex;
   const urgent = hasSpeedLimit && speedStarted && !answered && timeLeft !== null && timeLeft <= 2.2;
 
+  const displayPrompt = relaxedMode && q.relaxedPrompt ? q.relaxedPrompt : q.prompt;
+  const displayBadge = relaxedMode && q.relaxedBadge ? q.relaxedBadge : q.badge;
+  const modeHeaderLabel =
+    mode === 'hard' ? '【裏】激ムズ検定' : mode === 'daily' ? '今日の10問' : 'ガチZ世代検定';
+
   return (
-    <div className="pop-in quiz-layout">
-      {/* LEFT COLUMN (PC) / TOP (Mobile): Question Stage */}
+    <div className={`pop-in quiz-layout ${mode === 'hard' ? 'hard-stage' : ''}`}>
+      {/* LEFT COLUMN: Question Stage */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
         {/* Progress & Streak Bar */}
         <div className="neo-card" style={{ padding: '12px 15px' }}>
@@ -240,7 +256,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
             }}
           >
             <span className="mono-font">
-              {mode === 'hard' ? '💀 【裏】激ムズ' : '⚡ ガチ検定'} Q{currentIdx + 1} / {questions.length}
+              {modeHeaderLabel} Q{currentIdx + 1} / {questions.length}
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {streak >= 2 && (
@@ -248,7 +264,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   className="sticker-tag pop-in"
                   style={{ background: 'var(--pink-btn)', color: '#fff', fontSize: 11.5, padding: '2px 9px' }}
                 >
-                  <Flame size={12} aria-hidden="true" /> {streak}連続正解！
+                  <Flame size={12} aria-hidden="true" /> {streak}連続正解
                 </span>
               )}
               <span className="mono-font" style={{ color: 'var(--green-text)' }}>
@@ -269,7 +285,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               className="bar-fill"
               style={{
                 width: `${progressPct}%`,
-                background: mode === 'hard' ? 'var(--pink-btn)' : 'var(--lime)',
+                background: mode === 'hard' ? '#FF2E93' : 'var(--lime)',
               }}
             />
           </div>
@@ -290,9 +306,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
               }}
             >
               {hasSpeedLimit && <Zap size={12} aria-hidden="true" />}
-              {q.badge}
+              {displayBadge}
             </span>
-            <span className="sticker-tag" style={{ background: '#FFFDF5', fontSize: 11.5 }}>
+            <span className="sticker-tag" style={{ background: '#FFFFFF', color: '#141414', fontSize: 11.5 }}>
               {q.rankLabel}
             </span>
           </div>
@@ -306,22 +322,20 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 padding: '26px 18px',
                 textAlign: 'center',
                 marginTop: 6,
+                border: '2px solid rgba(255,255,255,0.16)',
               }}
             >
-              <div style={{ fontSize: 36, marginBottom: 6 }} aria-hidden="true">
-                ⚡
-              </div>
-              <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 23, color: '#C8FF2E' }}>
-                ドパガキ早押しチャレンジ！
+              <Timer size={36} color="#FFE600" style={{ marginBottom: 8 }} aria-hidden="true" />
+              <h1 className="display-font" style={{ margin: '0 0 8px', fontSize: 22, color: '#C8FF2E' }}>
+                早押しチャレンジ！
               </h1>
               <p style={{ margin: '0 0 18px', fontSize: 14, lineHeight: 1.6, fontWeight: 700, color: '#EAEAEA' }}>
-                制限時間は <strong className="mono-font" style={{ color: '#FFE600', fontSize: 17 }}>{q.timeLimitSec}秒</strong>！
-                <br />
+                制限時間は <strong className="mono-font" style={{ color: '#FFE600', fontSize: 17 }}>{q.timeLimitSec}秒</strong>。
                 残り2.5秒以上で正解すると<strong>神速ボーナス +2%</strong>！
               </p>
               <button
                 type="button"
-                className="neo-btn btn-sheen"
+                className="neo-btn"
                 style={{ maxWidth: 340, margin: '0 auto' }}
                 onClick={() => {
                   playTap();
@@ -355,14 +369,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       fontSize: 12.5,
                     }}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <Timer size={15} aria-hidden="true" />
                       {answered
                         ? timedOut
-                          ? '⏱️ タイムアップ！'
+                          ? 'タイムアップ！'
                           : isCorrectNow && (answeredRemaining ?? 0) >= 2.5
-                            ? '⚡ 神速ボーナス +2% 獲得！'
-                            : '⚡ 早押し回答完了！'
+                            ? '神速ボーナス +2% 獲得！'
+                            : '早押し回答完了'
                         : '残り時間'}
                     </span>
                     <span className="mono-font" style={{ fontSize: 16, color: urgent ? '#FFFFFF' : '#C8FF2E' }}>
@@ -386,8 +400,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 </div>
               )}
 
-              <h1 style={{ margin: '0 0 6px', fontSize: 19, lineHeight: 1.5, fontWeight: 900 }}>
-                {q.prompt}
+              <h1 style={{ margin: '0 0 6px', fontSize: 18.5, lineHeight: 1.5, fontWeight: 900 }}>
+                {displayPrompt}
               </h1>
               {q.subPrompt && !relaxedMode && (
                 <p style={{ margin: '0 0 10px', fontSize: 12.5, fontWeight: 800, color: 'var(--pink-text)' }}>
@@ -395,7 +409,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 </p>
               )}
 
-              {/* 1-col on Mobile, 2x2 Grid on Tablet/PC! */}
+              {/* Fixed right-slot options prevent text re-wrapping jump on answer! */}
               <div className="quiz-options-grid" style={{ marginTop: 14 }}>
                 {currentOptions.map((opt, idx) => {
                   const isThisCorrect = opt.originalIndex === q.correctIndex;
@@ -431,15 +445,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       <span style={{ flex: 1 }}>{opt.text}</span>
                       {answered && isThisCorrect && (
                         <span
+                          className="option-result-badge"
                           style={{
-                            flexShrink: 0,
-                            fontSize: 11.5,
-                            fontWeight: 900,
-                            color: 'var(--green-text)',
+                            color: '#007A33',
                             background: '#FFFFFF',
-                            border: '1.5px solid var(--green-text)',
-                            borderRadius: 999,
-                            padding: '2px 8px',
+                            border: '1.5px solid #007A33',
                           }}
                         >
                           ✓ 正解
@@ -447,15 +457,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       )}
                       {answered && isThisSelected && !isThisCorrect && (
                         <span
+                          className="option-result-badge"
                           style={{
-                            flexShrink: 0,
-                            fontSize: 11.5,
-                            fontWeight: 900,
-                            color: 'var(--pink-btn)',
+                            color: '#C80064',
                             background: '#FFFFFF',
-                            border: '1.5px solid var(--pink-btn)',
-                            borderRadius: 999,
-                            padding: '2px 8px',
+                            border: '1.5px solid #C80064',
                           }}
                         >
                           ✕ 選択
@@ -470,28 +476,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
         </section>
       </div>
 
-      {/* RIGHT COLUMN (PC Sticky) / BOTTOM (Mobile): Instant Feedback & Live Data Panel */}
+      {/* RIGHT COLUMN: Compact Instant Feedback & Collapsible Detail */}
       <div ref={feedbackRef} className="pc-sticky-col" aria-live="polite" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {answered ? (
           <>
-            <section
-              className="neo-card pop-in"
-              style={{
-                background: isCorrectNow ? '#F2FFE0' : '#FFF0F6',
-              }}
-            >
+            <section className="neo-card pop-in">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                 {isCorrectNow ? (
-                  <CheckCircle2 size={24} color="#007A33" strokeWidth={2.8} aria-hidden="true" />
+                  <CheckCircle2 size={24} color="#00A846" strokeWidth={2.8} aria-hidden="true" />
                 ) : (
-                  <XCircle size={24} color="#C80064" strokeWidth={2.8} aria-hidden="true" />
+                  <XCircle size={24} color="#FF2E93" strokeWidth={2.8} aria-hidden="true" />
                 )}
                 <div style={{ fontSize: 18, fontWeight: 900 }}>
-                  {timedOut
-                    ? '⏱️ タイムアップ！ドパガキ耐性不足…！'
-                    : isCorrectNow
-                      ? '正解！！'
-                      : '不正解…！'}
+                  {timedOut ? 'タイムアップ！' : isCorrectNow ? '正解！！' : '不正解…！'}
                 </div>
               </div>
 
@@ -507,10 +504,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   marginBottom: 12,
                 }}
               >
-                💬 {isCorrectNow ? q.roastCorrect : q.roastWrong}
+                {isCorrectNow ? q.roastCorrect : q.roastWrong}
               </div>
 
-              <div className="soft-panel" style={{ background: '#FFFFFF', marginBottom: 12 }}>
+              {/* Accurate survey comparison bar ("流行った回答率") */}
+              <div className="soft-panel" style={{ marginBottom: 10 }}>
                 <div
                   style={{
                     display: 'flex',
@@ -523,7 +521,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     fontWeight: 900,
                   }}
                 >
-                  <span>📊 公式データ：{q.trendName}</span>
+                  <span>「流行った」回答率：{q.trendName}</span>
                   <span
                     className="mono-font"
                     style={{
@@ -558,21 +556,52 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     </div>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--ink-muted)', textAlign: 'right', fontWeight: 700 }}>
-                    ※見やすさのためバーは50%を最大幅として拡大表示
+                    ※バーは50%を最大幅として拡大表示
                   </div>
                 </div>
               </div>
 
-              <p className="body-copy" style={{ margin: 0 }}>
-                {q.explanation}
-              </p>
+              {/* Compact expandable detail ("もっと見る") */}
+              <button
+                type="button"
+                aria-expanded={showDetail}
+                onClick={() => {
+                  playTap();
+                  setShowDetail((v) => !v);
+                }}
+                style={{
+                  width: '100%',
+                  background: 'none',
+                  border: 'none',
+                  padding: '6px 2px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: 'var(--ink-muted)',
+                }}
+              >
+                <span>詳しい解説を{showDetail ? '閉じる' : '読む'}</span>
+                <ChevronDown
+                  size={16}
+                  style={{ transform: showDetail ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }}
+                  aria-hidden="true"
+                />
+              </button>
+              {showDetail && (
+                <p className="body-copy pop-in" style={{ margin: '6px 0 0', fontSize: 13.5 }}>
+                  {q.explanation}
+                </p>
+              )}
             </section>
 
             <div className="sticky-cta" style={{ marginTop: 0 }}>
-              <button type="button" className="neo-btn btn-sheen" onClick={handleNext}>
+              <button type="button" className="neo-btn" onClick={handleNext}>
                 <span>
                   {currentIdx + 1 >= questions.length
-                    ? '🪪 Z世代免許証＆レシートを発行する！'
+                    ? '結果とカードを見る！'
                     : `次の問題へ（Q${currentIdx + 2}/${questions.length}）`}
                 </span>
                 <ArrowRight size={19} aria-hidden="true" />
@@ -580,23 +609,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
             </div>
           </>
         ) : (
-          /* PC-friendly live side panel while waiting for an answer */
-          <section className="neo-card hide-xs" style={{ background: '#FFFDF5', textAlign: 'center', padding: '24px 18px' }}>
-            <div style={{ fontSize: 38, marginBottom: 8 }} aria-hidden="true">
-              🧠
-            </div>
-            <div style={{ fontWeight: 900, fontSize: 15.5, marginBottom: 6 }}>
-              回答するとここに公式データ＆解説が登場！
+          <section className="neo-card hide-xs" style={{ textAlign: 'center', padding: '24px 18px' }}>
+            <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 6 }}>
+              回答すると世代差データが登場！
             </div>
             <p style={{ margin: '0 0 12px', fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.6 }}>
-              Z世代（17〜28歳）と上世代（29〜59歳）のリアル認知率ギャップを毎問ライブ比較します。
+              Z世代（17〜28歳）と上世代（29〜59歳）の「流行った」回答率を毎問ライブ比較します。
             </p>
             <div
               className="soft-panel mono-font"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 800 }}
             >
               <Keyboard size={14} aria-hidden="true" />
-              <span>PC操作：1〜4（A〜D）で回答 / Enterで次へ</span>
+              <span>1〜4（A〜D）で回答 / Enterで次へ</span>
             </div>
           </section>
         )}

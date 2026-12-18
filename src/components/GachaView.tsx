@@ -1,5 +1,16 @@
-import React, { useState } from 'react';
-import { BookOpen, Coins, ExternalLink, Share2, Sparkles, Star, X, Zap } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import {
+  BookOpen,
+  Coins,
+  Crown,
+  Download,
+  ExternalLink,
+  Share2,
+  Sparkles,
+  Star,
+  X,
+  Zap,
+} from 'lucide-react';
 import {
   drawRandomCards,
   getHighestRarity,
@@ -8,10 +19,18 @@ import {
   TREND_CARDS,
   TrendCard,
 } from '../data/cards';
-import { CollectionState } from '../utils/storage';
+import { getTodayDateKey } from '../data/questions';
+import {
+  CollectionState,
+  DAILY_FREE_PULL_LIMIT,
+  getRemainingFreePulls,
+} from '../utils/storage';
+import { renderCompleteCardAsset, RenderedCardAsset } from '../utils/shareCard';
 import { playCorrect, playFanfare, playScanBeep, playTap } from '../utils/sound';
+import { Modal } from './Modal';
 
 interface GachaViewProps {
+  nickname: string;
   collection: CollectionState;
   onUpdateCollection: (next: CollectionState) => void;
   onEquipCard: (cardId: string | null) => void;
@@ -21,6 +40,7 @@ interface GachaViewProps {
 }
 
 export const GachaView: React.FC<GachaViewProps> = ({
+  nickname,
   collection,
   onUpdateCollection,
   onEquipCard,
@@ -30,17 +50,23 @@ export const GachaView: React.FC<GachaViewProps> = ({
 }) => {
   const [opening, setOpening] = useState(false);
   const [packGlow, setPackGlow] = useState<Rarity | null>(null);
-  const [pulled, setPulled] = useState<Array<{ card: TrendCard; isNew: boolean }>>([]);
+  const [pulled, setPulled] = useState<Array<{ card: TrendCard; isNew: boolean; refundPts: number }>>([]);
+  const [lastDeltaLabel, setLastDeltaLabel] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<TrendCard | null>(null);
+  const [completeModalOpen, setCompleteModalOpen] = useState(false);
+  const [completeAsset, setCompleteAsset] = useState<RenderedCardAsset | null>(null);
+
+  const resultsRef = useRef<HTMLElement | null>(null);
 
   const ownedSet = new Set(collection.ownedIds);
   const completePct = Math.round((ownedSet.size / TREND_CARDS.length) * 100);
   const allCollected = ownedSet.size >= TREND_CARDS.length;
+  const freeLeft = getRemainingFreePulls(collection);
 
-  const runPull = (count: number, costPts: number, guaranteedNew = false) => {
+  const runPull = (count: number, costPts: number, isDailyFree: boolean, guaranteedNew = false) => {
     if (opening) return;
-    if (collection.zPoints < costPts) {
-      onToast(`🪙 Z-PTが足りません！無料1回ガチャや検定プレイで貯めよう！`);
+    if (!isDailyFree && collection.zPoints < costPts) {
+      onToast('Z-PTが足りません！検定クリア（+40〜60PT）や毎日のログボで貯めよう！');
       return;
     }
 
@@ -48,26 +74,45 @@ export const GachaView: React.FC<GachaViewProps> = ({
     const cards = drawRandomCards(count, guaranteedNew ? ownedSet : undefined);
     const highest = getHighestRarity(cards);
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const today = getTodayDateKey();
 
     const commit = () => {
       const nextOwned = new Set(collection.ownedIds);
-      let earnedPts = 0;
+      const nextCounts = { ...collection.cardCounts };
+      let dupeRefundTotal = 0;
+
       const detailed = cards.map((card) => {
         const isNew = !nextOwned.has(card.id);
         nextOwned.add(card.id);
-        earnedPts += RARITY_META[card.rarity].pts;
-        return { card, isNew };
+        nextCounts[card.id] = (nextCounts[card.id] ?? 0) + 1;
+        // Economy fix: ONLY duplicates refund small PT; new cards don't create infinite PT loop!
+        const refundPts = isNew ? 0 : RARITY_META[card.rarity].dupeRefundPts;
+        dupeRefundTotal += refundPts;
+        return { card, isNew, refundPts };
       });
 
       const nextState: CollectionState = {
         ...collection,
         ownedIds: Array.from(nextOwned),
-        zPoints: collection.zPoints - costPts + earnedPts,
+        cardCounts: nextCounts,
+        zPoints: Math.max(0, collection.zPoints - costPts + dupeRefundTotal),
         totalPulls: collection.totalPulls + count,
+        dailyFreeDate: today,
+        dailyFreeUsed: isDailyFree
+          ? (collection.dailyFreeDate === today ? collection.dailyFreeUsed : 0) + 1
+          : collection.dailyFreeDate === today
+            ? collection.dailyFreeUsed
+            : 0,
       };
       onUpdateCollection(nextState);
       setPulled(detailed);
       setOpening(false);
+
+      const parts: string[] = [];
+      if (costPts > 0) parts.push(`-${costPts} PT`);
+      else parts.push('本日無料枠');
+      if (dupeRefundTotal > 0) parts.push(`ダブり還元 +${dupeRefundTotal} PT`);
+      setLastDeltaLabel(parts.join(' ／ '));
 
       if (highest === 'LR' || highest === 'UR') {
         playFanfare();
@@ -90,6 +135,16 @@ export const GachaView: React.FC<GachaViewProps> = ({
       } else {
         playCorrect();
       }
+
+      // Auto-scroll to results on mobile so opened cards are visible immediately!
+      if (window.innerWidth < 960) {
+        window.setTimeout(() => {
+          resultsRef.current?.scrollIntoView({
+            behavior: reduced ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }, 80);
+      }
     };
 
     if (reduced) {
@@ -101,20 +156,45 @@ export const GachaView: React.FC<GachaViewProps> = ({
     setOpening(true);
     setPackGlow(highest);
     playScanBeep(0);
-    window.setTimeout(() => playScanBeep(1), 220);
+    window.setTimeout(() => playScanBeep(1), 200);
     window.setTimeout(() => {
       playScanBeep(2);
       commit();
-    }, 560);
+    }, 520);
+  };
+
+  const openCompleteReward = async () => {
+    playTap();
+    setCompleteModalOpen(true);
+    if (!completeAsset) {
+      try {
+        const asset = await renderCompleteCardAsset(nickname, collection.totalPulls);
+        setCompleteAsset(asset);
+      } catch {
+        onToast('記念証の生成に失敗しました');
+      }
+    }
+  };
+
+  const handleDownloadComplete = () => {
+    if (!completeAsset) return;
+    playTap();
+    const a = document.createElement('a');
+    a.href = completeAsset.objectUrl;
+    a.download = completeAsset.file.name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    onToast('全30種コンプリート記念証を保存しました！');
   };
 
   const handleShareCardX = (card: TrendCard) => {
     playTap();
     const text = [
       `【Z世代トレンドガチャ2026】`,
-      `${card.emoji} [${card.rarity}] ${card.item.name}（総合${card.item.rank}位）を引き当てた！`,
-      `📊 Z世代認知 ${card.item.genZRate}%（図鑑 ${ownedSet.size}/${TREND_CARDS.length}）`,
-      `#Z世代検定2026 #Z世代トレンドガチャ`,
+      `${card.emoji} [${card.rarity}] ${card.item.name}（${card.rankDisplay}）を引き当てた！`,
+      `図鑑コンプ ${ownedSet.size}/${TREND_CARDS.length}種`,
+      `#Z世代検定2026`,
     ].join('\n');
     const url = window.location.origin + window.location.pathname;
     window.open(
@@ -125,32 +205,27 @@ export const GachaView: React.FC<GachaViewProps> = ({
   };
 
   const glowMeta = packGlow ? RARITY_META[packGlow] : null;
+  const singleCost = freeLeft > 0 ? 0 : 15;
 
   return (
     <div className="pop-in gacha-layout">
-      {/* Left Column (PC) / Top (Mobile): Pack Opener Stage */}
+      {/* LEFT COLUMN: Pack Opener Stage */}
       <section className="neo-card gacha-stage-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <div>
             <span className="sticker-tag" style={{ background: '#141414', color: '#C8FF2E', fontSize: 11.5 }}>
-              完全無料・ログイン不要
+              本日無料 あと {freeLeft} / {DAILY_FREE_PULL_LIMIT} 回
             </span>
             <h1 className="display-font" style={{ margin: '7px 0 2px', fontSize: 23 }}>
               2026トレンドガチャ
             </h1>
             <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-              公式TOP30がレアリティ別トレカに！パックをタップして開封👇
+              引いた推しカードは「Z世代免許証」に装着できます！
             </p>
           </div>
           <div
-            className="mono-font"
-            style={{
-              background: '#FFF7DF',
-              border: '2px solid #141414',
-              borderRadius: 12,
-              padding: '6px 11px',
-              textAlign: 'right',
-            }}
+            className="soft-panel mono-font"
+            style={{ padding: '7px 12px', textAlign: 'right' }}
           >
             <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)' }}>所持ポイント</div>
             <div style={{ fontSize: 16, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -160,14 +235,45 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </div>
         </div>
 
+        {/* 30/30 Complete Commemorative Banner! */}
+        {allCollected && (
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #FFE600 0%, #FFB800 100%)',
+              color: '#141414',
+              border: '2.5px solid #141414',
+              borderRadius: 16,
+              padding: '12px 14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ fontWeight: 900, fontSize: 13.5 }}>
+              <Crown size={16} style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
+              全30種コンプリート達成！称号「2026トレンド完全制覇者」
+            </div>
+            <button
+              type="button"
+              className="neo-btn neo-btn-dark neo-btn-sm"
+              style={{ width: 'auto' }}
+              onClick={openCompleteReward}
+            >
+              記念証カードを発行
+            </button>
+          </div>
+        )}
+
         {/* Interactive Booster Pack */}
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '6px 0' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
           <button
             type="button"
             className={`gacha-pack ${opening ? 'ripping' : ''} ${packGlow === 'LR' ? 'pack-lr' : packGlow === 'UR' ? 'pack-ur' : ''}`}
-            onClick={() => runPull(1, 0, false)}
+            onClick={() => runPull(1, singleCost, freeLeft > 0, false)}
             disabled={opening}
-            aria-label="パックをタップして無料1回ガチャを引く"
+            aria-label="パックをタップして1回ガチャを引く"
             style={
               glowMeta && opening
                 ? { boxShadow: `0 0 36px ${glowMeta.glowColor}, 6px 6px 0 #141414` }
@@ -176,10 +282,10 @@ export const GachaView: React.FC<GachaViewProps> = ({
           >
             <div className="gacha-pack-crimp" aria-hidden="true" />
             <div className="gacha-pack-body">
-              <div className="mono-font" style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em', opacity: 0.9 }}>
-                GEN-Z TREND BOOSTER // 2026
+              <div className="mono-font" style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.08em' }}>
+                GEN-Z TREND BOOSTER
               </div>
-              <div style={{ fontSize: 44, margin: '6px 0' }} aria-hidden="true">
+              <div style={{ fontSize: 42, margin: '6px 0' }} aria-hidden="true">
                 {opening ? '💥' : '🎴'}
               </div>
               <div className="display-font" style={{ fontSize: 22, lineHeight: 1.2 }}>
@@ -198,80 +304,111 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   fontWeight: 900,
                 }}
               >
-                {opening ? '開封中…✨' : '👆 タップで無料開封！'}
+                {opening
+                  ? packGlow === 'LR'
+                    ? '🌈 LR確定演出…!!'
+                    : packGlow === 'UR'
+                      ? '✨ UR演出…!!'
+                      : '開封中…'
+                  : freeLeft > 0
+                    ? `タップで無料開封（残${freeLeft}）`
+                    : 'タップで開封（15 PT）'}
               </div>
             </div>
             <div className="gacha-pack-crimp" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Pull Action Buttons */}
+        {/* Balanced Pull Controls */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
           <button
             type="button"
-            className="neo-btn btn-sheen"
+            className="neo-btn"
             disabled={opening}
-            onClick={() => runPull(1, 0, false)}
+            onClick={() => runPull(1, singleCost, freeLeft > 0, false)}
           >
             <Sparkles size={18} aria-hidden="true" />
-            <span>1回引く（完全無料・Z-PTも貯まる！）</span>
+            <span>
+              {freeLeft > 0
+                ? `1回引く（本日無料・あと${freeLeft}回）`
+                : '1回引く（15 Z-PT）'}
+            </span>
           </button>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
             <button
               type="button"
               className="neo-btn neo-btn-yellow neo-btn-sm"
+              style={{ flexDirection: 'column', gap: 1, padding: '8px 10px', lineHeight: 1.25 }}
               disabled={opening}
-              onClick={() => runPull(5, 50, false)}
+              onClick={() => runPull(5, 50, false, false)}
             >
-              <Zap size={15} aria-hidden="true" />
-              <span>5連開封（50 PT）</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Zap size={14} aria-hidden="true" />
+                5連開封
+              </span>
+              <span className="mono-font" style={{ fontSize: 11.5, opacity: 0.85 }}>50 Z-PT</span>
             </button>
 
             <button
               type="button"
               className="neo-btn neo-btn-pink neo-btn-sm"
+              style={{ flexDirection: 'column', gap: 1, padding: '8px 10px', lineHeight: 1.25 }}
               disabled={opening || allCollected}
-              onClick={() => runPull(1, 80, true)}
+              onClick={() => runPull(1, 80, false, true)}
             >
-              <Star size={15} aria-hidden="true" />
-              <span>{allCollected ? '全30種コンプ済👑' : '未所持確定（80 PT）'}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Star size={14} aria-hidden="true" />
+                {allCollected ? '全30種コンプ済' : '未所持確定'}
+              </span>
+              <span className="mono-font" style={{ fontSize: 11.5, opacity: 0.92 }}>
+                {allCollected ? '30 / 30' : '80 Z-PT'}
+              </span>
             </button>
           </div>
         </div>
 
-        {/* Collection Progress Bar */}
+        {/* Collection Progress + Earn PT Loop */}
         <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, fontWeight: 900 }}>
-            <span>🎴 トレカ図鑑コンプ率（{ownedSet.size} / {TREND_CARDS.length}種）</span>
+            <span>トレカ図鑑（{ownedSet.size} / {TREND_CARDS.length}種）</span>
             <span className="mono-font" style={{ color: 'var(--green-text)' }}>{completePct}%</span>
           </div>
           <div className="bar-track" style={{ height: 10 }}>
             <div className="bar-fill" style={{ width: `${completePct}%`, background: '#00C853' }} />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 2 }}>
-            <button type="button" className="neo-btn neo-btn-white neo-btn-sm" style={{ flex: 1 }} onClick={onOpenAlbum}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
+            Z-PTは「検定クリア (+40〜60PT)」や「毎日ログボ (+30PT)」で貯まります！
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 2 }}>
+            <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenAlbum}>
               <BookOpen size={14} aria-hidden="true" />
-              <span>図鑑バインダーを見る</span>
+              <span style={{ whiteSpace: 'nowrap' }}>トレカ図鑑</span>
             </button>
-            <button type="button" className="neo-btn neo-btn-cyan neo-btn-sm" style={{ flex: 1 }} onClick={onStartQuiz}>
+            <button type="button" className="neo-btn neo-btn-cyan neo-btn-sm" onClick={onStartQuiz}>
               <Zap size={14} aria-hidden="true" />
-              <span>検定で+30PT稼ぐ</span>
+              <span style={{ whiteSpace: 'nowrap' }}>検定で稼ぐ</span>
             </button>
           </div>
         </div>
       </section>
 
-      {/* Right Column (PC) / Bottom (Mobile): Pulled Cards Showcase & Drop Rates */}
+      {/* RIGHT COLUMN: Pulled Cards Showcase & Drop Rates */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <section className="neo-card" style={{ minHeight: 280 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+        <section ref={resultsRef} className="neo-card" style={{ minHeight: 280 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
             <h2 style={{ margin: 0, fontSize: 16, fontWeight: 900 }}>
-              ✨ 開封結果（タップで詳細＆シェア）
+              開封結果（タップで詳細＆装着）
             </h2>
-            <span className="mono-font" style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)' }}>
-              累計 {collection.totalPulls} 回
-            </span>
+            {lastDeltaLabel ? (
+              <span className="mono-font" style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--pink-text)' }}>
+                {lastDeltaLabel}
+              </span>
+            ) : (
+              <span className="mono-font" style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                累計 {collection.totalPulls} 回
+              </span>
+            )}
           </div>
 
           {pulled.length === 0 ? (
@@ -286,26 +423,23 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 gap: 8,
               }}
             >
-              <div style={{ fontSize: 40 }} aria-hidden="true">
-                🎁
-              </div>
+              <div style={{ fontSize: 38 }} aria-hidden="true">🎁</div>
               <div style={{ fontWeight: 900, fontSize: 15 }}>パックをタップしてカードを引こう！</div>
               <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.55 }}>
-                「ドパガキ」「フレネミー」「〇〇すぎて滅」「堀大輔」は
-                <br />
-                排出率5%の<strong>虹ホログラム【LR】</strong>！
+                LR（ドパガキ・フレネミー・〇〇すぎて滅・堀大輔）を免許証に装着すると
+                <strong>虹ホログラム枠</strong>にアップグレード！
               </p>
             </div>
           ) : (
             <div className={pulled.length > 1 ? 'pulled-grid-multi' : 'pulled-grid-single'}>
-              {pulled.map(({ card, isNew }, idx) => {
+              {pulled.map(({ card, isNew, refundPts }, idx) => {
                 const meta = RARITY_META[card.rarity];
                 return (
                   <button
-                    key={`${card.id}-${idx}`}
+                    key={`${card.id}-${idx}-${collection.totalPulls}`}
                     type="button"
-                    className={`tcg-card pop-in ${card.rarity === 'LR' || card.rarity === 'UR' ? 'holo-wrap' : ''}`}
-                    style={{ background: meta.frameBg, animationDelay: `${idx * 70}ms` }}
+                    className={`tcg-card gacha-flash ${card.rarity === 'LR' || card.rarity === 'UR' ? 'holo-wrap' : ''}`}
+                    style={{ background: meta.frameBg, animationDelay: `${idx * 65}ms` }}
                     onClick={() => {
                       playTap();
                       setSelectedCard(card);
@@ -341,35 +475,40 @@ export const GachaView: React.FC<GachaViewProps> = ({
                             NEW!
                           </span>
                         ) : (
-                          <span className="mono-font" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                            +{meta.pts}PT
+                          <span className="mono-font" style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                            +{refundPts}PT
                           </span>
                         )}
                       </div>
 
-                      <div style={{ fontSize: pulled.length === 1 ? 48 : 34, margin: '8px 0 4px', textAlign: 'center' }} aria-hidden="true">
-                        {card.emoji}
+                      <div
+                        className="tcg-art-box"
+                        style={{ background: `linear-gradient(135deg, ${card.accentHex}22, ${card.accentHex}55)` }}
+                      >
+                        <span style={{ fontSize: pulled.length === 1 ? 46 : 32 }} aria-hidden="true">
+                          {card.emoji}
+                        </span>
                       </div>
 
-                      <div style={{ fontWeight: 900, fontSize: pulled.length === 1 ? 17 : 13, lineHeight: 1.3, textAlign: 'center' }}>
+                      <div style={{ fontWeight: 900, fontSize: pulled.length === 1 ? 16 : 12.5, lineHeight: 1.3, textAlign: 'center' }}>
                         {card.item.name}
                       </div>
 
                       <div
                         className="mono-font"
                         style={{
-                          marginTop: 6,
-                          fontSize: 11,
+                          marginTop: 5,
+                          fontSize: 10.5,
                           fontWeight: 800,
                           color: 'var(--ink-muted)',
                           display: 'flex',
                           justifyContent: 'space-between',
-                          borderTop: '1px dashed rgba(20,20,20,0.2)',
-                          paddingTop: 5,
+                          borderTop: '1px dashed rgba(128,128,128,0.28)',
+                          paddingTop: 4,
                         }}
                       >
-                        <span>#{card.item.rank}</span>
-                        <span style={{ color: 'var(--green-text)' }}>{card.item.genZRate}%</span>
+                        <span>{card.serial}</span>
+                        <span style={{ color: 'var(--green-text)' }}>{card.rankDisplay}</span>
                       </div>
                     </div>
                   </button>
@@ -379,11 +518,14 @@ export const GachaView: React.FC<GachaViewProps> = ({
           )}
         </section>
 
-        {/* Rarity Legend Table */}
+        {/* Honest Game Design Probability Box */}
         <section className="neo-card" style={{ padding: '14px 16px' }}>
-          <div style={{ fontWeight: 900, fontSize: 13.5, marginBottom: 8 }}>
-            📊 レアリティ＆排出確率（公式データ準拠）
+          <div style={{ fontWeight: 900, fontSize: 13.5, marginBottom: 4 }}>
+            レアリティ＆排出確率（本アプリ独自設定）
           </div>
+          <p style={{ margin: '0 0 9px', fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
+            ランキング順位と世代差をもとにレアリティを割り振っています。ダブり時のみPT還元されます。
+          </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
             {(['LR', 'UR', 'SSR', 'SR', 'R'] as Rarity[]).map((r) => {
               const m = RARITY_META[r];
@@ -412,7 +554,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   >
                     {r}
                   </div>
-                  <div className="mono-font" style={{ fontSize: 11.5, fontWeight: 900, marginTop: 4, color: '#141414', background: 'rgba(255,255,255,0.82)', borderRadius: 6, padding: '1px 0' }}>
+                  <div className="mono-font" style={{ fontSize: 11.5, fontWeight: 900, marginTop: 4, color: '#141414', background: 'rgba(255,255,255,0.86)', borderRadius: 6, padding: '1px 0' }}>
                     {m.ratePct}%
                   </div>
                 </div>
@@ -422,16 +564,14 @@ export const GachaView: React.FC<GachaViewProps> = ({
         </section>
       </div>
 
-      {/* Card Detail Modal */}
-      {selectedCard && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="card-detail-title"
-          onClick={() => setSelectedCard(null)}
-        >
-          <div className="modal-card pop-in" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+      {/* Portal Modal: Card Details */}
+      <Modal
+        open={Boolean(selectedCard)}
+        onClose={() => setSelectedCard(null)}
+        ariaLabelledBy="card-detail-title"
+      >
+        {selectedCard && (
+          <>
             <div
               className="holo-wrap"
               style={{
@@ -442,7 +582,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 marginBottom: 14,
               }}
             >
-              <div style={{ background: '#FFFFFF', borderRadius: 12, padding: '14px', border: '2px solid #141414' }}>
+              <div style={{ background: '#FFFFFF', color: '#141414', borderRadius: 12, padding: '14px', border: '2px solid #141414' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span
                     className="mono-font"
@@ -457,37 +597,22 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   >
                     {RARITY_META[selectedCard.rarity].label}
                   </span>
-                  <span className="mono-font" style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                    No.{selectedCard.serial}
+                  <span className="mono-font" style={{ fontSize: 12, fontWeight: 800, color: '#555' }}>
+                    {selectedCard.serial} ・ 所持 ×{collection.cardCounts[selectedCard.id] ?? 1}
                   </span>
                 </div>
 
-                <div style={{ fontSize: 54, textAlign: 'center', margin: '10px 0 6px' }} aria-hidden="true">
+                <div style={{ fontSize: 52, textAlign: 'center', margin: '10px 0 6px' }} aria-hidden="true">
                   {selectedCard.emoji}
                 </div>
                 <h2 id="card-detail-title" style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 900, textAlign: 'center' }}>
                   {selectedCard.item.name}
                 </h2>
-                <div
-                  className="mono-font"
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'center',
-                    gap: 10,
-                    fontSize: 12,
-                    fontWeight: 800,
-                    marginBottom: 10,
-                  }}
-                >
-                  <span>総合 {selectedCard.item.rank}位</span>
-                  <span style={{ color: 'var(--green-text)' }}>Z世代 {selectedCard.item.genZRate}%</span>
-                  {selectedCard.item.gapPt !== undefined && (
-                    <span style={{ color: 'var(--pink-text)' }}>
-                      差 {selectedCard.item.gapPt >= 0 ? `+${selectedCard.item.gapPt}` : selectedCard.item.gapPt}pt
-                    </span>
-                  )}
+                <div className="mono-font" style={{ display: 'flex', justifyContent: 'center', gap: 10, fontSize: 12, fontWeight: 800, marginBottom: 10 }}>
+                  <span>総合 {selectedCard.rankDisplay}</span>
+                  <span style={{ color: '#007A33' }}>Z世代回答 {selectedCard.item.genZRate}%</span>
                 </div>
-                <p className="body-copy" style={{ margin: 0, fontSize: 13.5 }}>
+                <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, fontWeight: 500, color: '#222' }}>
                   {selectedCard.item.shortDesc}
                 </p>
               </div>
@@ -504,21 +629,21 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   onToast(
                     already
                       ? '免許証の推し装備を外しました'
-                      : `🪪 [${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着しました！`
+                      : `[${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着しました！`
                   );
                 }}
               >
                 <Star size={15} aria-hidden="true" />
                 <span>
                   {collection.equippedCardId === selectedCard.id
-                    ? '✅ 免許証に推し装備中！（タップで解除）'
-                    : '🪪 このカードを免許証の推しバッジに装着する'}
+                    ? '免許証に推し装備中！（タップで解除）'
+                    : 'このカードを免許証に装着する'}
                 </span>
               </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
                 <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleShareCardX(selectedCard)}>
                   <Share2 size={15} aria-hidden="true" />
-                  <span>このカードを𝕏で自慢する</span>
+                  <span>𝕏 で自慢する</span>
                   <ExternalLink size={12} aria-hidden="true" />
                 </button>
                 <button
@@ -532,9 +657,47 @@ export const GachaView: React.FC<GachaViewProps> = ({
                 </button>
               </div>
             </div>
+          </>
+        )}
+      </Modal>
+
+      {/* Portal Modal: 30/30 Complete Commemorative PNG */}
+      <Modal
+        open={completeModalOpen}
+        onClose={() => setCompleteModalOpen(false)}
+        ariaLabel="全30種コンプリート記念証"
+        maxWidth={500}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontWeight: 900, fontSize: 16 }}>👑 全30種コンプリート記念証</span>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ minHeight: 34, padding: '4px 9px' }}
+              onClick={() => setCompleteModalOpen(false)}
+              aria-label="閉じる"
+            >
+              <X size={15} />
+            </button>
           </div>
+          {completeAsset ? (
+            <>
+              <img
+                src={completeAsset.objectUrl}
+                alt="全30種コンプリート記念証"
+                style={{ width: '100%', borderRadius: 12, display: 'block' }}
+              />
+              <button type="button" className="neo-btn neo-btn-yellow" onClick={handleDownloadComplete}>
+                <Download size={18} aria-hidden="true" />
+                <span>コンプリート記念画像を保存（PNG）</span>
+              </button>
+            </>
+          ) : (
+            <div style={{ textAlign: 'center', padding: 28, fontWeight: 800 }}>記念証を生成中…</div>
+          )}
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

@@ -42,6 +42,177 @@ body {
     linear-gradient(to bottom, rgba(20, 20, 20, 0.024) 1px, transparent 1px);
   background-size: 28px 28px;
   overflow-x: hidden;
+  word-break: auto-phrase;
+  overflow-wrap: anywhere;
+}
+
+/* Dark Mode Palette (Neon Lime x Magenta pops dramatically on deep slate!) */
+html[data-theme='dark'] {
+  --bg-cream: #111116;
+  --surface-soft: #1e1e26;
+  --ink: #f5f5f7;
+  --ink-muted: #b0b3be;
+  --card-bg: #18181f;
+  --green-text: #4ade80;
+  --pink-text: #ff6eb4;
+  --border-subtle: 1.5px solid rgba(255, 255, 255, 0.16);
+  --shadow-hard: 4px 4px 0px #000000;
+  --shadow-hard-sm: 2.5px 2.5px 0px #000000;
+  --shadow-hard-lg: 6px 6px 0px #000000;
+}
+
+html[data-theme='dark'],
+html[data-theme='dark'] body {
+  background-color: #101015;
+  color: #f5f5f7;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+}
+
+html[data-theme='dark'] .home-hero-card,
+html[data-theme='dark'] .home-preview-card,
+html[data-theme='dark'] .home-gap-section,
+html[data-theme='dark'] .neo-card,
+html[data-theme='dark'] .modal-card,
+html[data-theme='dark'] .pc-nav-tabs,
+html[data-theme='dark'] .brand-pill,
+html[data-theme='dark'] .icon-btn,
+html[data-theme='dark'] .status-chip,
+html[data-theme='dark'] .tab-btn,
+html[data-theme='dark'] .option-btn,
+html[data-theme='dark'] .top30-tile,
+html[data-theme='dark'] .neo-btn-white,
+html[data-theme='dark'] .neo-input {
+  background: #18181f;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+html[data-theme='dark'] .home-hero-card {
+  border-color: var(--lime);
+  box-shadow: 5px 5px 0 rgba(200, 255, 46, 0.3);
+}
+
+html[data-theme='dark'] .home-lead,
+html[data-theme='dark'] .body-copy {
+  color: #dcdce4;
+}
+
+html[data-theme='dark'] .home-eyebrow,
+html[data-theme='dark'] .home-sub-btn,
+html[data-theme='dark'] .home-sub-icon,
+html[data-theme='dark'] .home-switch,
+html[data-theme='dark'] .soft-panel,
+html[data-theme='dark'] .option-key {
+  background: #23232d;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+html[data-theme='dark'] .home-switch.on {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #141414;
+}
+
+html[data-theme='dark'] .home-relaxed-row {
+  border-top-color: rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme='dark'] .home-primary-cta,
+html[data-theme='dark'] .neo-btn:not(.neo-btn-white):not(.neo-btn-dark):not(.neo-btn-pink) {
+  color: #141414;
+  border-color: #000000;
+}
+
+html[data-theme='dark'] .brand-z {
+  color: #141414;
+}
+
+html[data-theme='dark'] .pc-nav-tab.active,
+html[data-theme='dark'] .mobile-nav-btn.active,
+html[data-theme='dark'] .tab-btn.active {
+  background: var(--lime);
+  color: #141414;
+  border-color: var(--lime);
+}
+
+html[data-theme='dark'] .mobile-bottom-nav {
+  background: rgba(18, 18, 24, 0.96);
+  border-top-color: rgba(255, 255, 255, 0.2);
+}
+
+html[data-theme='dark'] .sticky-cta {
+  background: linear-gradient(to top, rgba(16, 16, 21, 0.96) 72%, rgba(16, 16, 21, 0));
+}
+
+html[data-theme='dark'] .tcg-card-inner {
+  background: #18181f;
+  color: #f5f5f7;
+}
+
+html[data-theme='dark'] .home-sample-license {
+  background: #ffffff;
+  color: #141414;
+}
+
+html[data-theme='dark'] .top30-tile.checked {
+  background: var(--lime);
+  color: #141414;
+  border-color: var(--lime);
+}
+
+html[data-theme='dark'] .option-btn.correct {
+  background: #123320;
+  border-color: #4ade80;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .option-btn.wrong {
+  background: #3a1426;
+  border-color: #ff5ea8;
+  color: #ffffff;
+}
+
+/* Hard Mode Exclusive Cyber-Dark Atmosphere */
+.hard-stage .neo-card {
+  background: #181422;
+  color: #f5f5f7;
+  border-color: #ff2e93;
+  box-shadow: 4px 4px 0 #ff2e93;
+}
+
+.hard-stage .option-btn {
+  background: #231d31;
+  color: #f5f5f7;
+  border-color: rgba(255, 46, 147, 0.55);
+}
+
+.hard-stage .option-key {
+  background: #14101d;
+  color: #ff5ea8;
+  border-color: #ff5ea8;
+}
+
+.hard-stage .option-btn.correct {
+  background: #103320;
+  border-color: #4ade80;
+}
+
+.hard-stage .option-btn.wrong {
+  background: #421228;
+  border-color: #ff2e93;
+}
+
+.hard-stage .soft-panel {
+  background: #221c30;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.hard-stage .body-copy {
+  color: #e4e0ef;
 }
 
 button,
@@ -51,11 +222,17 @@ a {
   touch-action: manipulation;
 }
 
-/* High-contrast double focus ring (WCAG 2.4.7 & 1.4.11) */
-:is(button, a, input, [tabindex], summary):focus-visible {
+/* High-contrast double focus ring (WCAG 2.4.7) — exclude programmatic main container! */
+:is(button, a, input, summary):focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 6px var(--yellow);
+}
+
+main:focus,
+main:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 /* Screen-reader only */
@@ -291,6 +468,26 @@ a {
   gap: 14px;
 }
 
+.result-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-areas:
+    'hero'
+    'studio'
+    'details';
+  gap: 14px;
+}
+
+.result-area-hero {
+  grid-area: hero;
+}
+.result-area-studio {
+  grid-area: studio;
+}
+.result-area-details {
+  grid-area: details;
+}
+
 @media (min-width: 960px) {
   .home-layout {
     display: grid;
@@ -314,9 +511,11 @@ a {
   }
 
   .result-layout {
-    display: grid;
     grid-template-columns: 1.02fr 0.98fr;
-    gap: 22px;
+    grid-template-areas:
+      'hero studio'
+      'details studio';
+    gap: 20px 22px;
     align-items: start;
   }
 
@@ -845,15 +1044,16 @@ a {
   background: #fffef0;
 }
 
-/* Quiz Options */
+/* Quiz Options — Fixed padding-right slot prevents text re-wrapping jump when answer badge appears! */
 .option-btn {
   width: 100%;
-  min-height: 54px;
+  min-height: 58px;
   text-align: left;
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 12px 13px;
+  padding: 13px 14px;
+  padding-right: 76px;
   border: var(--border-w) solid var(--ink);
   border-radius: 16px;
   background: #ffffff;
@@ -863,7 +1063,97 @@ a {
   font-weight: 700;
   line-height: 1.48;
   color: var(--ink);
+  position: relative;
   transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+
+.option-result-badge {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 900;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+/* Circular Compact Share Row (Reduces 10-button fatigue on ResultView!) */
+.share-circle-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.share-circle-btn {
+  min-height: 58px;
+  border: 1.5px solid rgba(20, 20, 20, 0.18);
+  border-radius: 14px;
+  background: #fafaf7;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 6px 4px;
+  transition: border-color 0.14s ease, transform 0.1s ease;
+}
+
+html[data-theme='dark'] .share-circle-btn {
+  background: #23232d;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+@media (hover: hover) {
+  .share-circle-btn:hover {
+    border-color: var(--ink);
+    transform: translateY(-1px);
+  }
+}
+
+.share-circle-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #141414;
+}
+
+/* Rich TCG Card Art Box */
+.tcg-art-box {
+  border-radius: 10px;
+  padding: 10px 6px;
+  margin: 6px 0;
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid rgba(20, 20, 20, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Rarity Flash Overlay for Gacha */
+.gacha-flash {
+  animation: flash-pop 0.55s ease-out forwards;
+}
+
+@keyframes flash-pop {
+  0% {
+    transform: scale(0.88);
+    filter: brightness(1.45);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
 }
 
 .option-btn:active:not(:disabled) {

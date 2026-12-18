@@ -6,19 +6,22 @@ export interface RarityMeta {
   id: Rarity;
   label: string;
   ratePct: number;
-  pts: number;
+  dupeRefundPts: number;
   frameBg: string;
   badgeBg: string;
   badgeText: string;
   glowColor: string;
 }
 
+/**
+ * レアリティ区分＆排出率はランキング順位・世代差をもとにした本アプリ独自のゲーム設計
+ */
 export const RARITY_META: Record<Rarity, RarityMeta> = {
   LR: {
     id: 'LR',
     label: 'LR LEGEND',
     ratePct: 5,
-    pts: 40,
+    dupeRefundPts: 15,
     frameBg: 'linear-gradient(135deg, #FF2E93 0%, #FFE600 35%, #C8FF2E 68%, #00D4FF 100%)',
     badgeBg: '#141414',
     badgeText: '#FFE600',
@@ -28,7 +31,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     id: 'UR',
     label: 'UR ULTRA',
     ratePct: 12,
-    pts: 25,
+    dupeRefundPts: 10,
     frameBg: 'linear-gradient(135deg, #FFE600 0%, #FFB800 50%, #FFF3A1 100%)',
     badgeBg: '#141414',
     badgeText: '#FFD000',
@@ -38,7 +41,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     id: 'SSR',
     label: 'SSR SUPER',
     ratePct: 23,
-    pts: 15,
+    dupeRefundPts: 7,
     frameBg: 'linear-gradient(135deg, #FF5EA8 0%, #9D4EDD 55%, #00D4FF 100%)',
     badgeBg: '#C80064',
     badgeText: '#FFFFFF',
@@ -48,7 +51,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     id: 'SR',
     label: 'SR RARE+',
     ratePct: 30,
-    pts: 10,
+    dupeRefundPts: 5,
     frameBg: 'linear-gradient(135deg, #C8FF2E 0%, #00C853 100%)',
     badgeBg: '#007A33',
     badgeText: '#FFFFFF',
@@ -58,7 +61,7 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
     id: 'R',
     label: 'R TREND',
     ratePct: 30,
-    pts: 5,
+    dupeRefundPts: 3,
     frameBg: 'linear-gradient(135deg, #E0FAFF 0%, #8CE8FF 100%)',
     badgeBg: '#141414',
     badgeText: '#FFFFFF',
@@ -68,9 +71,12 @@ export const RARITY_META: Record<Rarity, RarityMeta> = {
 
 export interface TrendCard {
   id: string;
+  cardNo: number; // 通し番号 1〜30（順位タイによる欠番誤認を防止！）
+  rankDisplay: string; // 例: "19位タイ"
   item: Top30Item;
   rarity: Rarity;
   emoji: string;
+  accentHex: string;
   axisLabel: string;
   serial: string;
 }
@@ -95,6 +101,7 @@ function assignRarity(item: Top30Item): Rarity {
   return 'R';
 }
 
+// ヤニねこ等、若年層向け配慮で絵柄をマイルド＆ポップに統一
 const CUSTOM_EMOJI: Record<string, string> = {
   ドパガキ: '⚡',
   'M!LK': '🥛',
@@ -116,7 +123,7 @@ const CUSTOM_EMOJI: Record<string, string> = {
   'ぽこ あ ポケモン': '🐾',
   '三浦璃来・木原龍一': '⛸️',
   'Yes! 東京': '🗼',
-  ヤニねこ: '🚬',
+  ヤニねこ: '🐱',
   "It's Me": '💫',
   モモンガ: '🐿️',
   セイレーン: '🐚',
@@ -128,15 +135,24 @@ const CUSTOM_EMOJI: Record<string, string> = {
   ONICHA: '🍵',
 };
 
+const RANK_COUNTS = TOP30_RANKING.reduce<Record<number, number>>((acc, item) => {
+  acc[item.rank] = (acc[item.rank] ?? 0) + 1;
+  return acc;
+}, {});
+
 export const TREND_CARDS: TrendCard[] = TOP30_RANKING.map((item, idx) => {
   const ax = AXES.find((a) => a.key === item.axis);
+  const isTie = (RANK_COUNTS[item.rank] ?? 1) > 1;
   return {
     id: `card-${idx + 1}`,
+    cardNo: idx + 1,
+    rankDisplay: isTie ? `${item.rank}位タイ` : `${item.rank}位`,
     item,
     rarity: assignRarity(item),
     emoji: CUSTOM_EMOJI[item.name] ?? ax?.emoji ?? '✨',
+    accentHex: ax?.color ?? '#00D4FF',
     axisLabel: ax?.shortLabel ?? 'トレンド',
-    serial: `2026-${String(idx + 1).padStart(2, '0')}`,
+    serial: `No.${String(idx + 1).padStart(2, '0')}`,
   };
 });
 

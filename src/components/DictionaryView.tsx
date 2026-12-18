@@ -1,13 +1,27 @@
-import React, { useState } from 'react';
-import { ArrowLeft, ExternalLink, Flame, Lock, PackageOpen, Search, Share2, Star, Trophy, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  ExternalLink,
+  Flame,
+  Lock,
+  PackageOpen,
+  Search,
+  Share2,
+  Star,
+  Trophy,
+  X,
+} from 'lucide-react';
 import { GAP_TOP10, TOP30_RANKING, TREND_DICTIONARY } from '../data/rankings';
 import { RARITY_META, Rarity, TREND_CARDS, TrendCard } from '../data/cards';
 import { CollectionState } from '../utils/storage';
 import { playTap } from '../utils/sound';
+import { Modal } from './Modal';
+
+export type DictTab = 'binder' | 'words' | 'gap' | 'top30';
 
 interface DictionaryViewProps {
   collection: CollectionState;
-  initialTab?: 'binder' | 'words' | 'gap' | 'top30';
+  initialTab?: DictTab;
   onEquipCard: (cardId: string | null) => void;
   onOpenGacha: () => void;
   onBack: () => void;
@@ -22,10 +36,15 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
   onBack,
   onToast,
 }) => {
-  const [tab, setTab] = useState<'binder' | 'words' | 'gap' | 'top30'>(initialTab);
+  const [tab, setTab] = useState<DictTab>(initialTab);
   const [rarityFilter, setRarityFilter] = useState<'ALL' | Rarity>('ALL');
   const [query, setQuery] = useState('');
   const [selectedCard, setSelectedCard] = useState<TrendCard | null>(null);
+
+  // Sync tab when parent requests a specific tab (e.g., "全ランキングを見る" -> top30!)
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const ownedSet = new Set(collection.ownedIds);
   const completePct = Math.round((ownedSet.size / TREND_CARDS.length) * 100);
@@ -44,9 +63,9 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
     playTap();
     const text = [
       `【Z世代トレンド図鑑2026】`,
-      `${card.emoji} [${card.rarity}] ${card.item.name}（総合${card.item.rank}位）コレクション中！`,
-      `🎴 図鑑コンプ率 ${completePct}%（${ownedSet.size}/${TREND_CARDS.length}）`,
-      `#Z世代検定2026 #Z世代トレンドガチャ`,
+      `${card.emoji} [${card.rarity}] ${card.item.name}（${card.rankDisplay}）コレクション中！`,
+      `図鑑コンプ ${completePct}%（${ownedSet.size}/${TREND_CARDS.length}）`,
+      `#Z世代検定2026`,
     ].join('\n');
     const url = window.location.origin + window.location.pathname;
     window.open(
@@ -58,7 +77,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
   return (
     <div className="pop-in" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <section className="neo-card" style={{ background: '#FFE600', padding: '16px 18px' }}>
+      <section className="neo-card" style={{ padding: '16px 18px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
           <button
             type="button"
@@ -71,28 +90,27 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             <ArrowLeft size={15} aria-hidden="true" /> 戻る
           </button>
           <span className="sticker-tag" style={{ background: '#141414', color: '#C8FF2E' }}>
-            🎴 トレカ図鑑 {ownedSet.size}/{TREND_CARDS.length}（{completePct}%）
+            図鑑 {ownedSet.size}/{TREND_CARDS.length}（{completePct}%）
           </span>
         </div>
         <h1 className="display-font" style={{ margin: '0 0 6px', fontSize: 22 }}>
-          📖 2026年Z世代トレンド図鑑＆バインダー
+          2026年Z世代トレンド図鑑
         </h1>
-        <p style={{ margin: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.55 }}>
-          検定で正解したワードやトレンドガチャで引いたカードがここに集結！全30種コンプリートを目指そう✨
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.55, color: 'var(--ink-muted)' }}>
+          検定で正解したワードやガチャで引いたトレカが番号順（No.01〜30）に集まります。
         </p>
       </section>
 
-      {/* Accessible 4 Tabs */}
       <div
         role="tablist"
         aria-label="図鑑タブ"
         style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 7 }}
       >
         {[
-          { id: 'binder' as const, label: '🎴 トレカ図鑑' },
-          { id: 'words' as const, label: '📖 ワード解説' },
-          { id: 'gap' as const, label: '🔥 ギャップ10' },
-          { id: 'top30' as const, label: '🏆 総合TOP30' },
+          { id: 'binder' as const, label: 'トレカ図鑑' },
+          { id: 'words' as const, label: 'ワード解説' },
+          { id: 'gap' as const, label: '世代差10' },
+          { id: 'top30' as const, label: '総合TOP30' },
         ].map((t) => (
           <button
             key={t.id}
@@ -111,10 +129,10 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
         ))}
       </div>
 
-      {/* TAB 1: YouTuber Gacha Inspired Trading Card Binder! */}
+      {/* TAB 1: Sequential No.01-30 Trading Card Binder with Owned Counts */}
       {tab === 'binder' && (
         <section role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="neo-card" style={{ padding: '13px 15px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div className="neo-card" style={{ padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {(['ALL', 'LR', 'UR', 'SSR', 'SR', 'R'] as const).map((r) => (
                 <button
@@ -156,20 +174,18 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           <div className="binder-grid">
             {filteredCards.map((card) => {
               const owned = ownedSet.has(card.id);
+              const count = collection.cardCounts[card.id] ?? (owned ? 1 : 0);
               const meta = RARITY_META[card.rarity];
               return (
                 <button
                   key={card.id}
                   type="button"
-                  className={`tcg-card ${owned ? (card.rarity === 'LR' || card.rarity === 'UR' ? 'holo-wrap' : '') : 'locked'}`}
+                  className={`tcg-card ${owned ? '' : 'locked'}`}
                   style={owned ? { background: meta.frameBg } : undefined}
                   onClick={() => {
                     playTap();
-                    if (owned) {
-                      setSelectedCard(card);
-                    } else {
-                      onOpenGacha();
-                    }
+                    if (owned) setSelectedCard(card);
+                    else onOpenGacha();
                   }}
                 >
                   <div className="tcg-card-inner">
@@ -188,12 +204,23 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                         {card.rarity}
                       </span>
                       <span className="mono-font" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                        #{card.item.rank}
+                        {card.serial}
                       </span>
                     </div>
 
-                    <div style={{ fontSize: 34, textAlign: 'center', margin: '10px 0 6px' }} aria-hidden="true">
-                      {owned ? card.emoji : <Lock size={26} color="#888" style={{ display: 'inline' }} />}
+                    <div
+                      className="tcg-art-box"
+                      style={{
+                        background: owned
+                          ? `linear-gradient(135deg, ${card.accentHex}22, ${card.accentHex}50)`
+                          : 'transparent',
+                      }}
+                    >
+                      {owned ? (
+                        <span style={{ fontSize: 32 }} aria-hidden="true">{card.emoji}</span>
+                      ) : (
+                        <Lock size={24} color="#888" aria-hidden="true" />
+                      )}
                     </div>
 
                     <div style={{ fontWeight: 900, fontSize: 12.5, lineHeight: 1.32, textAlign: 'center', minHeight: 34, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -203,16 +230,18 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     <div
                       className="mono-font"
                       style={{
-                        marginTop: 6,
+                        marginTop: 5,
                         fontSize: 10.5,
                         fontWeight: 800,
                         color: owned ? 'var(--green-text)' : 'var(--ink-muted)',
-                        textAlign: 'center',
-                        borderTop: '1px dashed rgba(20,20,20,0.18)',
-                        paddingTop: 5,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        borderTop: '1px dashed rgba(128,128,128,0.24)',
+                        paddingTop: 4,
                       }}
                     >
-                      {owned ? `Z世代 ${card.item.genZRate}%` : 'ガチャ/検定で解放'}
+                      <span>{owned ? card.rankDisplay : '未解放'}</span>
+                      <span>{owned ? `×${count}` : 'ガチャ'}</span>
                     </div>
                   </div>
                 </button>
@@ -229,7 +258,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             <Search
               size={16}
               aria-hidden="true"
-              style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: '#555' }}
+              style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }}
             />
             <input
               type="search"
@@ -269,7 +298,6 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
           {filteredWords.length === 0 ? (
             <div className="neo-card" style={{ textAlign: 'center', padding: '26px 16px' }}>
-              <div style={{ fontSize: 32, marginBottom: 6 }} aria-hidden="true">🌀</div>
               <p style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 800 }}>
                 「{query}」に一致するワードが見つかりませんでした
               </p>
@@ -288,38 +316,22 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 <article key={item.id} className="neo-card" style={{ padding: '14px 15px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
                     <h2 style={{ margin: 0, fontSize: 17, fontWeight: 900 }}>{item.word}</h2>
-                    <span
-                      className="sticker-tag"
-                      style={{ background: 'var(--lime)', fontSize: 11, padding: '2px 8px', flexShrink: 0 }}
-                    >
+                    <span className="sticker-tag" style={{ background: 'var(--lime)', color: '#141414', fontSize: 11, padding: '2px 8px', flexShrink: 0 }}>
                       {item.department}
                     </span>
                   </div>
 
-                  <div
-                    className="mono-font"
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: 10,
-                      fontSize: 12,
-                      fontWeight: 800,
-                      marginBottom: 8,
-                      color: 'var(--ink-muted)',
-                    }}
-                  >
-                    <span style={{ color: 'var(--green-text)' }}>Z世代 {item.genZRate}%</span>
+                  <div className="mono-font" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 12, fontWeight: 800, marginBottom: 8, color: 'var(--ink-muted)' }}>
+                    <span style={{ color: 'var(--green-text)' }}>Z世代回答 {item.genZRate}%</span>
                     <span>上世代 {item.olderRate}%</span>
                     <span style={{ color: 'var(--pink-text)' }}>差 +{item.gapPt}pt</span>
                   </div>
 
-                  <p className="body-copy" style={{ margin: 0 }}>
-                    {item.meaning}
-                  </p>
+                  <p className="body-copy" style={{ margin: 0 }}>{item.meaning}</p>
 
                   {item.example && (
-                    <div className="soft-panel" style={{ marginTop: 9, padding: '8px 10px', fontSize: 12.5, fontWeight: 700, color: '#222' }}>
-                      💬 用例：{item.example}
+                    <div className="soft-panel" style={{ marginTop: 9, padding: '8px 10px', fontSize: 12.5, fontWeight: 700 }}>
+                      用例：{item.example}
                     </div>
                   )}
                 </article>
@@ -337,7 +349,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             <span>ジェネレーションギャップ TOP10</span>
           </div>
           <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-            Z世代（17〜28歳）と上世代（29〜59歳）の回答差トップ10（※バーは50%を最大幅として拡大表示）
+            「2026年に流行ったと思う」回答率の差トップ10（※バーは50%を最大幅として拡大表示）
           </p>
           <div className="dict-grid-2">
             {GAP_TOP10.map((item) => (
@@ -348,21 +360,9 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                       #{item.rank}
                     </span>
                     {item.name}
-                    {item.sub && (
-                      <span style={{ fontSize: 12, color: 'var(--ink-muted)', marginLeft: 5 }}>({item.sub})</span>
-                    )}
+                    {item.sub && <span style={{ fontSize: 12, color: 'var(--ink-muted)', marginLeft: 5 }}>({item.sub})</span>}
                   </div>
-                  <span
-                    className="mono-font"
-                    style={{
-                      background: '#141414',
-                      color: '#C8FF2E',
-                      padding: '2px 8px',
-                      borderRadius: 8,
-                      fontSize: 12,
-                      fontWeight: 800,
-                    }}
-                  >
+                  <span className="mono-font" style={{ background: '#141414', color: '#C8FF2E', padding: '2px 8px', borderRadius: 8, fontSize: 12, fontWeight: 800 }}>
                     +{item.gapPt}pt
                   </span>
                 </div>
@@ -391,21 +391,14 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
         <section role="tabpanel" className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15.5 }}>
             <Trophy size={18} color="#B87A00" aria-hidden="true" />
-            <span>総合ヒットトレンドランキング TOP30</span>
+            <span>総合ヒットトレンドランキング TOP30（「流行った」回答率）</span>
           </div>
           <div className="dict-grid-2">
-            {TOP30_RANKING.map((item) => (
-              <div
-                key={`${item.rank}-${item.name}`}
-                className="soft-panel"
-                style={{
-                  padding: '10px 12px',
-                  background: item.rank <= 3 ? '#F4FFE0' : 'var(--surface-soft)',
-                }}
-              >
+            {TOP30_RANKING.map((item, idx) => (
+              <div key={`${idx}-${item.name}`} className="soft-panel" style={{ padding: '10px 12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <div style={{ fontWeight: 900, fontSize: 14.5 }}>
-                    <span className="mono-font" style={{ display: 'inline-block', minWidth: 32, color: item.rank <= 3 ? 'var(--pink-text)' : '#141414' }}>
+                    <span className="mono-font" style={{ display: 'inline-block', minWidth: 36, color: item.rank <= 3 ? 'var(--pink-text)' : 'inherit' }}>
                       {item.rank}位
                     </span>
                     {item.name}
@@ -415,7 +408,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     {item.genZRate}%
                   </span>
                 </div>
-                <div style={{ fontSize: 12.5, fontWeight: 500, color: '#333', marginTop: 4, lineHeight: 1.55 }}>
+                <div className="body-copy" style={{ fontSize: 12.5, marginTop: 4 }}>
                   {item.shortDesc}
                 </div>
               </div>
@@ -424,16 +417,14 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
         </section>
       )}
 
-      {/* Card Detail Modal */}
-      {selectedCard && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="binder-card-title"
-          onClick={() => setSelectedCard(null)}
-        >
-          <div className="modal-card pop-in" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+      {/* Portal Modal: Binder Card Detail */}
+      <Modal
+        open={Boolean(selectedCard)}
+        onClose={() => setSelectedCard(null)}
+        ariaLabelledBy="binder-card-title"
+      >
+        {selectedCard && (
+          <>
             <div
               className="holo-wrap"
               style={{
@@ -444,7 +435,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 marginBottom: 14,
               }}
             >
-              <div style={{ background: '#FFFFFF', borderRadius: 12, padding: '14px', border: '2px solid #141414' }}>
+              <div style={{ background: '#FFFFFF', color: '#141414', borderRadius: 12, padding: '14px', border: '2px solid #141414' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span
                     className="mono-font"
@@ -459,27 +450,22 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                   >
                     {RARITY_META[selectedCard.rarity].label}
                   </span>
-                  <span className="mono-font" style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                    No.{selectedCard.serial}
+                  <span className="mono-font" style={{ fontSize: 12, fontWeight: 800, color: '#555' }}>
+                    {selectedCard.serial} ・ 所持 ×{collection.cardCounts[selectedCard.id] ?? 1}
                   </span>
                 </div>
 
-                <div style={{ fontSize: 54, textAlign: 'center', margin: '10px 0 6px' }} aria-hidden="true">
+                <div style={{ fontSize: 52, textAlign: 'center', margin: '10px 0 6px' }} aria-hidden="true">
                   {selectedCard.emoji}
                 </div>
                 <h2 id="binder-card-title" style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 900, textAlign: 'center' }}>
                   {selectedCard.item.name}
                 </h2>
                 <div className="mono-font" style={{ display: 'flex', justifyContent: 'center', gap: 10, fontSize: 12, fontWeight: 800, marginBottom: 10 }}>
-                  <span>総合 {selectedCard.item.rank}位</span>
-                  <span style={{ color: 'var(--green-text)' }}>Z世代 {selectedCard.item.genZRate}%</span>
-                  {selectedCard.item.gapPt !== undefined && (
-                    <span style={{ color: 'var(--pink-text)' }}>
-                      差 {selectedCard.item.gapPt >= 0 ? `+${selectedCard.item.gapPt}` : selectedCard.item.gapPt}pt
-                    </span>
-                  )}
+                  <span>総合 {selectedCard.rankDisplay}</span>
+                  <span style={{ color: '#007A33' }}>Z世代回答 {selectedCard.item.genZRate}%</span>
                 </div>
-                <p className="body-copy" style={{ margin: 0, fontSize: 13.5 }}>
+                <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, fontWeight: 500, color: '#222' }}>
                   {selectedCard.item.shortDesc}
                 </p>
               </div>
@@ -496,21 +482,21 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                   onToast(
                     already
                       ? '免許証の推し装備を外しました'
-                      : `🪪 [${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着しました！`
+                      : `[${selectedCard.rarity}] ${selectedCard.item.name} を免許証に装着しました！`
                   );
                 }}
               >
                 <Star size={15} aria-hidden="true" />
                 <span>
                   {collection.equippedCardId === selectedCard.id
-                    ? '✅ 免許証に推し装備中！（タップで解除）'
-                    : '🪪 このカードを免許証の推しバッジに装着する'}
+                    ? '免許証に推し装備中！（タップで解除）'
+                    : 'このカードを免許証に装着する'}
                 </span>
               </button>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
                 <button type="button" className="neo-btn neo-btn-dark neo-btn-sm" onClick={() => handleShareCardX(selectedCard)}>
                   <Share2 size={15} aria-hidden="true" />
-                  <span>このカードを𝕏でシェア</span>
+                  <span>𝕏 でシェア</span>
                   <ExternalLink size={12} aria-hidden="true" />
                 </button>
                 <button
@@ -524,9 +510,9 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </div>
   );
 };

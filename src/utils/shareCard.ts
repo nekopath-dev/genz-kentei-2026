@@ -1,7 +1,8 @@
+import QRCode from 'qrcode';
 import { AXES } from '../data/rankings';
 import { GenZArchetype } from '../data/archetypes';
-import { RARITY_META, TrendCard } from '../data/cards';
-import { DiagnosisResult, LicenseTier } from './scoring';
+import { TrendCard } from '../data/cards';
+import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier } from './scoring';
 
 export interface RenderedCardAsset {
   blob: Blob;
@@ -9,6 +10,10 @@ export interface RenderedCardAsset {
   file: File;
 }
 
+/**
+ * 半径を必ず Math.min(r, w/2, h/2) でクランプした安全な角丸矩形
+ * （旧版で r=999 が高さの半分を超えて巨大な弧・黒い星形を描画していたバグを根本修正）
+ */
 function roundRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -17,12 +22,13 @@ function roundRect(
   h: number,
   r: number
 ) {
+  const cr = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
+  ctx.moveTo(x + cr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, cr);
+  ctx.arcTo(x + w, y + h, x, y + h, cr);
+  ctx.arcTo(x, y + h, x, y, cr);
+  ctx.arcTo(x, y, x + w, y, cr);
   ctx.closePath();
 }
 
@@ -40,6 +46,11 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   }
   if (current) lines.push(current);
   return lines;
+}
+
+function formatTagline(text: string): string {
+  const trimmed = text.trim();
+  return trimmed.startsWith('「') ? trimmed : `「${trimmed}」`;
 }
 
 function drawFittedText(
@@ -78,8 +89,47 @@ function drawSparkle(ctx: CanvasRenderingContext2D, cx: number, cy: number, size
 }
 
 /**
- * 16タイプ専用のオリジナルY2Kポップ・キャラクターイラストをCanvasベクター描画
- * （OS依存の絵文字崩れゼロ、どの端末でもクッキリ可愛く映える！）
+ * 実際にスマホカメラで読み取れる本物のQRコードをCanvasへ描画
+ */
+function drawQrCode(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
+  try {
+    const qr = QRCode.create(text, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const pad = 6;
+    const cell = (size - pad * 2) / count;
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    roundRect(ctx, x, y, size, size, 10);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#141414';
+    ctx.stroke();
+
+    ctx.fillStyle = '#141414';
+    for (let row = 0; row < count; row++) {
+      for (let col = 0; col < count; col++) {
+        if (qr.modules.get(row, col)) {
+          ctx.fillRect(x + pad + col * cell, y + pad + row * cell, Math.ceil(cell), Math.ceil(cell));
+        }
+      }
+    }
+    ctx.restore();
+  } catch {
+    // Graceful skip if QR encoding fails
+  }
+}
+
+function getShortShareDisplayUrl(): string {
+  try {
+    const u = new URL(window.location.href);
+    return `${u.host}${u.pathname === '/' ? '' : u.pathname}`.slice(0, 32);
+  } catch {
+    return 'Z世代検定2026';
+  }
+}
+
+/**
+ * 16タイプ専用のY2Kポップ・キャラクターイラスト（ベクター描画）
  */
 function drawArchetypeMascot(
   ctx: CanvasRenderingContext2D,
@@ -90,10 +140,10 @@ function drawArchetypeMascot(
 ) {
   ctx.save();
 
-  // Aura ring
-  const aura = ctx.createRadialGradient(cx, cy, r * 0.12, cx, cy, r);
+  // Clipped backdrop circle
+  const aura = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
   aura.addColorStop(0, '#FFFFFF');
-  aura.addColorStop(0.65, archetype.accentColor);
+  aura.addColorStop(0.68, archetype.accentColor);
   aura.addColorStop(1, archetype.primaryColor);
   ctx.fillStyle = aura;
   ctx.beginPath();
@@ -103,178 +153,167 @@ function drawArchetypeMascot(
   ctx.strokeStyle = '#141414';
   ctx.stroke();
 
-  // Sparkles around character
-  drawSparkle(ctx, cx - r * 0.68, cy - r * 0.56, r * 0.16, '#FFFFFF');
-  drawSparkle(ctx, cx + r * 0.66, cy - r * 0.45, r * 0.13, '#FFE600');
-  drawSparkle(ctx, cx + r * 0.58, cy + r * 0.56, r * 0.11, '#FFFFFF');
+  // Confine internal sparkles inside circle
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+  ctx.clip();
+  drawSparkle(ctx, cx - r * 0.64, cy - r * 0.52, r * 0.14, '#FFFFFF');
+  drawSparkle(ctx, cx + r * 0.62, cy - r * 0.44, r * 0.12, '#FFE600');
+  drawSparkle(ctx, cx + r * 0.55, cy + r * 0.52, r * 0.1, '#FFFFFF');
+  ctx.restore();
 
-  const headR = r * 0.56;
-  const hy = cy + r * 0.08;
+  const headR = r * 0.54;
+  const hy = cy + r * 0.1;
 
-  // Motif headgear / ears behind head
-  ctx.lineWidth = Math.max(2.5, r * 0.048);
+  ctx.lineWidth = Math.max(2.5, r * 0.045);
   ctx.strokeStyle = '#141414';
 
+  // Headgear
   if (archetype.motif === 'gamepad-cat' || archetype.motif === 'night-owl') {
-    // Cat / owl ears
     ctx.fillStyle = archetype.primaryColor;
     ctx.beginPath();
-    ctx.moveTo(cx - headR * 0.82, hy - headR * 0.35);
-    ctx.lineTo(cx - headR * 0.95, hy - headR * 1.12);
-    ctx.lineTo(cx - headR * 0.25, hy - headR * 0.85);
+    ctx.moveTo(cx - headR * 0.8, hy - headR * 0.35);
+    ctx.lineTo(cx - headR * 0.92, hy - headR * 1.08);
+    ctx.lineTo(cx - headR * 0.24, hy - headR * 0.82);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(cx + headR * 0.82, hy - headR * 0.35);
-    ctx.lineTo(cx + headR * 0.95, hy - headR * 1.12);
-    ctx.lineTo(cx + headR * 0.25, hy - headR * 0.85);
+    ctx.moveTo(cx + headR * 0.8, hy - headR * 0.35);
+    ctx.lineTo(cx + headR * 0.92, hy - headR * 1.08);
+    ctx.lineTo(cx + headR * 0.24, hy - headR * 0.82);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   } else if (archetype.motif === 'dino-book') {
-    // Cute dino spikes
     ctx.fillStyle = '#C8FF2E';
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
-      ctx.arc(cx + i * headR * 0.42, hy - headR * 0.92, headR * 0.2, 0, Math.PI * 2);
+      ctx.arc(cx + i * headR * 0.42, hy - headR * 0.9, headR * 0.19, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
   } else if (archetype.motif === 'galaxy-crown' || archetype.motif === 'crown-phone') {
-    // Crown on top
     ctx.fillStyle = '#FFE600';
     ctx.beginPath();
-    ctx.moveTo(cx - headR * 0.52, hy - headR * 0.78);
-    ctx.lineTo(cx - headR * 0.6, hy - headR * 1.24);
-    ctx.lineTo(cx - headR * 0.18, hy - headR * 0.98);
-    ctx.lineTo(cx, hy - headR * 1.32);
-    ctx.lineTo(cx + headR * 0.18, hy - headR * 0.98);
-    ctx.lineTo(cx + headR * 0.6, hy - headR * 1.24);
-    ctx.lineTo(cx + headR * 0.52, hy - headR * 0.78);
+    ctx.moveTo(cx - headR * 0.5, hy - headR * 0.78);
+    ctx.lineTo(cx - headR * 0.58, hy - headR * 1.2);
+    ctx.lineTo(cx - headR * 0.18, hy - headR * 0.95);
+    ctx.lineTo(cx, hy - headR * 1.28);
+    ctx.lineTo(cx + headR * 0.18, hy - headR * 0.95);
+    ctx.lineTo(cx + headR * 0.58, hy - headR * 1.2);
+    ctx.lineTo(cx + headR * 0.5, hy - headR * 0.78);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   } else if (archetype.motif === 'fast-forward' || archetype.motif === 'lightning-bolt') {
-    // Lightning antenna
     ctx.fillStyle = '#FFE600';
     ctx.beginPath();
-    ctx.moveTo(cx + headR * 0.05, hy - headR * 0.85);
-    ctx.lineTo(cx - headR * 0.18, hy - headR * 1.28);
-    ctx.lineTo(cx + headR * 0.12, hy - headR * 1.18);
-    ctx.lineTo(cx - headR * 0.02, hy - headR * 1.48);
-    ctx.lineTo(cx + headR * 0.34, hy - headR * 1.06);
-    ctx.lineTo(cx + headR * 0.12, hy - headR * 1.08);
+    ctx.moveTo(cx + headR * 0.04, hy - headR * 0.84);
+    ctx.lineTo(cx - headR * 0.18, hy - headR * 1.22);
+    ctx.lineTo(cx + headR * 0.1, hy - headR * 1.14);
+    ctx.lineTo(cx - headR * 0.02, hy - headR * 1.4);
+    ctx.lineTo(cx + headR * 0.32, hy - headR * 1.02);
+    ctx.lineTo(cx + headR * 0.1, hy - headR * 1.04);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   } else if (archetype.motif === 'donut-sparkle' || archetype.motif === 'mirror-compact') {
-    // Cute ribbon bow
     ctx.fillStyle = '#FF2E93';
     ctx.beginPath();
-    ctx.ellipse(cx - headR * 0.32, hy - headR * 0.95, headR * 0.32, headR * 0.18, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(cx - headR * 0.3, hy - headR * 0.94, headR * 0.3, headR * 0.17, -0.22, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.ellipse(cx + headR * 0.32, hy - headR * 0.95, headR * 0.32, headR * 0.18, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(cx + headR * 0.3, hy - headR * 0.94, headR * 0.3, headR * 0.17, 0.22, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#FFE600';
     ctx.beginPath();
-    ctx.arc(cx, hy - headR * 0.95, headR * 0.14, 0, Math.PI * 2);
+    ctx.arc(cx, hy - headR * 0.94, headR * 0.13, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   } else {
-    // Pop headphones / halo band
     ctx.strokeStyle = '#141414';
-    ctx.lineWidth = Math.max(4, r * 0.08);
+    ctx.lineWidth = Math.max(4, r * 0.075);
     ctx.beginPath();
-    ctx.arc(cx, hy - headR * 0.05, headR * 1.06, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.arc(cx, hy - headR * 0.05, headR * 1.04, Math.PI * 1.12, Math.PI * 1.88);
     ctx.stroke();
     ctx.fillStyle = archetype.accentColor;
-    ctx.lineWidth = Math.max(2.5, r * 0.045);
-    ctx.beginPath();
-    ctx.roundRect(cx - headR * 1.18, hy - headR * 0.28, headR * 0.26, headR * 0.56, 8);
+    ctx.lineWidth = Math.max(2.5, r * 0.042);
+    roundRect(ctx, cx - headR * 1.14, hy - headR * 0.26, headR * 0.24, headR * 0.52, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.beginPath();
-    ctx.roundRect(cx + headR * 0.92, hy - headR * 0.28, headR * 0.26, headR * 0.56, 8);
+    roundRect(ctx, cx + headR * 0.9, hy - headR * 0.26, headR * 0.24, headR * 0.52, 8);
     ctx.fill();
     ctx.stroke();
   }
 
-  // Head blob
+  // Head
   ctx.fillStyle = '#FFFFFF';
-  ctx.lineWidth = Math.max(3, r * 0.052);
+  ctx.lineWidth = Math.max(3, r * 0.05);
   ctx.strokeStyle = '#141414';
   ctx.beginPath();
   ctx.arc(cx, hy, headR, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Cheek blush
+  // Blush
   ctx.fillStyle = 'rgba(255, 46, 147, 0.28)';
   ctx.beginPath();
-  ctx.ellipse(cx - headR * 0.52, hy + headR * 0.18, headR * 0.2, headR * 0.11, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx - headR * 0.52, hy + headR * 0.18, headR * 0.19, headR * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.ellipse(cx + headR * 0.52, hy + headR * 0.18, headR * 0.2, headR * 0.11, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + headR * 0.52, hy + headR * 0.18, headR * 0.19, headR * 0.1, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Eyes (distinct expressions by group/motif!)
+  // Eyes
   ctx.fillStyle = '#141414';
   if (archetype.motif === 'radar-glasses' || archetype.motif === 'clock-zen') {
-    // Cool Y2K glasses
-    ctx.fillStyle = '#141414';
-    roundRect(ctx, cx - headR * 0.66, hy - headR * 0.26, headR * 0.54, headR * 0.36, 6);
+    roundRect(ctx, cx - headR * 0.64, hy - headR * 0.24, headR * 0.52, headR * 0.34, 6);
     ctx.fill();
-    roundRect(ctx, cx + headR * 0.12, hy - headR * 0.26, headR * 0.54, headR * 0.36, 6);
+    roundRect(ctx, cx + headR * 0.12, hy - headR * 0.24, headR * 0.52, headR * 0.34, 6);
     ctx.fill();
-    ctx.fillRect(cx - headR * 0.14, hy - headR * 0.14, headR * 0.28, headR * 0.09);
-    // White lens gleam
+    ctx.fillRect(cx - headR * 0.14, hy - headR * 0.12, headR * 0.28, headR * 0.08);
     ctx.fillStyle = archetype.accentColor;
-    ctx.fillRect(cx - headR * 0.56, hy - headR * 0.18, headR * 0.16, headR * 0.08);
-    ctx.fillRect(cx + headR * 0.22, hy - headR * 0.18, headR * 0.16, headR * 0.08);
+    ctx.fillRect(cx - headR * 0.54, hy - headR * 0.16, headR * 0.15, headR * 0.07);
+    ctx.fillRect(cx + headR * 0.22, hy - headR * 0.16, headR * 0.15, headR * 0.07);
   } else if (archetype.motif === 'lightstick' || archetype.motif === 'heart-star') {
-    // Starry sparkle eyes
-    drawSparkle(ctx, cx - headR * 0.34, hy - headR * 0.08, headR * 0.22, '#141414');
-    drawSparkle(ctx, cx + headR * 0.34, hy - headR * 0.08, headR * 0.22, '#141414');
-    drawSparkle(ctx, cx - headR * 0.34, hy - headR * 0.08, headR * 0.1, '#FFE600');
-    drawSparkle(ctx, cx + headR * 0.34, hy - headR * 0.08, headR * 0.1, '#FFE600');
+    drawSparkle(ctx, cx - headR * 0.34, hy - headR * 0.08, headR * 0.21, '#141414');
+    drawSparkle(ctx, cx + headR * 0.34, hy - headR * 0.08, headR * 0.21, '#141414');
+    drawSparkle(ctx, cx - headR * 0.34, hy - headR * 0.08, headR * 0.09, '#FFE600');
+    drawSparkle(ctx, cx + headR * 0.34, hy - headR * 0.08, headR * 0.09, '#FFE600');
   } else {
-    // Glossy pop eyes
     ctx.beginPath();
-    ctx.ellipse(cx - headR * 0.34, hy - headR * 0.08, headR * 0.13, headR * 0.17, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - headR * 0.34, hy - headR * 0.08, headR * 0.12, headR * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(cx + headR * 0.34, hy - headR * 0.08, headR * 0.13, headR * 0.17, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + headR * 0.34, hy - headR * 0.08, headR * 0.12, headR * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(cx - headR * 0.38, hy - headR * 0.14, headR * 0.055, 0, Math.PI * 2);
-    ctx.arc(cx + headR * 0.3, hy - headR * 0.14, headR * 0.055, 0, Math.PI * 2);
+    ctx.arc(cx - headR * 0.38, hy - headR * 0.13, headR * 0.05, 0, Math.PI * 2);
+    ctx.arc(cx + headR * 0.3, hy - headR * 0.13, headR * 0.05, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Cute mouth
+  // Mouth
   ctx.strokeStyle = '#141414';
-  ctx.lineWidth = Math.max(2.5, r * 0.045);
+  ctx.lineWidth = Math.max(2.5, r * 0.044);
   ctx.lineCap = 'round';
   ctx.beginPath();
   if (archetype.group === 'god') {
-    // Big excited grin
     ctx.fillStyle = '#FF2E93';
-    ctx.arc(cx, hy + headR * 0.2, headR * 0.22, 0, Math.PI);
+    ctx.arc(cx, hy + headR * 0.2, headR * 0.2, 0, Math.PI);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   } else if (archetype.group === 'retro') {
-    // Calm zen smile
-    ctx.arc(cx, hy + headR * 0.24, headR * 0.16, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.arc(cx, hy + headR * 0.24, headR * 0.15, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
   } else {
-    // Cat-like "ω" pop smile
     ctx.arc(cx - headR * 0.1, hy + headR * 0.22, headR * 0.1, 0, Math.PI);
     ctx.stroke();
     ctx.beginPath();
@@ -299,9 +338,9 @@ function canvasToAsset(canvas: HTMLCanvasElement, filename: string): Promise<Ren
   });
 }
 
-async function ensureCanvasFonts(result: DiagnosisResult, equippedCard?: TrendCard | null): Promise<void> {
+async function ensureCanvasFonts(sampleExtra = ''): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
-  const sample = `${result.nickname}${result.grade}${result.title}${result.licenseCondition}${result.kaiwaiName}${result.archetype.name}${result.archetype.tagline}${equippedCard?.item.name ?? ''}Z世代認定免許証優良脳内レシート済検索完全制覇交付有効推し装備タイプ相性天敵`;
+  const sample = `${sampleExtra}Z世代認定免許証優良脳内レシート済検索完全制覇交付有効推し装備タイプ相性天敵合格不合格勝利敗北偏差値純度`;
   try {
     await Promise.allSettled([
       document.fonts.load('400 36px "Dela Gothic One"', sample),
@@ -345,15 +384,18 @@ function getLicenseBandGradient(
 }
 
 /**
- * 1. X (Twitter) 最適サイズ 1200x675「Z世代認定免許証 3.0」
- * - 16タイプ専用ベクターマスコット描画＋4文字コード＋ガチャ推しトレカ装着バッジ！
+ * 1. X (Twitter) 最適サイズ 1200x675「Z世代認定免許証 4.0（スッキリ情報整理＆装着トレカ映え版）」
+ * - 5軸バーはレシートへ移設し、名前・キャラ・タイプ・純度・条件・QRに絞って圧倒的に見やすく！
+ * - LR装着時は外枠が虹ホログラム、UR装着時はゴールド箔枠＋顔写真枠に推しカード絵柄バッジを表示！
  */
 export async function renderLicenseCardAsset(
   result: DiagnosisResult,
   allMastered = false,
   equippedCard: TrendCard | null = null
 ): Promise<RenderedCardAsset> {
-  await ensureCanvasFonts(result, equippedCard);
+  await ensureCanvasFonts(
+    `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${result.licenseCondition}${equippedCard?.item.name ?? ''}`
+  );
 
   const W = 1200;
   const H = 675;
@@ -367,50 +409,71 @@ export async function renderLicenseCardAsset(
   const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
   const fontMono = '"JetBrains Mono", monospace';
 
-  // Background graph paper
-  ctx.fillStyle = '#FFFDF5';
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(20, 20, 20, 0.06)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x < W; x += 30) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, H);
-    ctx.stroke();
-  }
-  for (let y = 0; y < H; y += 30) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(W, y);
-    ctx.stroke();
+  // Outer backdrop (Upgrades to rainbow foil if LR card equipped, gold foil if UR!)
+  if (equippedCard?.rarity === 'LR') {
+    const holo = ctx.createLinearGradient(0, 0, W, H);
+    holo.addColorStop(0, '#FF2E93');
+    holo.addColorStop(0.35, '#FFE600');
+    holo.addColorStop(0.68, '#C8FF2E');
+    holo.addColorStop(1, '#00D4FF');
+    ctx.fillStyle = holo;
+    ctx.fillRect(0, 0, W, H);
+  } else if (equippedCard?.rarity === 'UR') {
+    const gold = ctx.createLinearGradient(0, 0, W, H);
+    gold.addColorStop(0, '#FFE600');
+    gold.addColorStop(0.5, '#FFB800');
+    gold.addColorStop(1, '#FFF3A1');
+    ctx.fillStyle = gold;
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    ctx.fillStyle = '#FAFAF5';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.05)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 30) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 0; y < H; y += 30) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
   }
 
-  // Outer card with hard shadow
-  const pad = 32;
+  // Main Card Container
+  const pad = 34;
+  const cardW = W - pad * 2;
+  const cardH = H - pad * 2;
+
   ctx.fillStyle = '#141414';
-  roundRect(ctx, pad + 10, pad + 10, W - pad * 2, H - pad * 2, 28);
+  roundRect(ctx, pad + 10, pad + 10, cardW, cardH, 28);
   ctx.fill();
 
   ctx.fillStyle = '#FFFFFF';
-  roundRect(ctx, pad, pad, W - pad * 2, H - pad * 2, 28);
+  roundRect(ctx, pad, pad, cardW, cardH, 28);
   ctx.fill();
   ctx.lineWidth = 5;
   ctx.strokeStyle = '#141414';
   ctx.stroke();
 
-  // Rank-colored header band
-  const bandH = 86;
+  // Header band strictly clipped inside card corners
+  const bandH = 92;
   ctx.save();
-  roundRect(ctx, pad, pad, W - pad * 2, bandH, 24);
+  roundRect(ctx, pad, pad, cardW, cardH, 28);
   ctx.clip();
   ctx.fillStyle = getLicenseBandGradient(ctx, result.licenseTier, pad, pad, W - pad, pad + bandH);
-  ctx.fillRect(pad, pad, W - pad * 2, bandH);
-  ctx.fillStyle = 'rgba(255,255,255,0.24)';
+  ctx.fillRect(pad, pad, cardW, bandH);
+  // Subtle diagonal gleam in background layer only
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
   ctx.beginPath();
-  ctx.moveTo(pad + 420, pad);
-  ctx.lineTo(pad + 480, pad);
-  ctx.lineTo(pad + 440, pad + bandH);
-  ctx.lineTo(pad + 380, pad + bandH);
+  ctx.moveTo(pad + 430, pad);
+  ctx.lineTo(pad + 490, pad);
+  ctx.lineTo(pad + 450, pad + bandH);
+  ctx.lineTo(pad + 390, pad + bandH);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
@@ -422,131 +485,78 @@ export async function renderLicenseCardAsset(
   ctx.strokeStyle = '#141414';
   ctx.stroke();
 
+  // Header Title
   const headerDark = result.licenseTier !== 'fossil';
   ctx.fillStyle = headerDark ? '#141414' : '#FFFFFF';
-  ctx.font = `400 32px ${fontDisplay}`;
-  ctx.fillText('Z世代認定免許証', pad + 26, pad + 55);
+  ctx.font = `400 34px ${fontDisplay}`;
+  ctx.fillText('Z世代認定免許証', pad + 28, pad + 59);
 
+  // Tier Pill (clamped radius = height / 2 = 20!)
   const tierText = result.licenseTier === 'gold' ? '★ 優良ゴールド免許' : result.licenseTierLabel;
   ctx.font = `900 17px ${fontSans}`;
-  const tierW = ctx.measureText(tierText).width + 30;
+  const tierW = ctx.measureText(tierText).width + 34;
   ctx.fillStyle = result.licenseTier === 'gold' ? '#141414' : '#FFFFFF';
-  roundRect(ctx, pad + 322, pad + 23, tierW, 40, 999);
+  roundRect(ctx, pad + 334, pad + 26, tierW, 40, 20);
   ctx.fill();
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = '#141414';
   ctx.stroke();
   ctx.fillStyle = result.licenseTier === 'gold' ? '#FFE600' : '#141414';
   ctx.textAlign = 'center';
-  ctx.fillText(tierText, pad + 322 + tierW / 2, pad + 49);
+  ctx.fillText(tierText, pad + 334 + tierW / 2, pad + 52);
 
-  // Archetype 4-letter code + No badge
-  const noText = `TYPE:${result.archetype.code} // ${String(result.purity).padStart(3, '0')}`;
+  // Right serial code
+  const serialText = `TYPE:${result.archetype.code}  NO.${String(result.purity).padStart(3, '0')}`;
   ctx.fillStyle = '#141414';
-  roundRect(ctx, W - pad - 246, pad + 21, 222, 44, 12);
+  roundRect(ctx, W - pad - 252, pad + 24, 224, 44, 12);
   ctx.fill();
   ctx.fillStyle = '#C8FF2E';
   ctx.font = `800 17px ${fontMono}`;
-  ctx.fillText(noText, W - pad - 135, pad + 49);
+  ctx.fillText(serialText, W - pad - 140, pad + 52);
   ctx.textAlign = 'left';
 
-  // Left Column: Custom Mascot Frame + Metrics Box
-  const leftX = pad + 30;
-  const contentY = pad + bandH + 22;
+  // Left Portrait Column
+  const leftX = pad + 32;
+  const contentY = pad + bandH + 26;
+  const photoW = 286;
+  const photoH = 382;
 
-  ctx.fillStyle = '#FFF7DF';
-  roundRect(ctx, leftX, contentY, 248, 260, 20);
+  ctx.fillStyle = '#FFF9E8';
+  roundRect(ctx, leftX, contentY, photoW, photoH, 22);
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#141414';
   ctx.stroke();
 
-  // Draw crisp custom 16-Type Y2K Vector Mascot!
-  drawArchetypeMascot(ctx, leftX + 124, contentY + 104, 72, result.archetype);
+  // Mascot portrait
+  drawArchetypeMascot(ctx, leftX + photoW / 2, contentY + 132, 92, result.archetype);
 
-  // Nickname & issue date
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#141414';
-  drawFittedText(ctx, result.nickname, leftX + 124, contentY + 214, 220, 22, 14, '900', fontSans);
-
-  const today = new Date().toLocaleDateString('ja-JP');
-  ctx.font = `700 13px ${fontMono}`;
-  ctx.fillStyle = '#555555';
-  ctx.fillText(`交付 ${today} / 脳内${result.mentalAge}歳`, leftX + 124, contentY + 240);
-  ctx.textAlign = 'left';
-
-  // Official Red Stamp at TOP-RIGHT of avatar box
+  // Red Stamp at Top-Right of photo frame
   ctx.save();
-  ctx.translate(leftX + 218, contentY + 34);
-  ctx.rotate(0.15);
-  ctx.fillStyle = 'rgba(200, 0, 100, 0.12)';
+  ctx.translate(leftX + photoW - 44, contentY + 42);
+  ctx.rotate(0.14);
+  ctx.fillStyle = 'rgba(200, 0, 100, 0.11)';
   ctx.beginPath();
   ctx.arc(0, 0, 38, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#C80064';
   ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, 31, 0, Math.PI * 2);
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
   ctx.fillStyle = '#C80064';
   ctx.font = `900 15px ${fontSans}`;
   ctx.textAlign = 'center';
-  ctx.fillText(allMastered ? '3冠' : 'Z世代', 0, -3);
-  ctx.fillText(allMastered ? '完全制覇' : '認定済', 0, 16);
+  ctx.fillText(allMastered ? '3冠' : result.passed ? '検定' : '健康脳', 0, -2);
+  ctx.fillText(allMastered ? '制覇' : result.passed ? '合格' : '認定', 0, 17);
   ctx.restore();
-  ctx.textAlign = 'left';
 
-  // Dark metrics box under avatar
-  ctx.fillStyle = '#141414';
-  roundRect(ctx, leftX, contentY + 276, 248, 174, 20);
-  ctx.fill();
-  ctx.fillStyle = '#C8FF2E';
-  ctx.font = `700 14px ${fontSans}`;
-  ctx.fillText('Z世代純度 / PURITY', leftX + 18, contentY + 305);
-  ctx.font = `800 60px ${fontMono}`;
-  ctx.fillText(`${result.purity}%`, leftX + 16, contentY + 368);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 15px ${fontSans}`;
-  ctx.fillText(`脳内年齢 ${result.mentalAge}歳 ／ 偏差値 ${result.deviation}`, leftX + 18, contentY + 404);
-  ctx.fillStyle = '#00D4FF';
-  ctx.font = `700 13px ${fontMono}`;
-  ctx.fillText(`有効期限: 次の流行が来るまで`, leftX + 18, contentY + 432);
-
-  // Right Column
-  const rightX = leftX + 274;
-  const rightW = W - pad - 30 - rightX;
-
-  // Code Pill + Grade Pill + Equipped Gacha Card Badge (if equipped!)
-  ctx.fillStyle = result.archetype.primaryColor;
-  roundRect(ctx, rightX, contentY, 108, 40, 999);
-  ctx.fill();
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#141414';
-  ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = `800 18px ${fontMono}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(result.archetype.code, rightX + 54, contentY + 26);
-
-  const gradeX = rightX + 118;
-  ctx.font = `900 18px ${fontSans}`;
-  const gradeW = Math.min(260, Math.max(145, ctx.measureText(result.grade).width + 38));
-  ctx.fillStyle = result.gradeColor;
-  roundRect(ctx, gradeX, contentY, gradeW, 40, 999);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = result.gradeTextColor;
-  drawFittedText(ctx, result.grade, gradeX + gradeW / 2, contentY + 26, gradeW - 18, 18, 13, '900', fontSans);
-
-  // Equipped Gacha Card Shiny Badge OR Kaiwai Pill!
-  const thirdX = gradeX + gradeW + 10;
-  const thirdMaxW = rightX + rightW - thirdX;
+  // Equipped Gacha Card visual sticker badge right on bottom-left of portrait frame!
   if (equippedCard) {
-    const rMeta = RARITY_META[equippedCard.rarity];
-    const eqText = `★推し[${equippedCard.rarity}] ${equippedCard.item.name}`;
-    const eqGrad = ctx.createLinearGradient(thirdX, contentY, thirdX + thirdMaxW, contentY + 40);
+    ctx.save();
+    const sx = leftX + 14;
+    const sy = contentY + 236;
+    const sw = photoW - 28;
+    const sh = 46;
+    const eqGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
     if (equippedCard.rarity === 'LR') {
       eqGrad.addColorStop(0, '#FF2E93');
       eqGrad.addColorStop(0.5, '#FFE600');
@@ -559,39 +569,153 @@ export async function renderLicenseCardAsset(
       eqGrad.addColorStop(1, '#7BF1A8');
     }
     ctx.fillStyle = eqGrad;
-    roundRect(ctx, thirdX, contentY, thirdMaxW, 40, 999);
+    roundRect(ctx, sx, sy, sw, sh, 12);
     ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#141414';
     ctx.stroke();
+
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#141414';
-    drawFittedText(ctx, eqText, thirdX + thirdMaxW / 2, contentY + 26, thirdMaxW - 22, 16, 12, '900', fontSans);
-    // Subtle decorative sparkle for equipped rare card
-    if (rMeta.id === 'LR' || rMeta.id === 'UR') {
-      drawSparkle(ctx, thirdX + 14, contentY + 12, 7, '#FFFFFF');
-    }
-  } else {
-    const kwText = `${result.kaiwaiEmoji} ${result.kaiwaiName}`;
-    ctx.fillStyle = '#FFE600';
-    roundRect(ctx, thirdX, contentY, thirdMaxW, 40, 999);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#141414';
-    drawFittedText(ctx, kwText, thirdX + thirdMaxW / 2, contentY + 26, thirdMaxW - 20, 16, 12, '900', fontSans);
+    drawFittedText(
+      ctx,
+      `${equippedCard.emoji} ★推し[${equippedCard.rarity}] ${equippedCard.item.name}`,
+      sx + sw / 2,
+      sy + 29,
+      sw - 18,
+      16,
+      12,
+      '900',
+      fontSans
+    );
+    ctx.restore();
   }
+
+  // Nickname & Issue Date inside photo frame
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#141414';
+  drawFittedText(
+    ctx,
+    result.nickname,
+    leftX + photoW / 2,
+    contentY + (equippedCard ? 324 : 292),
+    photoW - 28,
+    28,
+    16,
+    '900',
+    fontSans
+  );
+
+  const today = new Date().toLocaleDateString('ja-JP');
+  ctx.font = `700 14px ${fontMono}`;
+  ctx.fillStyle = '#555555';
+  ctx.fillText(
+    `交付 ${today} / 有効:次の流行まで`,
+    leftX + photoW / 2,
+    contentY + (equippedCard ? 356 : 330)
+  );
   ctx.textAlign = 'left';
 
-  // Archetype Name (Dela Gothic One 400)
+  // Right Column (Ultra-clean, big, scannable typography!)
+  const rightX = leftX + photoW + 32;
+  const rightW = W - pad - 32 - rightX;
+
+  // Row 1: Type Code Pill + Grade Pill + Pass/Fail Pill
+  ctx.fillStyle = result.archetype.primaryColor;
+  roundRect(ctx, rightX, contentY, 120, 42, 21);
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#141414';
+  ctx.stroke();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 19px ${fontMono}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(result.archetype.code, rightX + 60, contentY + 28);
+
+  const gradeX = rightX + 132;
+  ctx.font = `900 19px ${fontSans}`;
+  const gradeW = Math.min(260, Math.max(155, ctx.measureText(result.grade).width + 42));
+  ctx.fillStyle = result.gradeColor;
+  roundRect(ctx, gradeX, contentY, gradeW, 42, 21);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = result.gradeTextColor;
+  drawFittedText(ctx, result.grade, gradeX + gradeW / 2, contentY + 28, gradeW - 20, 19, 14, '900', fontSans);
+
+  const passX = gradeX + gradeW + 12;
+  const passW = Math.min(180, rightX + rightW - passX);
+  ctx.fillStyle = result.passed ? '#007A33' : '#141414';
+  roundRect(ctx, passX, contentY, passW, 42, 21);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = result.passed ? '#FFFFFF' : '#FFE600';
+  drawFittedText(
+    ctx,
+    result.passed ? '🎉 検定 合格' : '💀 検定 不合格',
+    passX + passW / 2,
+    contentY + 28,
+    passW - 18,
+    17,
+    13,
+    '900',
+    fontSans
+  );
+  ctx.textAlign = 'left';
+
+  // Row 2: Huge Archetype Title + Tagline
   ctx.fillStyle = '#141414';
-  drawFittedText(ctx, result.archetype.name, rightX, contentY + 88, rightW, 38, 24, '400', fontDisplay);
+  drawFittedText(ctx, result.archetype.name, rightX, contentY + 102, rightW, 46, 28, '400', fontDisplay);
 
-  // Tagline
   ctx.fillStyle = '#C80064';
-  drawFittedText(ctx, `「${result.archetype.tagline}」`, rightX, contentY + 116, rightW, 17, 13, '900', fontSans);
+  drawFittedText(ctx, formatTagline(result.archetype.tagline), rightX, contentY + 136, rightW, 19, 14, '900', fontSans);
 
-  // License Condition box
-  const condY = contentY + 132;
-  const condH = 88;
+  // Row 3: 3 Big KPI Boxes (Purity / Deviation / Trend Style)
+  const kpiY = contentY + 158;
+  const kpiGap = 14;
+  const kpiW = (rightW - kpiGap * 2) / 3;
+  const kpiH = 104;
+  const kpis = [
+    { label: 'Z世代純度', val: `${result.purity}%`, bg: '#141414', fg: '#C8FF2E', lfg: '#FFFFFF', isMono: true },
+    { label: 'Z世代偏差値', val: `${result.deviation}`, bg: '#FFE600', fg: '#141414', lfg: '#141414', isMono: true },
+    { label: 'トレンド体感', val: result.trendEraLabel, bg: '#E0FAFF', fg: '#141414', lfg: '#141414', isMono: false },
+  ];
+
+  kpis.forEach((k, idx) => {
+    const kx = rightX + idx * (kpiW + kpiGap);
+    ctx.fillStyle = k.bg;
+    roundRect(ctx, kx, kpiY, kpiW, kpiH, 18);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#141414';
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = k.lfg;
+    ctx.font = `800 15px ${fontSans}`;
+    ctx.fillText(k.label, kx + kpiW / 2, kpiY + 30);
+
+    ctx.fillStyle = k.fg;
+    drawFittedText(
+      ctx,
+      k.val,
+      kx + kpiW / 2,
+      kpiY + 80,
+      kpiW - 20,
+      k.isMono ? 44 : 26,
+      16,
+      '800',
+      k.isMono ? fontMono : fontSans
+    );
+  });
+  ctx.textAlign = 'left';
+
+  // Row 4: License Condition Box + Real Scannable QR Code!
+  const condY = kpiY + kpiH + 18;
+  const qrSize = 102;
+  const condW = rightW - qrSize - 16;
+
   ctx.fillStyle = '#F6F5EE';
-  roundRect(ctx, rightX, condY, rightW, condH, 16);
+  roundRect(ctx, rightX, condY, condW, qrSize, 16);
   ctx.fill();
   ctx.lineWidth = 2.5;
   ctx.strokeStyle = '#141414';
@@ -599,61 +723,32 @@ export async function renderLicenseCardAsset(
 
   ctx.fillStyle = '#C80064';
   ctx.font = `900 15px ${fontSans}`;
-  ctx.fillText('▼ 免許の条件等', rightX + 16, condY + 26);
+  ctx.fillText('▼ 免許の条件等', rightX + 16, condY + 28);
 
   ctx.fillStyle = '#141414';
   ctx.font = `700 18px ${fontSans}`;
-  const condLines = wrapText(ctx, result.licenseCondition, rightW - 32);
+  const condLines = wrapText(ctx, result.licenseCondition, condW - 32);
   condLines.slice(0, 2).forEach((line, idx) => {
-    ctx.fillText(line, rightX + 16, condY + 53 + idx * 24);
+    ctx.fillText(line, rightX + 16, condY + 57 + idx * 26);
   });
 
-  // 5-Axis bars
-  const barsY = condY + condH + 22;
-  ctx.fillStyle = '#141414';
-  ctx.font = `900 16px ${fontSans}`;
-  ctx.fillText('▼ 5大界隈シンクロ率', rightX, barsY);
-
-  AXES.forEach((ax, idx) => {
-    const rowY = barsY + 14 + idx * 31;
-    const val = result.axisScores[ax.key] ?? 0;
-    ctx.fillStyle = '#141414';
-    ctx.font = `700 16px ${fontSans}`;
-    ctx.fillText(`${ax.emoji} ${ax.label}`, rightX, rowY + 16);
-
-    const barX = rightX + 206;
-    const barW = rightW - 278;
-    ctx.fillStyle = '#ECECE8';
-    roundRect(ctx, barX, rowY + 2, barW, 18, 9);
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#141414';
-    ctx.stroke();
-
-    if (val > 0) {
-      ctx.fillStyle = ax.color;
-      roundRect(ctx, barX, rowY + 2, Math.max(16, (barW * val) / 100), 18, 9);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = '#141414';
-    ctx.font = `800 16px ${fontMono}`;
-    ctx.textAlign = 'right';
-    ctx.fillText(`${val}%`, rightX + rightW, rowY + 17);
-    ctx.textAlign = 'left';
-  });
+  // Scannable QR linking to Challenge URL!
+  drawQrCode(ctx, buildChallengeUrl(result), rightX + condW + 16, condY, qrSize);
 
   // Footer
-  const footerY = H - pad - 15;
+  const footerY = H - pad - 18;
   ctx.fillStyle = '#555555';
   ctx.font = `700 13px ${fontSans}`;
-  ctx.fillText('出典：サイバーエージェント次世代生活研究所「Z世代ヒットトレンドランキング2026」', leftX, footerY);
+  ctx.fillText(
+    '調査データ引用：サイバーエージェント次世代生活研究所 2026（非公式エンタメ検定）',
+    leftX,
+    footerY
+  );
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#141414';
-  ctx.font = `900 14px ${fontSans}`;
-  ctx.fillText('🔍「Z世代検定2026」で検索  #Z世代検定2026', W - pad - 30, footerY);
+  ctx.font = `800 14px ${fontMono}`;
+  ctx.fillText(`${getShortShareDisplayUrl()}  #Z世代検定2026`, W - pad - 32, footerY);
   ctx.textAlign = 'left';
 
   return canvasToAsset(canvas, `genz-license-${result.archetype.code}-${result.purity}pct.png`);
@@ -685,12 +780,15 @@ function traceReceiptPath(
 
 /**
  * 2. Instagram ストーリーズ完全対応 900x1600「Z世代 脳内レシート」
+ * - 免許証から移設した5大界隈ミニバー＋明細＋ドパガキ税＋メンション枠＋URL！
  */
 export async function renderReceiptCardAsset(
   result: DiagnosisResult,
   equippedCard: TrendCard | null = null
 ): Promise<RenderedCardAsset> {
-  await ensureCanvasFonts(result, equippedCard);
+  await ensureCanvasFonts(
+    `${result.nickname}${result.archetype.name}${result.archetype.tagline}${equippedCard?.item.name ?? ''}`
+  );
 
   const W = 900;
   const H = 1600;
@@ -720,10 +818,10 @@ export async function renderReceiptCardAsset(
     ctx.stroke();
   }
 
-  const rx = 68;
-  const ry = 196;
+  const rx = 64;
+  const ry = 168;
   const rw = W - rx * 2;
-  const rh = 1188;
+  const rh = 1264;
 
   ctx.save();
   ctx.translate(12, 12);
@@ -739,25 +837,22 @@ export async function renderReceiptCardAsset(
   ctx.strokeStyle = '#141414';
   ctx.stroke();
 
-  const innerX = rx + 42;
-  const innerW = rw - 84;
-  let y = ry + 66;
+  const innerX = rx + 40;
+  const innerW = rw - 80;
+  let y = ry + 62;
 
   ctx.fillStyle = '#141414';
   ctx.textAlign = 'center';
-  ctx.font = `400 34px ${fontDisplay}`;
+  ctx.font = `400 33px ${fontDisplay}`;
   ctx.fillText('Z-GEN MART 2026', W / 2, y);
-  y += 28;
-  ctx.font = `700 16px ${fontMono}`;
-  ctx.fillText(`*** TYPE: ${result.archetype.code} RECEIPT ***`, W / 2, y);
-  y += 24;
+  y += 26;
+  ctx.font = `700 15px ${fontMono}`;
+  ctx.fillText(`*** TYPE: ${result.archetype.code}  //  ${result.passed ? 'PASSED' : 'RETRY'} ***`, W / 2, y);
+  y += 22;
   ctx.fillStyle = '#555555';
   const nowStr = new Date().toLocaleDateString('ja-JP');
-  ctx.font = `700 15px ${fontMono}`;
-  ctx.fillText(`DATE: ${nowStr}  /  ${result.licenseTierLabel}`, W / 2, y);
-  y += 22;
-  ctx.fillStyle = '#141414';
-  drawFittedText(ctx, `CUSTOMER: ${result.nickname}`, W / 2, y, innerW, 17, 13, '800', fontSans);
+  ctx.font = `700 14.5px ${fontMono}`;
+  ctx.fillText(`DATE: ${nowStr}   CUSTOMER: ${result.nickname}`, W / 2, y, innerW);
 
   const drawDash = (yy: number) => {
     ctx.save();
@@ -771,69 +866,104 @@ export async function renderReceiptCardAsset(
     ctx.restore();
   };
 
-  y += 18;
+  y += 16;
   drawDash(y);
-  y += 42;
+  y += 38;
 
   ctx.fillStyle = '#141414';
-  ctx.font = `900 28px ${fontSans}`;
-  ctx.fillText(`[${result.archetype.code}] ${result.archetype.name}`, W / 2, y, innerW);
-  y += 30;
+  drawFittedText(ctx, `[${result.archetype.code}] ${result.archetype.name}`, W / 2, y, innerW, 28, 20, '900', fontSans);
+  y += 28;
   ctx.fillStyle = '#C80064';
-  ctx.font = `900 18px ${fontSans}`;
-  const tagLines = wrapText(ctx, result.archetype.tagline, innerW);
-  tagLines.slice(0, 2).forEach((line) => {
-    ctx.fillText(line, W / 2, y);
-    y += 24;
-  });
+  drawFittedText(ctx, result.viralHook, W / 2, y, innerW, 18, 13, '900', fontSans);
 
-  y += 46;
+  y += 62;
   ctx.fillStyle = '#141414';
-  ctx.font = `800 70px ${fontMono}`;
+  ctx.font = `800 66px ${fontMono}`;
   ctx.fillText(`${result.purity}%`, W / 2, y);
-  y += 28;
-  ctx.font = `700 18px ${fontMono}`;
-  ctx.fillText(`MENTAL AGE: ${result.mentalAge}yo  /  DEV: ${result.deviation}`, W / 2, y);
+  y += 26;
+  ctx.font = `700 17px ${fontMono}`;
+  ctx.fillText(`DEV: ${result.deviation}  /  ${result.trendEraLabel}`, W / 2, y);
 
-  y += 22;
+  y += 20;
   drawDash(y);
-  y += 28;
+  y += 26;
 
+  // Itemized breakdown
   ctx.textAlign = 'left';
-  ctx.font = `800 15px ${fontMono}`;
+  ctx.font = `800 14px ${fontMono}`;
   ctx.fillStyle = '#666666';
   ctx.fillText('ITEM (2026 TRENDS)', innerX, y);
   ctx.textAlign = 'right';
   ctx.fillText('GAP / RESULT', innerX + innerW, y);
-  y += 25;
+  y += 24;
 
   result.receiptItems.slice(0, 10).forEach((item) => {
     ctx.textAlign = 'left';
     ctx.fillStyle = item.hit ? '#141414' : '#8A8A8A';
-    ctx.font = `700 17.5px ${fontSans}`;
+    ctx.font = `700 16.5px ${fontSans}`;
     const trimmed = item.label.length > 18 ? item.label.slice(0, 17) + '…' : item.label;
     ctx.fillText(trimmed, innerX, y);
 
     ctx.textAlign = 'right';
-    ctx.font = `800 17px ${fontMono}`;
+    ctx.font = `800 16px ${fontMono}`;
     ctx.fillStyle = item.hit ? '#007A33' : '#999999';
     ctx.fillText(item.rightText, innerX + innerW, y);
-    y += 32;
+    y += 29;
   });
 
   y += 4;
   drawDash(y);
-  y += 30;
+  y += 24;
+
+  // Compact 5-Axis Sync Bars (Moved here from License Card!)
+  ctx.textAlign = 'left';
+  ctx.font = `800 14px ${fontMono}`;
+  ctx.fillStyle = '#555555';
+  ctx.fillText('5-AXIS SYNC RATE', innerX, y);
+  y += 18;
+
+  AXES.forEach((ax) => {
+    const val = result.axisScores[ax.key] ?? 0;
+    ctx.fillStyle = '#141414';
+    ctx.font = `700 15px ${fontSans}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(`${ax.emoji} ${ax.shortLabel}`, innerX, y + 12);
+
+    const bx = innerX + 108;
+    const bw = innerW - 172;
+    ctx.fillStyle = '#E6E5DD';
+    roundRect(ctx, bx, y, bw, 13, 6.5);
+    ctx.fill();
+    if (val > 0) {
+      ctx.fillStyle = ax.color;
+      roundRect(ctx, bx, y, Math.max(13, (bw * val) / 100), 13, 6.5);
+      ctx.fill();
+    }
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#141414';
+    roundRect(ctx, bx, y, bw, 13, 6.5);
+    ctx.stroke();
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#141414';
+    ctx.font = `800 15px ${fontMono}`;
+    ctx.fillText(`${val}%`, innerX + innerW, y + 12);
+    y += 24;
+  });
+
+  y += 6;
+  drawDash(y);
+  y += 28;
 
   const drawSummaryRow = (left: string, right: string, bold = false) => {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#141414';
-    ctx.font = `${bold ? 900 : 700} ${bold ? 22 : 17.5}px ${fontSans}`;
+    ctx.font = `${bold ? 900 : 700} ${bold ? 21 : 16.5}px ${fontSans}`;
     ctx.fillText(left, innerX, y);
     ctx.textAlign = 'right';
-    ctx.font = `800 ${bold ? 24 : 17.5}px ${fontMono}`;
-    ctx.fillText(right, innerX + innerW, y, innerW * 0.62);
-    y += bold ? 36 : 29;
+    ctx.font = `800 ${bold ? 23 : 16.5}px ${fontMono}`;
+    ctx.fillText(right, innerX + innerW, y, innerW * 0.6);
+    y += bold ? 34 : 26;
   };
 
   drawSummaryRow(
@@ -845,10 +975,10 @@ export async function renderReceiptCardAsset(
 
   y += 4;
   drawDash(y);
-  y += 26;
+  y += 22;
 
   ctx.fillStyle = '#FFF7DF';
-  roundRect(ctx, innerX, y, innerW, 52, 12);
+  roundRect(ctx, innerX, y, innerW, 48, 12);
   ctx.fill();
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#141414';
@@ -856,40 +986,402 @@ export async function renderReceiptCardAsset(
   ctx.textAlign = 'center';
   ctx.fillStyle = '#C80064';
   ctx.font = `900 15px ${fontSans}`;
-  ctx.fillText('⚔️ 次に挑戦してほしい友達をメンション ▶  @_____________', W / 2, y + 32);
-  y += 68;
+  ctx.fillText('⚔️ 次に挑戦してほしい友達をメンション ▶  @_____________', W / 2, y + 30);
+  y += 64;
 
-  const barW = 420;
+  // Barcode + Short URL
+  const barW = 400;
   const barX = (W - barW) / 2;
-  const seed = result.purity * 13 + result.mentalAge * 7 + result.scoreCount * 31;
+  const seed = result.purity * 13 + result.deviation * 7 + result.scoreCount * 31;
   ctx.fillStyle = '#141414';
   let cx = barX;
-  for (let i = 0; i < 60 && cx < barX + barW; i++) {
+  for (let i = 0; i < 58 && cx < barX + barW; i++) {
     const w = ((seed + i * 19) % 4) + 2;
     const gap = ((seed + i * 11) % 3) + 2;
-    ctx.fillRect(cx, y, w, 48);
+    ctx.fillRect(cx, y, w, 40);
     cx += w + gap;
   }
-  y += 68;
-  ctx.font = `800 15px ${fontSans}`;
-  ctx.fillText('🔍「Z世代検定2026」で検索   #Z世代検定2026', W / 2, y);
-  y += 22;
-  ctx.fillStyle = '#666666';
-  ctx.font = `700 12.5px ${fontSans}`;
-  ctx.fillText('出典：サイバーエージェント次世代生活研究所 2026', W / 2, y);
+  y += 58;
+  ctx.font = `800 14px ${fontMono}`;
+  ctx.fillText(`${getShortShareDisplayUrl()}   #Z世代検定2026`, W / 2, y);
 
   return canvasToAsset(canvas, `genz-receipt-${result.archetype.code}-${result.purity}pct.png`);
 }
 
 /**
- * 3. NEW! 正方形 1080x1080「16タイプ・キャラカード（コレクターズトレカ仕様）」
- * - X / Instagramフィード / アイコンに映える16キャラ専用ホログラムカード！
+ * 3. Instagramストーリーズ 9:16 縦長 900x1600「16タイプ・ストーリーカード 2.0」
+ * - 修正済み roundRect で中央バグ完全解消！16Personalities級のキャラ主役ポスター＋QR付き！
  */
 export async function renderArchetypeCardAsset(
   result: DiagnosisResult,
   equippedCard: TrendCard | null = null
 ): Promise<RenderedCardAsset> {
-  await ensureCanvasFonts(result, equippedCard);
+  await ensureCanvasFonts(
+    `${result.nickname}${result.archetype.name}${result.archetype.tagline}${result.archetype.bio}${equippedCard?.item.name ?? ''}`
+  );
+
+  const W = 900;
+  const H = 1600;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable');
+
+  const fontSans = '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif';
+  const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
+  const fontMono = '"JetBrains Mono", monospace';
+  const arch = result.archetype;
+
+  // Foil outer story backdrop
+  const foil = ctx.createLinearGradient(0, 0, W, H);
+  if (equippedCard?.rarity === 'LR') {
+    foil.addColorStop(0, '#FF2E93');
+    foil.addColorStop(0.35, '#FFE600');
+    foil.addColorStop(0.68, '#C8FF2E');
+    foil.addColorStop(1, '#00D4FF');
+  } else {
+    foil.addColorStop(0, arch.primaryColor);
+    foil.addColorStop(0.5, arch.accentColor);
+    foil.addColorStop(1, '#00D4FF');
+  }
+  ctx.fillStyle = foil;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle diagonal pattern in background
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  for (let i = -H; i < W + H; i += 140) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 48, 0);
+    ctx.lineTo(i - 260, H);
+    ctx.lineTo(i - 308, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Story Safe-Zone Inner Card (y = 176 .. 1424)
+  const cx = W / 2;
+  const cardX = 56;
+  const cardY = 176;
+  const cardW = W - cardX * 2;
+  const cardH = 1248;
+
+  ctx.fillStyle = '#141414';
+  roundRect(ctx, cardX + 12, cardY + 12, cardW, cardH, 34);
+  ctx.fill();
+
+  ctx.fillStyle = '#FFFDF5';
+  roundRect(ctx, cardX, cardY, cardW, cardH, 34);
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#141414';
+  ctx.stroke();
+
+  // Top Header Strip
+  ctx.fillStyle = '#141414';
+  roundRect(ctx, cardX + 26, cardY + 26, cardW - 52, 66, 18);
+  ctx.fill();
+
+  ctx.fillStyle = '#C8FF2E';
+  ctx.font = `800 20px ${fontMono}`;
+  ctx.fillText('GEN-Z 16 TYPES // 2026', cardX + 48, cardY + 67);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#FFE600';
+  ctx.font = `900 20px ${fontSans}`;
+  ctx.fillText(`${result.gradeEmoji} ${result.grade}`, cardX + cardW - 48, cardY + 68);
+  ctx.textAlign = 'left';
+
+  // Big Y2K Character Mascot
+  drawArchetypeMascot(ctx, cx, cardY + 292, 156, arch);
+
+  // Clean 4-letter code pill (Clamped radius = 28 -> ZERO black star bug!)
+  const pillW = 224;
+  const pillH = 56;
+  ctx.fillStyle = '#141414';
+  roundRect(ctx, cx - pillW / 2, cardY + 418, pillW, pillH, 28);
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.stroke();
+  ctx.fillStyle = '#FFE600';
+  ctx.font = `800 32px ${fontMono}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(arch.code, cx, cardY + 458);
+
+  // Archetype Title & Tagline
+  ctx.fillStyle = '#141414';
+  drawFittedText(ctx, arch.name, cx, cardY + 536, cardW - 76, 48, 30, '400', fontDisplay);
+
+  ctx.fillStyle = '#C80064';
+  drawFittedText(ctx, formatTagline(arch.tagline), cx, cardY + 576, cardW - 80, 21, 15, '900', fontSans);
+
+  // Equipped Gacha Badge (if equipped)
+  let nextY = cardY + 606;
+  if (equippedCard) {
+    const eqW = cardW - 140;
+    const eqH = 44;
+    const eqGrad = ctx.createLinearGradient(cx - eqW / 2, nextY, cx + eqW / 2, nextY + eqH);
+    eqGrad.addColorStop(0, '#FFE600');
+    eqGrad.addColorStop(1, '#C8FF2E');
+    ctx.fillStyle = eqGrad;
+    roundRect(ctx, cx - eqW / 2, nextY, eqW, eqH, 22);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#141414';
+    ctx.stroke();
+    ctx.fillStyle = '#141414';
+    drawFittedText(
+      ctx,
+      `${equippedCard.emoji} ★推し装備：[${equippedCard.rarity}] ${equippedCard.item.name}`,
+      cx,
+      nextY + 29,
+      eqW - 24,
+      18,
+      13,
+      '900',
+      fontSans
+    );
+    nextY += 62;
+  }
+
+  // 3 KPI Pills
+  const statGap = 14;
+  const statW = (cardW - 64 - statGap * 2) / 3;
+  const statH = 104;
+  const statX0 = cardX + 32;
+  const kpis = [
+    { label: 'Z世代純度', val: `${result.purity}%`, bg: '#141414', fg: '#C8FF2E', lfg: '#FFFFFF', isMono: true },
+    { label: '偏差値', val: `${result.deviation}`, bg: '#FFE600', fg: '#141414', lfg: '#141414', isMono: true },
+    { label: 'トレンド感', val: result.trendEraLabel, bg: '#E0FAFF', fg: '#141414', lfg: '#141414', isMono: false },
+  ];
+
+  kpis.forEach((st, i) => {
+    const sx = statX0 + i * (statW + statGap);
+    ctx.fillStyle = st.bg;
+    roundRect(ctx, sx, nextY, statW, statH, 20);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#141414';
+    ctx.stroke();
+    ctx.fillStyle = st.lfg;
+    ctx.font = `800 16px ${fontSans}`;
+    ctx.fillText(st.label, sx + statW / 2, nextY + 32);
+    ctx.fillStyle = st.fg;
+    drawFittedText(
+      ctx,
+      st.val,
+      sx + statW / 2,
+      nextY + 80,
+      statW - 18,
+      st.isMono ? 40 : 22,
+      15,
+      '800',
+      st.isMono ? fontMono : fontSans
+    );
+  });
+
+  // Bio & Compatibility Card (fills cleanly down toward QR footer)
+  const footY = cardY + cardH - 134;
+  const bioY = nextY + statH + 22;
+  const bioW = cardW - 64;
+  const bioH = Math.max(224, footY - bioY - 24);
+  ctx.fillStyle = '#FFFFFF';
+  roundRect(ctx, statX0, bioY, bioW, bioH, 22);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#141414';
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#141414';
+  ctx.font = `700 20px ${fontSans}`;
+  const bioLines = wrapText(ctx, arch.bio, bioW - 44);
+  bioLines.slice(0, 3).forEach((line, idx) => {
+    ctx.fillText(line, statX0 + 22, bioY + 42 + idx * 31);
+  });
+
+  // Dashed divider inside bio card
+  const divY = bioY + 132;
+  ctx.save();
+  ctx.setLineDash([6, 6]);
+  ctx.strokeStyle = 'rgba(20, 20, 20, 0.22)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(statX0 + 22, divY);
+  ctx.lineTo(statX0 + bioW - 22, divY);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = '#007A33';
+  ctx.font = `900 18px ${fontSans}`;
+  ctx.fillText(`💘 相性◎：${arch.bestPartnerName} (${arch.bestPartnerCode})`, statX0 + 22, divY + 36, bioW - 44);
+  ctx.fillStyle = '#C80064';
+  ctx.fillText(`😈 天敵：${arch.frenemyName}`, statX0 + 22, divY + 70, bioW - 44);
+
+  if (bioH >= 256) {
+    ctx.fillStyle = '#444444';
+    ctx.font = `800 16px ${fontSans}`;
+    ctx.fillText(`📌 条件：${result.licenseCondition}`, statX0 + 22, divY + 106, bioW - 44);
+  }
+
+  // Bottom Row: Player Name + URL + Scannable QR!
+  const qrSize = 104;
+  drawQrCode(ctx, buildChallengeUrl(result), cardX + cardW - 32 - qrSize, footY, qrSize);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#141414';
+  drawFittedText(ctx, `🪪 ${result.nickname}`, statX0, footY + 34, bioW - qrSize - 24, 24, 16, '900', fontSans);
+  ctx.fillStyle = '#555555';
+  ctx.font = `800 16px ${fontSans}`;
+  ctx.fillText('QRから同じ検定に挑戦できる！', statX0, footY + 66);
+  ctx.fillStyle = '#141414';
+  ctx.font = `800 15px ${fontMono}`;
+  ctx.fillText(`${getShortShareDisplayUrl()}  #Z世代検定2026`, statX0, footY + 94, bioW - qrSize - 24);
+
+  return canvasToAsset(canvas, `genz-story-${arch.code}-${result.purity}pct.png`);
+}
+
+/**
+ * 4. ⚔️ 挑戦状VS比較カード（1200x675 — 友達からの挑戦を受けた人専用！）
+ */
+export async function renderChallengeVsCardAsset(
+  result: DiagnosisResult,
+  challenge: ChallengeData
+): Promise<RenderedCardAsset> {
+  await ensureCanvasFonts(`${result.nickname}${challenge.name}${result.archetype.name}勝利敗北完全ドロー`);
+
+  const W = 1200;
+  const H = 675;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context unavailable');
+
+  const fontSans = '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif';
+  const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
+  const fontMono = '"JetBrains Mono", monospace';
+
+  const diff = result.purity - challenge.purity;
+  const won = diff > 0;
+  const draw = diff === 0;
+
+  // Dramatic dark VS backdrop
+  ctx.fillStyle = '#141414';
+  ctx.fillRect(0, 0, W, H);
+
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  if (won) {
+    grad.addColorStop(0, '#00C853');
+    grad.addColorStop(1, '#00D4FF');
+  } else if (draw) {
+    grad.addColorStop(0, '#FFE600');
+    grad.addColorStop(1, '#FF9F1C');
+  } else {
+    grad.addColorStop(0, '#7C3AED');
+    grad.addColorStop(1, '#FF2E93');
+  }
+  ctx.fillStyle = grad;
+  roundRect(ctx, 28, 28, W - 56, H - 56, 30);
+  ctx.fill();
+
+  // Inner dark stage
+  ctx.fillStyle = '#141414';
+  roundRect(ctx, 42, 42, W - 84, H - 84, 24);
+  ctx.fill();
+
+  // Headline banner
+  ctx.textAlign = 'center';
+  ctx.fillStyle = won ? '#C8FF2E' : draw ? '#FFE600' : '#FF5EA8';
+  ctx.font = `800 22px ${fontMono}`;
+  ctx.fillText('Z-GEN KENTEI 2026 // CHALLENGE BATTLE RESULT', W / 2, 100);
+
+  const headline = won
+    ? `🎉 ${challenge.name} に +${diff}% 差で勝利！`
+    : draw
+      ? `⚡ ${challenge.name} と完全ドロー！`
+      : `💀 ${challenge.name} に ${Math.abs(diff)}% 差で敗北…`;
+
+  ctx.fillStyle = '#FFFFFF';
+  drawFittedText(ctx, headline, W / 2, 174, W - 160, 54, 30, '400', fontDisplay);
+
+  // Two fighter boxes
+  const boxY = 224;
+  const boxW = 450;
+  const boxH = 290;
+  const leftX = 94;
+  const rightX = W - 94 - boxW;
+
+  const drawFighter = (
+    bx: number,
+    name: string,
+    purity: number,
+    sub: string,
+    highlight: boolean,
+    tag: string
+  ) => {
+    ctx.fillStyle = highlight ? '#FFFDF5' : '#242428';
+    roundRect(ctx, bx, boxY, boxW, boxH, 24);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = highlight ? '#C8FF2E' : '#555555';
+    ctx.stroke();
+
+    ctx.fillStyle = highlight ? '#141414' : '#C8FF2E';
+    ctx.font = `900 18px ${fontSans}`;
+    ctx.fillText(tag, bx + boxW / 2, boxY + 42);
+
+    ctx.fillStyle = highlight ? '#141414' : '#FFFFFF';
+    drawFittedText(ctx, name, bx + boxW / 2, boxY + 90, boxW - 44, 32, 20, '900', fontSans);
+
+    ctx.fillStyle = highlight ? '#C80064' : '#00D4FF';
+    ctx.font = `800 84px ${fontMono}`;
+    ctx.fillText(`${purity}%`, bx + boxW / 2, boxY + 196);
+
+    ctx.fillStyle = highlight ? '#555555' : '#CCCCCC';
+    drawFittedText(ctx, sub, bx + boxW / 2, boxY + 250, boxW - 44, 19, 14, '800', fontSans);
+  };
+
+  drawFighter(leftX, result.nickname, result.purity, `[${result.archetype.code}] ${result.archetype.name}`, won || draw, won ? '👑 WINNER（あなた）' : 'YOU（あなた）');
+  drawFighter(
+    rightX,
+    challenge.name,
+    challenge.purity,
+    challenge.grade || 'Z世代検定 挑戦者',
+    !won && !draw,
+    !won && !draw ? '👑 WINNER（挑戦者）' : 'CHALLENGER'
+  );
+
+  // Center VS badge
+  ctx.fillStyle = '#FFE600';
+  ctx.beginPath();
+  ctx.arc(W / 2, boxY + boxH / 2, 46, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#141414';
+  ctx.stroke();
+  ctx.fillStyle = '#141414';
+  ctx.font = `400 36px ${fontDisplay}`;
+  ctx.fillText('VS', W / 2, boxY + boxH / 2 + 13);
+
+  // Footer
+  ctx.fillStyle = '#CCCCCC';
+  ctx.font = `800 18px ${fontMono}`;
+  ctx.fillText(`${getShortShareDisplayUrl()}   #Z世代検定2026`, W / 2, H - 72);
+
+  return canvasToAsset(canvas, `genz-vs-${result.purity}v${challenge.purity}.png`);
+}
+
+/**
+ * 5. 👑 ガチャ全30種コンプリート記念カード（1080x1080）
+ */
+export async function renderCompleteCardAsset(
+  nickname: string,
+  totalPulls: number
+): Promise<RenderedCardAsset> {
+  await ensureCanvasFonts(`${nickname}2026トレンド完全制覇者コンプリート記念証`);
 
   const S = 1080;
   const canvas = document.createElement('canvas');
@@ -901,146 +1393,63 @@ export async function renderArchetypeCardAsset(
   const fontSans = '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif';
   const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
   const fontMono = '"JetBrains Mono", monospace';
-  const arch = result.archetype;
 
-  // Holographic foil outer frame
-  const foil = ctx.createLinearGradient(0, 0, S, S);
-  foil.addColorStop(0, arch.primaryColor);
-  foil.addColorStop(0.48, arch.accentColor);
-  foil.addColorStop(1, '#00D4FF');
-  ctx.fillStyle = foil;
+  const holo = ctx.createLinearGradient(0, 0, S, S);
+  holo.addColorStop(0, '#FF2E93');
+  holo.addColorStop(0.32, '#FFE600');
+  holo.addColorStop(0.65, '#C8FF2E');
+  holo.addColorStop(1, '#00D4FF');
+  ctx.fillStyle = holo;
   ctx.fillRect(0, 0, S, S);
 
-  // Diagonal shimmer bands
-  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-  for (let i = -S; i < S * 2; i += 140) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i + 50, 0);
-    ctx.lineTo(i - 220, S);
-    ctx.lineTo(i - 270, S);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Inner card panel
-  const pad = 44;
+  const pad = 48;
   ctx.fillStyle = '#141414';
-  roundRect(ctx, pad + 12, pad + 12, S - pad * 2, S - pad * 2, 34);
+  roundRect(ctx, pad, pad, S - pad * 2, S - pad * 2, 36);
   ctx.fill();
 
-  ctx.fillStyle = '#FFFDF5';
-  roundRect(ctx, pad, pad, S - pad * 2, S - pad * 2, 34);
-  ctx.fill();
+  ctx.strokeStyle = '#FFE600';
   ctx.lineWidth = 6;
-  ctx.strokeStyle = '#141414';
+  roundRect(ctx, pad + 18, pad + 18, S - (pad + 18) * 2, S - (pad + 18) * 2, 26);
   ctx.stroke();
 
-  // Top Header Strip
-  ctx.fillStyle = '#141414';
-  roundRect(ctx, pad + 26, pad + 26, S - (pad + 26) * 2, 74, 20);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#C8FF2E';
+  ctx.font = `800 24px ${fontMono}`;
+  ctx.fillText('ALL 30/30 CARDS COLLECTED // 2026', S / 2, 162);
+
+  ctx.font = '132px sans-serif';
+  ctx.fillText('👑', S / 2, 340);
+
+  ctx.fillStyle = '#FFE600';
+  ctx.font = `400 58px ${fontDisplay}`;
+  ctx.fillText('全30種コンプリート！', S / 2, 444);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `900 32px ${fontSans}`;
+  ctx.fillText('限定称号：2026トレンド完全制覇者', S / 2, 514);
+
+  // Player Box
+  ctx.fillStyle = '#242428';
+  roundRect(ctx, 140, 570, S - 280, 174, 24);
   ctx.fill();
+  ctx.strokeStyle = '#C8FF2E';
+  ctx.lineWidth = 3;
+  ctx.stroke();
 
   ctx.fillStyle = '#C8FF2E';
-  ctx.font = `800 22px ${fontMono}`;
-  ctx.fillText(`GEN-Z 16 TYPES // 2026`, pad + 50, pad + 71);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#FFE600';
-  ctx.font = `900 22px ${fontSans}`;
-  ctx.fillText(`${result.gradeEmoji} ${result.grade}`, S - pad - 50, pad + 72);
-  ctx.textAlign = 'left';
-
-  // Big 4-letter code badge + Mascot Portrait
-  const centerX = S / 2;
-  drawArchetypeMascot(ctx, centerX, 340, 152, arch);
-
-  // Floating 4-letter code pill overlapping bottom of mascot
-  ctx.fillStyle = '#141414';
-  roundRect(ctx, centerX - 115, 456, 230, 56, 999);
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.stroke();
-  ctx.fillStyle = '#FFE600';
-  ctx.font = `800 32px ${fontMono}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(arch.code, centerX, 496);
-
-  // Archetype Name & Tagline
-  ctx.fillStyle = '#141414';
-  drawFittedText(ctx, arch.name, centerX, 578, S - 150, 52, 32, '400', fontDisplay);
-
-  ctx.fillStyle = '#C80064';
-  drawFittedText(ctx, `「${arch.tagline}」`, centerX, 622, S - 160, 23, 16, '900', fontSans);
-
-  // 3 Stat Pills
-  const statsY = 656;
-  const statW = 286;
-  const statGap = 20;
-  const startX = centerX - (statW * 3 + statGap * 2) / 2;
-  const stats = [
-    { label: 'Z世代純度', val: `${result.purity}%`, bg: '#141414', fg: '#C8FF2E', lfg: '#FFFFFF' },
-    { label: '脳内年齢', val: `${result.mentalAge}歳`, bg: '#FFE600', fg: '#141414', lfg: '#141414' },
-    { label: 'Z世代偏差値', val: `${result.deviation}`, bg: '#E0FAFF', fg: '#141414', lfg: '#141414' },
-  ];
-  stats.forEach((st, i) => {
-    const sx = startX + i * (statW + statGap);
-    ctx.fillStyle = st.bg;
-    roundRect(ctx, sx, statsY, statW, 108, 22);
-    ctx.fill();
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = '#141414';
-    ctx.stroke();
-    ctx.fillStyle = st.lfg;
-    ctx.font = `800 18px ${fontSans}`;
-    ctx.fillText(st.label, sx + statW / 2, statsY + 34);
-    ctx.fillStyle = st.fg;
-    ctx.font = `800 44px ${fontMono}`;
-    ctx.fillText(st.val, sx + statW / 2, statsY + 86);
-  });
-
-  // Bio & Compatibility Box
-  const infoX = pad + 34;
-  const infoW = S - (pad + 34) * 2;
-  const infoY = 788;
+  ctx.font = `800 20px ${fontMono}`;
+  ctx.fillText('MASTER COLLECTOR', S / 2, 616);
   ctx.fillStyle = '#FFFFFF';
-  roundRect(ctx, infoX, infoY, infoW, 168, 22);
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#141414';
-  ctx.stroke();
+  drawFittedText(ctx, nickname.trim() || '名無しのZ民', S / 2, 676, S - 340, 44, 24, '900', fontSans);
+  ctx.fillStyle = '#CCCCCC';
+  ctx.font = `700 20px ${fontMono}`;
+  ctx.fillText(`TOTAL PULLS: ${totalPulls}   DATE: ${new Date().toLocaleDateString('ja-JP')}`, S / 2, 720);
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#141414';
-  ctx.font = `700 20px ${fontSans}`;
-  const bioLines = wrapText(ctx, arch.bio, infoW - 44);
-  bioLines.slice(0, 2).forEach((line, idx) => {
-    ctx.fillText(line, infoX + 22, infoY + 42 + idx * 30);
-  });
+  // QR + Footer
+  drawQrCode(ctx, window.location.origin + window.location.pathname, S / 2 - 64, 782, 128);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 20px ${fontMono}`;
+  ctx.fillText(`${getShortShareDisplayUrl()}   #Z世代検定2026`, S / 2, 956);
 
-  // Bottom strip inside box: Best Partner & Equipped Gacha Card
-  ctx.fillStyle = '#555555';
-  ctx.font = `800 18px ${fontSans}`;
-  ctx.fillText(
-    `💘 相性◎：${arch.bestPartnerName} (${arch.bestPartnerCode})   😈 天敵：${arch.frenemyName}`,
-    infoX + 22,
-    infoY + 114,
-    infoW - 44
-  );
-
-  const playerLine = equippedCard
-    ? `🪪 ${result.nickname}   ★推し装備：[${equippedCard.rarity}] ${equippedCard.item.name}`
-    : `🪪 プレイヤー：${result.nickname}   🏷️ ${result.kaiwaiName}`;
-  ctx.fillStyle = '#C80064';
-  ctx.font = `900 18px ${fontSans}`;
-  ctx.fillText(playerLine, infoX + 22, infoY + 148, infoW - 44);
-
-  // Footer
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#141414';
-  ctx.font = `900 18px ${fontSans}`;
-  ctx.fillText('🔍「Z世代検定2026」で16タイプ診断！   #Z世代検定2026', centerX, S - pad - 22);
-
-  return canvasToAsset(canvas, `genz-type-${arch.code}-${result.purity}pct.png`);
+  return canvasToAsset(canvas, `genz-complete-30-2026.png`);
 }
