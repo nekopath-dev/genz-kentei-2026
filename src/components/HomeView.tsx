@@ -244,17 +244,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   : `7px 7px 0 ${activeTheme.accentBg}`,
           }}
         >
-          {/* Visible 4-Mode Switcher Pill Bar with "迷ったらこれ！" pointer on ガチ10問 */}
-          <div className="mode-switcher" role="tablist" aria-label="検定モードを選ぶ">
+          {/* Visible Mode Switcher Pill Bar with Arrow-Key Navigation (WCAG AA) */}
+          <div
+            className="mode-switcher"
+            role="tablist"
+            aria-label="検定モードを選ぶ"
+            onKeyDown={(e) => {
+              const curIdx = MODE_ORDER.indexOf(selectedMode);
+              let nextIdx = -1;
+              if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % MODE_ORDER.length;
+              else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + MODE_ORDER.length) % MODE_ORDER.length;
+              else if (e.key === 'Home') nextIdx = 0;
+              else if (e.key === 'End') nextIdx = MODE_ORDER.length - 1;
+              if (nextIdx >= 0) {
+                e.preventDefault();
+                const nextMode = MODE_ORDER[nextIdx];
+                onSelectMode(nextMode);
+                const tabs = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                tabs[nextIdx]?.focus();
+              }
+            }}
+          >
             {MODE_ORDER.map((m) => {
               const meta = MODE_THEMES[m];
               const isActive = selectedMode === m;
-              const ctaNoteLabel =
-    selectedMode === 'daily' && dailyDone
-      ? '本日分クリア済・練習モードで再挑戦できます'
-      : activeTheme.ctaNote;
-
-  return (
+              return (
                 <div key={m} className="mode-pill-slot">
                   {m === 'standard' && (
                     <span className="mode-recommend-tag" aria-hidden="true">
@@ -265,6 +279,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     type="button"
                     role="tab"
                     aria-selected={isActive}
+                    tabIndex={isActive ? 0 : -1}
                     className={`mode-pill ${isActive ? 'active' : ''}`}
                     style={
                       isActive
@@ -444,12 +459,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
               {(['standard', 'hard', 'survival'] as PlayMode[]).map((m) => {
                 const rec = mastery[m];
-                const ctaNoteLabel =
-    selectedMode === 'daily' && dailyDone
-      ? '本日分クリア済・練習モードで再挑戦できます'
-      : activeTheme.ctaNote;
-
-  return (
+                return (
                   <div
                     key={m}
                     className="soft-panel"

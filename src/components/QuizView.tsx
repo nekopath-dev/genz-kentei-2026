@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   ArrowSquareOut,
+  BookOpen,
   CalendarCheck,
   ChartBar,
   CheckCircle,
@@ -17,9 +18,10 @@ import {
   Sparkle,
   Timer,
   Trophy,
+  X,
   XCircle,
 } from '@phosphor-icons/react';
-import { AXES } from '../data/rankings';
+import { AXES, TREND_DICTIONARY } from '../data/rankings';
 import { getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BEHAVIOR_QUESTIONS, BehaviorAnswer } from '../data/behaviorQuestions';
 import { AnswerRecord } from '../utils/scoring';
@@ -71,6 +73,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [lives, setLives] = useState(SURVIVAL_MAX_LIVES);
   const [heartShakeKey, setHeartShakeKey] = useState(0);
   const [retireModalOpen, setRetireModalOpen] = useState(false);
+  const [dictLookupOpen, setDictLookupOpen] = useState(false);
   const [behaviorStep, setBehaviorStep] = useState<number | null>(null);
   const [behaviorAnswers, setBehaviorAnswers] = useState<BehaviorAnswer[]>([]);
 
@@ -87,8 +90,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const lastWholeSecRef = useRef<number>(999);
   const feedbackRef = useRef<HTMLDivElement | null>(null);
   const nextCtaRef = useRef<HTMLDivElement | null>(null);
+  const nextBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const q = questions[currentIdx];
+
+  const matchedDictEntry = useMemo(() => {
+    if (!q) return null;
+    const t = q.trendName.toLowerCase();
+    return (
+      TREND_DICTIONARY.find(
+        (d) => d.word.toLowerCase().includes(t) || t.includes(d.word.toLowerCase())
+      ) ?? null
+    );
+  }, [q]);
 
   const shuffledMap = useMemo(() => {
     return questions.map((item) => shuffleOptions(item.options));
@@ -210,12 +224,17 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const survivalEnded = isSurvival && answered && lives <= 0;
 
-  // Gently bring the feedback banner into view (the Next CTA itself is permanently pinned at bottom!)
+  // Gently bring the feedback banner into view AND preserve keyboard focus cleanly on Next CTA!
   useEffect(() => {
     if (!answered) return;
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const focusTimer = window.setTimeout(() => {
+      if (!document.querySelector('[role="dialog"]')) {
+        nextBtnRef.current?.focus({ preventScroll: true });
+      }
+    }, 50);
     const timer = window.setTimeout(() => {
       const el = feedbackRef.current;
       if (!el) return;
@@ -227,7 +246,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
         });
       }
     }, 90);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.clearTimeout(timer);
+    };
   }, [answered, currentIdx]);
 
   const handleNext = useCallback(() => {
@@ -934,6 +956,23 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     <ArrowSquareOut size={15} aria-hidden="true" />
                   </a>
                 )}
+                {matchedDictEntry && (
+                  <button
+                    type="button"
+                    className="explain-link-btn"
+                    style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                    onClick={() => {
+                      playTap();
+                      setDictLookupOpen(true);
+                    }}
+                  >
+                    <BookOpen size={16} aria-hidden="true" />
+                    <span style={{ flex: 1 }}>
+                      ワード辞典で「{matchedDictEntry.word}」の詳しい解説を見る（進捗そのまま）
+                    </span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               {/* Accurate survey comparison bar OR Official Survey Citation */}
@@ -1029,6 +1068,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           <div ref={nextCtaRef} className="quiz-fixed-next-bar">
             <div className="quiz-fixed-next-inner">
               <button
+                ref={nextBtnRef}
                 type="button"
                 className={`neo-btn ${survivalEnded ? 'neo-btn-pink' : ''}`}
                 onClick={handleNext}
@@ -1048,6 +1088,56 @@ export const QuizView: React.FC<QuizViewProps> = ({
           </div>,
           document.body
         )}
+
+      {/* Non-destructive Word Dictionary Quick-Lookup Modal (preserves mid-quiz progress!) */}
+      <Modal
+        open={dictLookupOpen && Boolean(matchedDictEntry)}
+        onClose={() => setDictLookupOpen(false)}
+        ariaLabelledBy="quiz-dict-lookup-title"
+        maxWidth={460}
+      >
+        {matchedDictEntry && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA', fontSize: 11.5 }}>
+                📖 2026ワード辞典・クイック参照
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 36, minWidth: 36, padding: 6 }}
+                onClick={() => setDictLookupOpen(false)}
+                aria-label="閉じる"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 900, color: 'var(--pink-text)', marginBottom: 3 }}>
+                {matchedDictEntry.department}
+              </div>
+              <h2 id="quiz-dict-lookup-title" className="display-font" style={{ margin: 0, fontSize: 21 }}>
+                {matchedDictEntry.word}
+              </h2>
+            </div>
+            <div className="soft-panel">
+              <p className="body-copy" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.7 }}>
+                {matchedDictEntry.meaning}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="neo-btn neo-btn-sm"
+              onClick={() => {
+                playTap();
+                setDictLookupOpen(false);
+              }}
+            >
+              クイズに戻る
+            </button>
+          </div>
+        )}
+      </Modal>
 
       {/* Confirmation Modal for Early Survival Retire */}
       <Modal

@@ -131,6 +131,7 @@ export const App: React.FC = () => {
   const [pendingNav, setPendingNav] = useState<Screen | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [soundPromptOpen, setSoundPromptOpen] = useState(() => !hasSoundPreferenceSaved());
 
@@ -726,41 +727,34 @@ export const App: React.FC = () => {
           <div>
             調査データ引用：サイバーエージェント次世代生活研究所／Simeji／SHIBUYA109 lab.／マイナビティーンズラボ／2026新語・流行語大賞 各公式発表
           </div>
-          <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div style={{ marginTop: 8, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span>※本サイトは非公式の無料エンタメ検定アプリです。</span>
             <a
               href="https://x.com/tanasuke_fw"
               target="_blank"
               rel="noopener noreferrer"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                fontWeight: 900,
-                color: 'var(--ink)',
-              }}
+              className="footer-action-link"
             >
               <span>制作：@tanasuke_fw（𝕏）</span>
               <ArrowSquareOut size={13} aria-hidden="true" />
             </a>
             <button
               type="button"
+              className="footer-action-link"
+              onClick={() => {
+                playTap();
+                setGlossaryOpen(true);
+              }}
+            >
+              <BookOpen size={13} aria-hidden="true" />
+              <span>用語ガイド</span>
+            </button>
+            <button
+              type="button"
+              className="footer-action-link"
               onClick={() => {
                 playTap();
                 setCreditsOpen(true);
-              }}
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: 0,
-                cursor: 'pointer',
-                color: 'var(--ink)',
-                fontWeight: 800,
-                textDecoration: 'underline',
-                fontSize: 12,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
               }}
             >
               <FileText size={13} aria-hidden="true" />
@@ -768,22 +762,10 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
+              className="footer-action-link"
               onClick={() => {
                 playTap();
                 setAboutOpen(true);
-              }}
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: 0,
-                cursor: 'pointer',
-                color: 'var(--ink)',
-                fontWeight: 800,
-                textDecoration: 'underline',
-                fontSize: 12,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
               }}
             >
               <ShieldCheck size={13} aria-hidden="true" />
@@ -822,6 +804,60 @@ export const App: React.FC = () => {
           </button>
         </nav>
       )}
+
+      {/* Portal Modal: Terminology Guide (Plain-language glossary for newcomers!) */}
+      <Modal
+        open={glossaryOpen}
+        onClose={() => setGlossaryOpen(false)}
+        ariaLabelledBy="glossary-modal-title"
+        maxWidth={480}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 id="glossary-modal-title" style={{ margin: 0, fontSize: 17, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <BookOpen size={18} color="var(--green-text)" aria-hidden="true" />
+              <span>用語ガイド（かんたん説明）</span>
+            </h2>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ minHeight: 36, minWidth: 36, padding: 6 }}
+              onClick={() => setGlossaryOpen(false)}
+              aria-label="閉じる"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {[
+              { term: 'Z-PT（ポイント）', desc: '検定クリアや毎日のログインでもらえるアプリ内ポイント。トレンドガチャや「免許カスタム交換所」で使えます（完全無料）。' },
+              { term: 'Z世代純度（%）', desc: 'Z世代と上世代で回答率の差が大きい問題ほど配点が高くなる独自スコア。あなたのトレンド感度の目安です。' },
+              { term: '界隈（かいわい）', desc: '「SNSスラング」「TikTok・ミーム」「推し・IP」「食・ビューティー」「音楽・ドラマ」など、興味・コミュニティの分野のこと。' },
+              { term: '上世代 / 世代差（pt）', desc: 'サイバーエージェント調査の「Z世代（17〜28歳・412名）」と「上世代（29〜59歳・702名）」における「流行った」回答率のパーセントポイント差です。' },
+              { term: '【裏】激ムズ / 制覇スタンプ帳', desc: '深層ネットミーム中心の上級モード。ガチ10問・裏激ムズ・サバイバルの3種を遊ぶとスタンプ帳に記録され、3冠印が解放されます。' },
+            ].map((item) => (
+              <div key={item.term} className="soft-panel" style={{ padding: '10px 12px' }}>
+                <div style={{ fontSize: 13, fontWeight: 900, color: 'var(--green-text)', marginBottom: 3 }}>
+                  {item.term}
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.55, color: 'var(--ink)' }}>
+                  {item.desc}
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="neo-btn neo-btn-sm"
+            onClick={() => {
+              playTap();
+              setGlossaryOpen(false);
+            }}
+          >
+            閉じる
+          </button>
+        </div>
+      </Modal>
 
       {/* Portal Modal: Z-PT Wallet (Balance + Earn / Spend Quick Selector!) */}
       <Modal

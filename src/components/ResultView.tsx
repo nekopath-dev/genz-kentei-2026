@@ -621,11 +621,26 @@ export const ResultView: React.FC<ResultViewProps> = ({
           )}
 
           {/* RIGHT HERE ON SCREEN 1: License / Story 9:16 Card Preview + SINGLE HERO SHARE BUTTON! */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }} role="tablist" aria-label="シェア画像タイプ">
+          <div
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}
+            role="tablist"
+            aria-label="シェア画像タイプ"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                e.preventDefault();
+                playTap();
+                const next = cardTab === 'x' ? 'story' : 'x';
+                setCardTab(next);
+                const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                btns[next === 'x' ? 0 : 1]?.focus();
+              }
+            }}
+          >
             <button
               type="button"
               role="tab"
               aria-selected={cardTab === 'x'}
+              tabIndex={cardTab === 'x' ? 0 : -1}
               className={`tab-btn ${cardTab === 'x' ? 'active' : ''}`}
               style={{ fontSize: 12.5, padding: '8px 6px' }}
               onClick={() => {
@@ -640,6 +655,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               type="button"
               role="tab"
               aria-selected={cardTab === 'story'}
+              tabIndex={cardTab === 'story' ? 0 : -1}
               className={`tab-btn ${cardTab === 'story' ? 'active' : ''}`}
               style={{ fontSize: 12.5, padding: '8px 6px' }}
               onClick={() => {

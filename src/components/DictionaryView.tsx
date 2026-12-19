@@ -153,31 +153,48 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
           </span>
         </div>
         <h1 className="display-font" style={{ margin: '0 0 6px', fontSize: 22 }}>
-          2026年Z世代トレンド図鑑
+          コレクション＆トレンド辞典
         </h1>
         <p style={{ margin: 0, fontSize: 13, fontWeight: 700, lineHeight: 1.55, color: 'var(--ink-muted)' }}>
-          検定で正解したワードやガチャで引いたトレカが番号順（No.01〜30）に集まります。
+          トレカ図鑑（No.01〜30）・24タイプ図鑑・ワード辞典・ランキング・診断履歴をまとめてチェックできます。
         </p>
       </section>
 
       <div
         role="tablist"
-        aria-label="図鑑・履歴タブ"
+        aria-label="コレクション・辞典タブ"
         className="dict-tab-bar"
+        onKeyDown={(e) => {
+          const tabOrder: DictTab[] = ['binder', 'types', 'words', 'gap', 'top30', 'history'];
+          const curIdx = tabOrder.indexOf(tab);
+          let nextIdx = -1;
+          if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % tabOrder.length;
+          else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + tabOrder.length) % tabOrder.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = tabOrder.length - 1;
+          if (nextIdx >= 0) {
+            e.preventDefault();
+            playTap();
+            setTab(tabOrder[nextIdx]);
+            const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+            btns[nextIdx]?.focus();
+          }
+        }}
       >
         {[
           { id: 'binder' as const, label: 'トレカ図鑑' },
-          { id: 'types' as const, label: `タイプ (${totalTypesFound}/${GENZ_ARCHETYPES.length})` },
-          { id: 'history' as const, label: `診断履歴 (${history.length})` },
-          { id: 'words' as const, label: 'ワード解説' },
-          { id: 'gap' as const, label: '世代差10' },
+          { id: 'types' as const, label: `24タイプ (${totalTypesFound}/24)` },
+          { id: 'words' as const, label: 'ワード辞典' },
+          { id: 'gap' as const, label: '世代差TOP10' },
           { id: 'top30' as const, label: '総合TOP30' },
+          { id: 'history' as const, label: `診断履歴 (${history.length})` },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             role="tab"
             aria-selected={tab === t.id}
+            tabIndex={tab === t.id ? 0 : -1}
             className={`tab-btn ${tab === t.id ? 'active' : ''}`}
             style={{ fontSize: 12, padding: '10px 6px' }}
             onClick={() => {
