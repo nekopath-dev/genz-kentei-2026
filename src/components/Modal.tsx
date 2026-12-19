@@ -7,15 +7,74 @@ interface ModalProps {
   ariaLabelledBy?: string;
   ariaLabel?: string;
   maxWidth?: number;
+  variant?: 'card' | 'lightbox';
   children: React.ReactNode;
 }
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+let activeScrollLockCount = 0;
+let savedScrollY = 0;
+let savedBodyStyles: {
+  position: string;
+  top: string;
+  left: string;
+  right: string;
+  width: string;
+  overflow: string;
+  htmlOverflow: string;
+} | null = null;
+
+function lockBodyScroll(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (activeScrollLockCount === 0) {
+    savedScrollY = window.scrollY || window.pageYOffset || 0;
+    savedBodyStyles = {
+      position: document.body.style.position,
+      top: document.body.style.top,
+      left: document.body.style.left,
+      right: document.body.style.right,
+      width: document.body.style.width,
+      overflow: document.body.style.overflow,
+      htmlOverflow: document.documentElement.style.overflow,
+    };
+    document.body.style.position = 'fixed';
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+  }
+  activeScrollLockCount += 1;
+}
+
+function unlockBodyScroll(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  activeScrollLockCount = Math.max(0, activeScrollLockCount - 1);
+  if (activeScrollLockCount === 0 && savedBodyStyles) {
+    document.body.style.position = savedBodyStyles.position;
+    document.body.style.top = savedBodyStyles.top;
+    document.body.style.left = savedBodyStyles.left;
+    document.body.style.right = savedBodyStyles.right;
+    document.body.style.width = savedBodyStyles.width;
+    document.body.style.overflow = savedBodyStyles.overflow;
+    document.documentElement.style.overflow = savedBodyStyles.htmlOverflow;
+    const targetY = savedScrollY;
+    savedBodyStyles = null;
+    try {
+      window.scrollTo({ top: targetY, left: 0, behavior: 'instant' as ScrollBehavior });
+    } catch {
+      window.scrollTo(0, targetY);
+    }
+  }
+}
+
 /**
  * document.body 直下へ Portal 描画するアクセシブルモーダル（WCAG AA）
  * - transform を持つ親要素内でも position: fixed が確実に画面中央へ出る
+ * - position: fixed 方式で背面スクロール（iOS/Android/PC）を完全ロックし、閉鎖時に位置を復元
  * - 起動時に内部へフォーカス移動＆Tab/Shift+Tabのフォーカストラップを実装
  * - Esc キーで閉じ、閉じた直後に元のトリガー要素へフォーカスを復元
  */
@@ -25,6 +84,7 @@ export const Modal: React.FC<ModalProps> = ({
   ariaLabelledBy,
   ariaLabel,
   maxWidth = 420,
+  variant = 'card',
   children,
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -81,12 +141,11 @@ export const Modal: React.FC<ModalProps> = ({
       }
     };
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    lockBodyScroll();
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.clearTimeout(focusTimer);
-      document.body.style.overflow = prevOverflow;
+      unlockBodyScroll();
       window.removeEventListener('keydown', onKeyDown);
       if (previousFocusRef.current && document.contains(previousFocusRef.current)) {
         previousFocusRef.current.focus({ preventScroll: true });
@@ -95,6 +154,31 @@ export const Modal: React.FC<ModalProps> = ({
   }, [open, onClose]);
 
   if (!open || typeof document === 'undefined') return null;
+
+  if (variant === 'lightbox') {
+    return createPortal(
+      <div
+        className="lightbox-backdrop"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={ariaLabelledBy}
+        aria-label={ariaLabel}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        <div
+          ref={cardRef}
+          tabIndex={-1}
+          className="lightbox-stage"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
+      </div>,
+      document.body
+    );
+  }
 
   return createPortal(
     <div

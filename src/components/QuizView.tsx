@@ -1069,6 +1069,17 @@ export const QuizView: React.FC<QuizViewProps> = ({
         )}
       </Modal>
 
+      {/* Screen-Reader Assertive Live Region for Immediate Correct / Wrong Announcement (WCAG 4.1.3) */}
+      <div className="sr-only" role="status" aria-live="assertive" aria-atomic="true">
+        {answered
+          ? timedOut
+            ? `タイムアップ。正解は「${q.options[getCorrectOptionIndex(q)] ?? ''}」です。`
+            : isCorrectNow
+              ? `正解！${q.trendName}。`
+              : `不正解。正解は「${q.options[getCorrectOptionIndex(q)] ?? ''}」です。`
+          : ''}
+      </div>
+
       {/* Confirmation Modal for Early Survival Retire */}
       <Modal
         open={retireModalOpen}

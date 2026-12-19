@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowCounterClockwise,
   ArrowRight,
@@ -263,15 +262,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
       setPrecisionStep((s) => s + 1);
     }
   };
-
-  useEffect(() => {
-    if (!zoomOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [zoomOpen]);
 
   const activeAsset = cardTab === 'x' ? licenseAsset : storyAsset;
   const currentXText = useMemo(() => buildShareText(result, challenge), [result, challenge]);
@@ -561,8 +551,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 <Target size={16} color="var(--pink-btn)" aria-hidden="true" />
                 <span>
                   {result.precisionApplied
-                    ? `精密診断済（${result.precisionVibeLabel ?? '行動反映'}）— やり直す`
-                    : '3問の行動チェックでもっと精密診断する（約5秒）'}
+                    ? `精密診断済（${result.precisionVibeLabel ?? '行動反映'}）・再診断`
+                    : '3問の行動チェックで精密診断（約5秒）'}
                 </span>
               </span>
               <ArrowRight size={14} aria-hidden="true" />
@@ -777,20 +767,26 @@ export const ResultView: React.FC<ResultViewProps> = ({
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={() => handleDownload(cardTab)}>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ whiteSpace: 'nowrap' }}
+                onClick={() => handleDownload(cardTab)}
+              >
                 <DownloadSimple size={16} aria-hidden="true" />
-                <span>画像を保存（PNG）</span>
+                <span>PNGを保存</span>
               </button>
               <button
                 type="button"
                 className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ whiteSpace: 'nowrap' }}
                 onClick={() => {
                   trackEvent('result_replay_same_mode', { replay_mode: result.mode });
                   onReplaySameMode();
                 }}
               >
                 <ArrowsClockwise size={16} aria-hidden="true" />
-                <span>{result.mode === 'survival' ? 'もう1回挑む' : '別の10問でもう1回'}</span>
+                <span>{result.mode === 'survival' ? 'もう1回挑む' : 'もう1回遊ぶ'}</span>
               </button>
             </div>
 
@@ -1070,16 +1066,31 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 7 }}>
-          <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenTypeDex}>
-            <Sparkle size={15} aria-hidden="true" />
-            <span>図鑑 ({discoveredTypeCount}/24)</span>
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            style={{ whiteSpace: 'nowrap', padding: '8px 6px' }}
+            onClick={onOpenTypeDex}
+          >
+            <Sparkle size={14} aria-hidden="true" />
+            <span>タイプ ({discoveredTypeCount}/24)</span>
           </button>
-          <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenHistory}>
-            <ClockCounterClockwise size={15} aria-hidden="true" />
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            style={{ whiteSpace: 'nowrap', padding: '8px 6px' }}
+            onClick={onOpenHistory}
+          >
+            <ClockCounterClockwise size={14} aria-hidden="true" />
             <span>履歴 ({historyCount})</span>
           </button>
-          <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onRetryHome}>
-            <ArrowCounterClockwise size={15} aria-hidden="true" />
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            style={{ whiteSpace: 'nowrap', padding: '8px 6px' }}
+            onClick={onRetryHome}
+          >
+            <ArrowCounterClockwise size={14} aria-hidden="true" />
             <span>トップへ</span>
           </button>
         </div>
@@ -1162,46 +1173,39 @@ export const ResultView: React.FC<ResultViewProps> = ({
         })()}
       </Modal>
 
-      {/* FULL-VIEWPORT LIGHTBOX ZOOM */}
-      {zoomOpen &&
-        activeAsset &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="lightbox-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label="シェアカード拡大プレビュー"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setZoomOpen(false);
-            }}
-          >
-            <div className="lightbox-stage">
-              <img src={activeAsset.objectUrl} alt="拡大プレビュー" className="lightbox-img" />
-              <div className="lightbox-bar">
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-sm"
-                  style={{ width: 'auto', padding: '10px 22px' }}
-                  onClick={() => handleDownload(cardTab)}
-                >
-                  <DownloadSimple size={18} aria-hidden="true" />
-                  <span>高画質PNGを保存</span>
-                </button>
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-white neo-btn-sm lightbox-close-btn"
-                  style={{ width: 'auto', padding: '10px 18px' }}
-                  onClick={() => setZoomOpen(false)}
-                >
-                  <X size={16} aria-hidden="true" />
-                  <span>閉じる</span>
-                </button>
-              </div>
+      {/* FULL-VIEWPORT LIGHTBOX ZOOM (Uses Accessible Modal with Focus Trap & Scroll Lock) */}
+      <Modal
+        open={zoomOpen && Boolean(activeAsset)}
+        onClose={() => setZoomOpen(false)}
+        variant="lightbox"
+        ariaLabel="シェアカード拡大プレビュー"
+      >
+        {activeAsset && (
+          <>
+            <img src={activeAsset.objectUrl} alt="拡大プレビュー" className="lightbox-img" />
+            <div className="lightbox-bar">
+              <button
+                type="button"
+                className="neo-btn neo-btn-sm"
+                style={{ width: 'auto', padding: '10px 22px' }}
+                onClick={() => handleDownload(cardTab)}
+              >
+                <DownloadSimple size={18} aria-hidden="true" />
+                <span>高画質PNGを保存</span>
+              </button>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm lightbox-close-btn"
+                style={{ width: 'auto', padding: '10px 18px' }}
+                onClick={() => setZoomOpen(false)}
+              >
+                <X size={16} aria-hidden="true" />
+                <span>閉じる</span>
+              </button>
             </div>
-          </div>,
-          document.body
+          </>
         )}
+      </Modal>
     </div>
   );
 };

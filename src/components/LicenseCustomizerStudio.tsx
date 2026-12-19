@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -50,6 +49,7 @@ import { playCorrect, playTap } from '../utils/sound';
 import { trackEvent } from '../utils/analytics';
 import { AvatarStyleMode, CollectionState } from '../utils/storage';
 import { TrendCardArt } from './TrendCardArt';
+import { Modal } from './Modal';
 
 export type CustomizerTab = 'theme' | 'card' | 'profile';
 type PreviewAspect = 'x' | 'story';
@@ -127,15 +127,6 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
       if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
     };
   }, []);
-
-  useEffect(() => {
-    if (!zoomOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setZoomOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [zoomOpen]);
 
   const isProvisional = !latestResult;
   const previewResult = useMemo(() => {
@@ -861,9 +852,9 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7 }} role="radiogroup" aria-label="キャラ絵テイスト">
                   {(
                     [
-                      { id: 'auto' as const, label: '✨ 標準' },
-                      { id: 'cute' as const, label: '🎀 キュート' },
-                      { id: 'cool' as const, label: '😎 クール' },
+                      { id: 'auto' as const, label: '✨ 標準', name: '標準' },
+                      { id: 'cute' as const, label: '🎀 キュート', name: 'キュート' },
+                      { id: 'cool' as const, label: '😎 クール', name: 'クール' },
                     ]
                   ).map((opt) => {
                     const active = avatarStyle === opt.id;
@@ -879,7 +870,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                           playTap();
                           trackEvent('customizer_avatar_style', { avatar_style: opt.id });
                           onAvatarStyleChange(opt.id);
-                          triggerFx(`🎨 テイストを「${opt.label.replace(/^.\s*/, '')}」に変更！`, 'profile', false);
+                          triggerFx(`🎨 テイストを「${opt.name}」に変更！`, 'profile', false);
                         }}
                       >
                         {opt.label}
@@ -979,42 +970,37 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
         )}
       </div>
 
-      {/* Fullscreen Zoom Modal */}
-      {zoomOpen &&
-        activeAsset &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="zoom-lightbox-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label="免許証プレビュー拡大"
-            onClick={() => setZoomOpen(false)}
-          >
-            <div className="zoom-lightbox-inner" onClick={(e) => e.stopPropagation()}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 960, gap: 10 }}>
-                <span style={{ color: '#FFFFFF', fontWeight: 900, fontSize: 14 }}>
-                  {aspect === 'x' ? '𝕏 ポスト用免許証（16:9）' : 'ストーリー用カード（9:16）'}
-                </span>
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-white neo-btn-sm"
-                  style={{ width: 'auto', padding: '6px 14px' }}
-                  onClick={() => setZoomOpen(false)}
-                >
-                  <X size={16} aria-hidden="true" />
-                  <span>閉じる</span>
-                </button>
-              </div>
-              <img
-                src={activeAsset.objectUrl}
-                alt="拡大表示された免許証"
-                className="zoom-lightbox-img"
-              />
+      {/* Fullscreen Zoom Modal (Accessible Focus Trap & Scroll Lock) */}
+      <Modal
+        open={zoomOpen && Boolean(activeAsset)}
+        onClose={() => setZoomOpen(false)}
+        variant="lightbox"
+        ariaLabel="免許証プレビュー拡大"
+      >
+        {activeAsset && (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 960, gap: 10 }}>
+              <span style={{ color: '#FFFFFF', fontWeight: 900, fontSize: 14 }}>
+                {aspect === 'x' ? '𝕏 ポスト用免許証（16:9）' : 'ストーリー用カード（9:16）'}
+              </span>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ width: 'auto', padding: '6px 14px' }}
+                onClick={() => setZoomOpen(false)}
+              >
+                <X size={16} aria-hidden="true" />
+                <span>閉じる</span>
+              </button>
             </div>
-          </div>,
-          document.body
+            <img
+              src={activeAsset.objectUrl}
+              alt="拡大表示された免許証"
+              className="lightbox-img"
+            />
+          </>
         )}
+      </Modal>
     </div>
   );
 };

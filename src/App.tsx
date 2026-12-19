@@ -750,10 +750,12 @@ export const App: React.FC = () => {
         <header className="top-bar">
           <button type="button" className="brand-pill" onClick={() => requestNavigate('home')}>
             <span className="brand-z" aria-hidden="true">Z</span>
-            <span className="brand-label">Z世代検定 2026</span>
+            <span className="brand-label">
+              Z世代検定<span className="brand-year"> 2026</span>
+            </span>
           </button>
 
-          {/* PC/Tablet 3-Tab Nav: 検定 / ガチャ / 図鑑 */}
+          {/* PC/Tablet 3-Tab Nav: 検定 / ガチャ / トレカ */}
           <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
             <button
               type="button"
@@ -777,7 +779,7 @@ export const App: React.FC = () => {
               onClick={() => requestNavigate('dictionary', 'binder')}
             >
               <BookOpen size={16} aria-hidden="true" />
-              <span>図鑑 ({ownedCount}/{TREND_CARDS.length})</span>
+              <span>トレカ ({ownedCount}/{TREND_CARDS.length})</span>
             </button>
           </nav>
 
@@ -1058,7 +1060,7 @@ export const App: React.FC = () => {
             onClick={() => requestNavigate('dictionary', 'binder')}
           >
             <BookOpen size={20} aria-hidden="true" />
-            <span>図鑑 {ownedCount}/{TREND_CARDS.length}</span>
+            <span>トレカ {ownedCount}/{TREND_CARDS.length}</span>
           </button>
         </nav>
       )}

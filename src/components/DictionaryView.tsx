@@ -152,7 +152,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             <ArrowLeft size={15} aria-hidden="true" /> 戻る
           </button>
           <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA' }}>
-            図鑑 {ownedSet.size}/{TREND_CARDS.length}（{completePct}%）
+            トレカ図鑑 {ownedSet.size}/{TREND_CARDS.length}（{completePct}%）
           </span>
         </div>
         <h1 className="display-font" style={{ margin: '0 0 6px', fontSize: 22 }}>
@@ -186,7 +186,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
       >
         {[
           { id: 'binder' as const, label: 'トレカ図鑑' },
-          { id: 'types' as const, label: `24タイプ (${totalTypesFound}/24)` },
+          { id: 'types' as const, label: `タイプ図鑑 (${totalTypesFound}/24)` },
           { id: 'words' as const, label: 'ワード辞典' },
           { id: 'gap' as const, label: '世代差TOP10' },
           { id: 'top30' as const, label: '総合TOP30' },
