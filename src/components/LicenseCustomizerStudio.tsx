@@ -685,24 +685,16 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     共有先で Instagram →「ストーリーズ」を選択。URLはコピーされるのでリンクスタンプに貼れます
                   </div>
                 )}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: canNativeFileShare ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)',
-                    gap: 6,
-                  }}
-                >
-                  {!canNativeFileShare && (
-                    <button
-                      type="button"
-                      className="neo-btn neo-btn-white neo-btn-sm"
-                      style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
-                      onClick={handleShareX}
-                    >
-                      <ShareNetwork size={14} aria-hidden="true" />
-                      <span>𝕏（文面）</span>
-                    </button>
-                  )}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-white neo-btn-sm"
+                    style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                    onClick={handleShareX}
+                  >
+                    <ShareNetwork size={14} aria-hidden="true" />
+                    <span>𝕏でシェア</span>
+                  </button>
                   <button
                     type="button"
                     className="neo-btn neo-btn-white neo-btn-sm"
@@ -728,8 +720,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                       ? '※共有シートには画像のみ渡し、挑戦状URLを自動コピーします'
                       : '※「保存＋URLコピー」で画像保存とURLコピーを同時に行えます'
                     : canNativeFileShare
-                      ? '※画像つきシェアは文面も自動コピー。LINEで送るは文面＋URLを送ります'
-                      : '※LINE・𝕏は文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
+                      ? '※画像つきシェアは文面も自動コピー。𝕏・LINEは文面＋URLを送ります'
+                      : '※𝕏・LINEは文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
                 </div>
               </div>
             )}
@@ -1194,24 +1186,16 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 共有先で Instagram →「ストーリーズ」を選択。URLはコピーされるのでリンクスタンプに貼れます
               </div>
             )}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: canNativeFileShare ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)',
-                gap: 6,
-              }}
-            >
-              {!canNativeFileShare && (
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-white neo-btn-sm"
-                  style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
-                  onClick={handleShareX}
-                >
-                  <ShareNetwork size={14} aria-hidden="true" />
-                  <span>𝕏（文面）</span>
-                </button>
-              )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                onClick={handleShareX}
+              >
+                <ShareNetwork size={14} aria-hidden="true" />
+                <span>𝕏でシェア</span>
+              </button>
               <button
                 type="button"
                 className="neo-btn neo-btn-white neo-btn-sm"
@@ -1237,8 +1221,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                   ? '※共有シートには画像のみ渡し、挑戦状URLを自動コピーします'
                   : '※「保存＋URLコピー」で画像保存とURLコピーを同時に行えます'
                 : canNativeFileShare
-                  ? '※画像つきシェアは文面も自動コピー。LINEで送るは文面＋URLを送ります'
-                  : '※LINE・𝕏は文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
+                  ? '※画像つきシェアは文面も自動コピー。𝕏・LINEは文面＋URLを送ります'
+                  : '※𝕏・LINEは文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
             </div>
           </div>
         )}
