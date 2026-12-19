@@ -1171,8 +1171,11 @@ export function buildShareText(
   }
 
   if (result.passed) {
+    const missCount = Math.max(0, result.totalCount - result.scoreCount);
     const missNote = missedWord
-      ? `「${missedWord}」だけ分からんくて悔しい`
+      ? missCount === 1
+        ? `「${missedWord}」だけ分からんくて悔しい`
+        : `「${missedWord}」とか分からんくて悔しい`
       : `思ったより現役だった`;
     return formatPost([
       `${modeName}やったら${typeLabel}だった（純度${result.purity}%・${result.scoreCount}/${result.totalCount}問正解）`,
