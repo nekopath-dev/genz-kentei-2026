@@ -1084,7 +1084,7 @@ export const App: React.FC = () => {
                 </a>
               </li>
               <li>
-                <a href="https://dictionary.sanseido-publ.co.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                <a href="https://www.sanseido-publ.co.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
                   株式会社三省堂 辞書を編む人が選ぶ「今年の新語2026」
                 </a>
               </li>
@@ -1105,11 +1105,16 @@ export const App: React.FC = () => {
               </li>
               <li>
                 <a href="https://amf.tokyo.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
-                  株式会社AMF「JC・JK流行語大賞 2026」／ N.D.Promotion「Z総研（αZ総研）2026」
+                  株式会社AMF「JC・JK流行語大賞 2026」
                 </a>
               </li>
               <li>
-                <a href="https://www.kanken.or.jp/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                <a href="https://www.zet.tokyo/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
+                  αZ総研（旧・Z総研／N.D.Promotion等）「αZ世代が選ぶ2026年トレンドランキング」
+                </a>
+              </li>
+              <li>
+                <a href="https://www.kanken.or.jp/kotoshinokanji/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>
                   日本漢字能力検定協会「今年の漢字 2026」／ 本屋大賞・マンガ大賞・日本ゲーム大賞 2026
                 </a>
               </li>

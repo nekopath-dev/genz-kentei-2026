@@ -287,8 +287,8 @@ export const SLANG_QUESTIONS_2026: QuizQuestion[] = [
     explanation: 'ChatGPTなどの生成AIが返しそうな全肯定フレーズを、あえて友達同士のリアルな会話やLINEで真似して楽しむ「AI構文遊び」の代表例として2026年上半期に広まりました。',
     roastCorrect: '素晴らしい視点ですね！AI構文のツボを押さえてる。',
     roastWrong: '生成AI特有の全肯定相づちを会話でマネするミームでした。',
-    linkUrl: 'https://www.zetasoken.com/',
-    linkLabel: 'Z総研公式サイトを見る',
+    linkUrl: 'https://www.zet.tokyo/',
+    linkLabel: 'αZ総研（旧・Z総研）公式サイトを見る',
     linkKind: 'survey',
   },
   {
@@ -312,8 +312,8 @@ export const SLANG_QUESTIONS_2026: QuizQuestion[] = [
     explanation: '2026年上半期は自分の推しや恋愛観・日常の好みを当てはめて参加しやすい「テンプレ型ミーム」がヒット。コメント欄で共感やツッコミが連鎖しました。',
     roastCorrect: 'SNSのテンプレ構文トレンドまで抜かりなし。',
     roastWrong: '自分なりの好みや条件を当てはめてシェアする投稿テンプレでした。',
-    linkUrl: 'https://www.zetasoken.com/',
-    linkLabel: 'Z総研公式サイトを見る',
+    linkUrl: 'https://www.zet.tokyo/',
+    linkLabel: 'αZ総研（旧・Z総研）公式サイトを見る',
     linkKind: 'survey',
   },
   {

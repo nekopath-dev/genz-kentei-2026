@@ -500,7 +500,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             <div className="secret-complete-banner">
               <div style={{ fontWeight: 900, fontSize: 13.5 }}>
                 <Crown size={16} weight="fill" style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
-                👑 全30種コンプリート達成！隠し演出＆記念画像を解放済み
+                全30種コンプリート達成！隠し演出＆記念画像を解放済み
               </div>
               <button
                 type="button"
@@ -914,8 +914,8 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                   </span>
                 </div>
 
-                <div style={{ fontSize: 52, textAlign: 'center', margin: '10px 0 6px' }} aria-hidden="true">
-                  {selectedCard.emoji}
+                <div style={{ display: 'flex', justifyContent: 'center', margin: '12px 0 8px' }}>
+                  <TrendCardArt card={selectedCard} size={88} />
                 </div>
                 <h2 id="binder-card-title" style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 900, textAlign: 'center' }}>
                   {selectedCard.item.name}

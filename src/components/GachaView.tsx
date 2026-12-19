@@ -46,6 +46,7 @@ import {
 } from '../utils/sound';
 import { Modal } from './Modal';
 import { CompleteCelebrationModal } from './CompleteCelebrationModal';
+import { TrendCardArt } from './TrendCardArt';
 
 interface GachaViewProps {
   nickname: string;
@@ -499,7 +500,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           <div className="secret-complete-banner">
             <div style={{ fontWeight: 900, fontSize: 13.5 }}>
               <Crown size={16} weight="fill" style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
-              👑 隠し演出解放！全30種コンプリート「2026トレンド完全制覇者」
+              隠し演出解放！全30種コンプリート「2026トレンド完全制覇者」
             </div>
             <button
               type="button"
@@ -678,11 +679,9 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
                         <div
                           className="tcg-art-box"
-                          style={{ background: `linear-gradient(135deg, ${card.accentHex}22, ${card.accentHex}55)` }}
+                          style={{ background: 'transparent' }}
                         >
-                          <span style={{ fontSize: pulled.length === 1 ? 52 : 34 }} aria-hidden="true">
-                            {card.emoji}
-                          </span>
+                          <TrendCardArt card={card} size={pulled.length === 1 ? 84 : 58} />
                         </div>
 
                         <div style={{ fontWeight: 900, fontSize: pulled.length === 1 ? 17 : 12.5, lineHeight: 1.3, textAlign: 'center' }}>
@@ -1027,8 +1026,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
                   </span>
                 </div>
 
-                <div style={{ fontSize: 52, textAlign: 'center', margin: '10px 0 6px' }} aria-hidden="true">
-                  {selectedCard.emoji}
+                <div style={{ display: 'flex', justifyContent: 'center', margin: '12px 0 8px' }}>
+                  <TrendCardArt card={selectedCard} size={88} />
                 </div>
                 <h2 id="card-detail-title" style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 900, textAlign: 'center' }}>
                   {selectedCard.item.name}
