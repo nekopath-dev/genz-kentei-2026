@@ -26,6 +26,7 @@ import { getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BEHAVIOR_QUESTIONS, BehaviorAnswer } from '../data/behaviorQuestions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
+import { setActiveQuizProgress, trackEvent } from '../utils/analytics';
 
 import { Modal } from './Modal';
 
@@ -112,6 +113,19 @@ export const QuizView: React.FC<QuizViewProps> = ({
     onProgressChange?.(records.length > 0 || currentIdx > 0);
   }, [records.length, currentIdx, onProgressChange]);
 
+  // Track active question drop-off position & funnel milestones (Q1 / Q3 / Q5 / Q8 / Q10 / Survival!)
+  useEffect(() => {
+    const qNum = currentIdx + 1;
+    setActiveQuizProgress(mode, qNum, questions.length);
+    if (mode === 'survival') {
+      if (qNum === 1 || qNum === 5 || qNum === 10 || qNum === 20 || qNum === 30) {
+        trackEvent(`surv_reach_q${qNum}`);
+      }
+    } else if (qNum === 1 || qNum === 3 || qNum === 5 || qNum === 8 || qNum === 10) {
+      trackEvent(`quiz_reach_q${qNum}`, { quiz_mode: mode });
+    }
+  }, [mode, currentIdx, questions.length]);
+
   const useRelaxedCopy = relaxedMode || skipSpeedTimer;
   const hasSpeedLimit = Boolean(q?.timeLimitSec && !useRelaxedCopy);
   const answered = selectedOrigIdx !== null || timedOut;
@@ -146,6 +160,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
           setHeartShakeKey((k) => k + 1);
         }
         playWrong();
+        trackEvent('quiz_answer_timeout', {
+          last_q_id: q.id,
+          last_wrong_q_id: q.id,
+          last_q_axis: q.axis,
+          quiz_mode: mode,
+        });
         setRecords((prev) => [
           ...prev,
           { question: q, selectedIndex: -1, isCorrect: false, timeRemaining: 0 },
@@ -184,6 +204,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
       if (isCorrect) {
         playCorrect();
+        trackEvent('quiz_answer_correct', {
+          last_q_id: q.id,
+          last_q_axis: q.axis,
+          quiz_mode: mode,
+        });
         setStreak((s) => s + 1);
         const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         if (!reduced) {
@@ -202,6 +227,12 @@ export const QuizView: React.FC<QuizViewProps> = ({
         }
       } else {
         playWrong();
+        trackEvent('quiz_answer_wrong', {
+          last_q_id: q.id,
+          last_wrong_q_id: q.id,
+          last_q_axis: q.axis,
+          quiz_mode: mode,
+        });
         setStreak(0);
         if (isSurvival) {
           setLives((l) => Math.max(0, l - 1));
@@ -259,6 +290,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
       if (finishedRef.current) return;
       // ガチ10問 (standard) の最後に、1タップ×3問（約4秒）の「行動チェック」を挟んでタイプ診断の納得感を大幅UP!
       if (mode === 'standard' && behaviorStep === null) {
+        trackEvent('behavior_step_start');
         setBehaviorStep(0);
         window.scrollTo({ top: 0, behavior: 'auto' });
         return;
@@ -292,6 +324,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
       ];
       setBehaviorAnswers(nextAnswers);
       if (behaviorStep + 1 >= BEHAVIOR_QUESTIONS.length) {
+        trackEvent('behavior_step_complete');
         finishedRef.current = true;
         onFinish(records, false, nextAnswers);
       } else {
@@ -305,9 +338,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const handleSkipBehavior = useCallback(() => {
     if (finishedRef.current) return;
     playTap();
+    trackEvent('behavior_step_skip', { behavior_step_at: (behaviorStep ?? 0) + 1 });
     finishedRef.current = true;
     onFinish(records, false, behaviorAnswers);
-  }, [records, behaviorAnswers, onFinish]);
+  }, [records, behaviorAnswers, onFinish, behaviorStep]);
 
   const requestRetireSurvival = useCallback(() => {
     if (!isSurvival || records.length === 0 || finishedRef.current) return;
@@ -318,10 +352,11 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const confirmRetireSurvival = useCallback(() => {
     if (!isSurvival || records.length === 0 || finishedRef.current) return;
     playTap();
+    trackEvent('survival_retire_early', { survival_retire_q: records.length, survival_lives_left: lives });
     setRetireModalOpen(false);
     finishedRef.current = true;
     onFinish(records, true);
-  }, [isSurvival, records, onFinish]);
+  }, [isSurvival, records, onFinish, lives]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -713,6 +748,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   className="neo-btn"
                   onClick={() => {
                     playTap();
+                    trackEvent('quiz_speed_boss_accept', { quiz_mode: mode });
                     setSpeedStarted(true);
                   }}
                 >
@@ -723,6 +759,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   type="button"
                   onClick={() => {
                     playTap();
+                    trackEvent('quiz_speed_boss_relaxed', { quiz_mode: mode });
                     setSkipSpeedTimer(true);
                   }}
                   style={{
@@ -941,7 +978,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     className="explain-link-btn"
-                    onClick={() => playTap()}
+                    onClick={() => {
+                      playTap();
+                      trackEvent('quiz_explain_link_click', { clicked_link_q: q.id, link_kind: q.linkKind });
+                    }}
                   >
                     {q.linkKind === 'video' ? (
                       <PlayCircle size={17} aria-hidden="true" />
@@ -963,6 +1003,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                     style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
                     onClick={() => {
                       playTap();
+                      trackEvent('quiz_quick_dict_open', { dict_q_id: q.id });
                       setDictLookupOpen(true);
                     }}
                   >

@@ -22,6 +22,7 @@ import { RARITY_META, Rarity, TREND_CARDS, TrendCard } from '../data/cards';
 import { getSiteBaseUrl } from '../utils/siteUrl';
 import { CollectionState, PlayMode, ResultHistoryEntry } from '../utils/storage';
 import { playTap } from '../utils/sound';
+import { trackEvent } from '../utils/analytics';
 import { Modal } from './Modal';
 import { CompleteCelebrationModal } from './CompleteCelebrationModal';
 import { ArchetypeAvatar } from './ArchetypeAvatar';
@@ -199,6 +200,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             style={{ fontSize: 12, padding: '10px 6px' }}
             onClick={() => {
               playTap();
+              trackEvent(`dict_tab_${t.id}`);
               setTab(t.id);
             }}
           >
@@ -427,6 +429,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     className="history-row-btn"
                     onClick={() => {
                       playTap();
+                      trackEvent('dict_history_reopen', { history_mode: r.mode });
                       onOpenHistoryResult(entry);
                     }}
                   >

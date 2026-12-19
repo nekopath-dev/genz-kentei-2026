@@ -36,6 +36,15 @@ import {
 } from './utils/scoring';
 import { playSoundOnChime, playTap, setSoundMuted } from './utils/sound';
 import {
+  bucketPurity,
+  bucketSeconds,
+  clearActiveQuizProgress,
+  initAnalytics,
+  setAnalyticsTag,
+  trackEvent,
+  trackScreenView,
+} from './utils/analytics';
+import {
   appendResultHistory,
   CollectionState,
   hasSoundPreferenceSaved,
@@ -183,6 +192,7 @@ export const App: React.FC = () => {
 
   const dismissChallenge = useCallback(() => {
     playTap();
+    trackEvent('challenge_dismiss');
     setChallenge(null);
     try {
       const url = new URL(window.location.href);
@@ -199,13 +209,31 @@ export const App: React.FC = () => {
     if (parsedChallenge) {
       setSelectedHomeMode(parsedChallenge.mode);
     }
+    initAnalytics({
+      hasPlayedBefore: initialHistory.length > 0,
+      hasChallengeParam: Boolean(parsedChallenge),
+      themeMode: theme,
+      soundMuted: muted,
+    });
+    if (parsedChallenge) {
+      trackEvent('challenge_visit', {
+        challenge_mode: parsedChallenge.mode,
+        challenge_purity_band: bucketPurity(parsedChallenge.purity),
+      });
+    }
     if (initialCollectionBundle.loginBonusAwarded > 0) {
+      trackEvent('daily_login_bonus', { login_streak: initialCollectionBundle.state.loginStreak });
       setToast(
         `🔥 連続ログイン ${initialCollectionBundle.state.loginStreak}日目！ボーナス +${initialCollectionBundle.loginBonusAwarded} Z-PT`
       );
       toastTimerRef.current = window.setTimeout(() => setToast(null), 3400);
     }
-  }, [initialCollectionBundle]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    trackScreenView(screen);
+  }, [screen]);
 
   // Hash-based History Sync with Mid-Quiz Back Guard!
   useEffect(() => {
@@ -250,6 +278,7 @@ export const App: React.FC = () => {
 
   const openCustomizer = useCallback(() => {
     playTap();
+    trackEvent('result_open_customizer');
     setPrevScreenBeforeCustomizer(screenRef.current);
     navigateTo('customizer');
   }, [navigateTo]);
@@ -284,10 +313,12 @@ export const App: React.FC = () => {
         if (unlocked) {
           const next = { ...prev, equippedThemeId: themeId };
           saveCollection(next);
+          trackEvent('customizer_theme_equip', { equipped_theme: themeId });
           showToast(`🎨 免許証デザインを「${spec.name}」に変更しました！`);
           return next;
         }
         if (prev.zPoints < spec.costPts) {
+          trackEvent('customizer_theme_shortage', { target_theme: themeId });
           showToast(`Z-PTが足りません（あと ${spec.costPts - prev.zPoints} Z-PT）`);
           return prev;
         }
@@ -298,6 +329,7 @@ export const App: React.FC = () => {
           equippedThemeId: themeId,
         };
         saveCollection(next);
+        trackEvent('customizer_theme_unlock', { equipped_theme: themeId, theme_cost: spec.costPts });
         showToast(`✨「${spec.name}」を解放＆免許証に装着しました！（-${spec.costPts} Z-PT）`);
         return next;
       });
@@ -310,6 +342,8 @@ export const App: React.FC = () => {
     setMuted(next);
     setSoundMuted(next);
     saveSoundMuted(next);
+    setAnalyticsTag('sound_state', next ? 'muted' : 'on');
+    trackEvent(next ? 'ui_sound_mute' : 'ui_sound_unmute');
     if (!next) {
       playTap();
       showToast('効果音をONにしました');
@@ -323,6 +357,8 @@ export const App: React.FC = () => {
     const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
     setTheme(next);
     saveThemeMode(next);
+    setAnalyticsTag('theme_mode', next);
+    trackEvent(next === 'dark' ? 'ui_theme_dark' : 'ui_theme_light');
   };
 
   const handleCustomAvatarChange = useCallback((nextDataUrl: string | null) => {
@@ -347,6 +383,7 @@ export const App: React.FC = () => {
     (target: Screen, dictTab?: DictTab) => {
       playTap();
       if (screen === 'quiz' && inProgress && target !== screen) {
+        trackEvent('quiz_abandon_dialog_open', { abandon_target: target });
         setPendingNav(target);
         if (dictTab) setDictInitialTab(dictTab);
         return;
@@ -376,6 +413,12 @@ export const App: React.FC = () => {
             ? pickDailyQuestions(getTodayDateKey(), 10)
             : pickRandomQuestions(mode, 10, history);
       const useTa = timeAttack && (mode === 'standard' || mode === 'hard' || mode === 'news');
+      trackEvent('quiz_start', {
+        quiz_mode: mode,
+        time_attack: useTa,
+        from_challenge: Boolean(challenge && challenge.mode === mode),
+      });
+      trackEvent(`quiz_start_${mode}`);
       setActiveQuestions(
         useTa
           ? rawQuestions.map((q) => ({ ...q, timeLimitSec: q.timeLimitSec ?? 10 }))
@@ -383,7 +426,7 @@ export const App: React.FC = () => {
       );
       navigateTo('quiz');
     },
-    [navigateTo, timeAttack]
+    [navigateTo, timeAttack, challenge]
   );
 
   /**
@@ -465,10 +508,24 @@ export const App: React.FC = () => {
             : collection.bestSurvivalStreak ?? 0,
       });
 
+      const durSec = clearActiveQuizProgress();
+      trackEvent('quiz_complete', {
+        quiz_mode: quizMode,
+        result_archetype: diagnosed.archetype.code,
+        result_purity_band: bucketPurity(diagnosed.purity),
+        result_passed: diagnosed.passed,
+        result_score: diagnosed.scoreCount,
+        quiz_duration_bucket: bucketSeconds(durSec),
+        daily_is_practice: alreadyDaily,
+        time_attack: useTa,
+        retired_early: retiredEarly,
+      });
+      trackEvent(`quiz_complete_${quizMode}`);
+
       setInProgress(false);
       navigateTo('result');
     },
-    [quizMode, nickname, collection, resultHistory, updateCollection, navigateTo]
+    [quizMode, nickname, collection, resultHistory, updateCollection, navigateTo, timeAttack]
   );
 
   const handleResultNicknameChange = useCallback(
@@ -493,6 +550,8 @@ export const App: React.FC = () => {
 
   const confirmLeave = () => {
     playTap();
+    clearActiveQuizProgress();
+    trackEvent('quiz_abandon_confirm', { abandon_target: pendingNav ?? 'home' });
     const target = pendingNav ?? 'home';
     setPendingNav(null);
     setInProgress(false);
@@ -530,6 +589,8 @@ export const App: React.FC = () => {
     setSoundMuted(nextMuted);
     saveSoundMuted(nextMuted);
     setSoundPromptOpen(false);
+    setAnalyticsTag('sound_state', nextMuted ? 'muted' : 'on');
+    trackEvent(enableSound ? 'sound_prompt_on' : 'sound_prompt_muted');
     if (enableSound) {
       playSoundOnChime();
     }
@@ -590,6 +651,7 @@ export const App: React.FC = () => {
               className="status-chip"
               onClick={() => {
                 playTap();
+                trackEvent('modal_wallet_open');
                 setWalletOpen(true);
               }}
               title="Z-PT残高・貯める／使う"
@@ -779,6 +841,7 @@ export const App: React.FC = () => {
               className="footer-action-link"
               onClick={() => {
                 playTap();
+                trackEvent('modal_glossary_open');
                 setGlossaryOpen(true);
               }}
             >
@@ -790,6 +853,7 @@ export const App: React.FC = () => {
               className="footer-action-link"
               onClick={() => {
                 playTap();
+                trackEvent('modal_credits_open');
                 setCreditsOpen(true);
               }}
             >
@@ -801,6 +865,7 @@ export const App: React.FC = () => {
               className="footer-action-link"
               onClick={() => {
                 playTap();
+                trackEvent('modal_privacy_open');
                 setAboutOpen(true);
               }}
             >
@@ -1235,12 +1300,26 @@ export const App: React.FC = () => {
             ・<a href="https://www.jiyu.co.jp/singo/" target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 800 }}>株式会社自由国民社「2026 T&amp;D保険グループ 新語・流行語大賞」</a>
           </p>
           <p style={{ margin: 0 }}>
-            <strong>3. プライバシーと外部通信</strong>
+            <strong>3. プライバシー・端末内保存について</strong>
             <br />
-            ニックネーム・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、運営サーバーへ送信・収集しません。なお、フォント表示のため Google Fonts へアクセスします。挑戦状URLにはニックネームとスコアのみが含まれるため、本名等の個人情報は入力しないでください。
+            ニックネーム・顔写真アイコン・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、運営サーバーへ送信・保存しません。なお、フォント表示のため Google Fonts へアクセスします。挑戦状URLにはニックネームとスコアのみが含まれるため、本名等の個人情報は入力しないでください。
           </p>
           <p style={{ margin: 0 }}>
-            <strong>4. 制作・お問い合わせ（修正・削除依頼）</strong>
+            <strong>4. アクセス解析ツール（Microsoft Clarity）について</strong>
+            <br />
+            本サイトでは、UI・問題構成・使いやすさの改善を目的として、Microsoft社が提供するアクセス解析ツール「Microsoft Clarity」を利用しています。ClarityはCookie等を用いて画面のタップ傾向・スクロール・滞在時間・ページ遷移などの行動データを匿名で収集しますが、個人を特定する情報（入力欄のテキストや顔写真等）はマスク処理のうえ収集しません。詳細は
+            <a
+              href="https://privacy.microsoft.com/ja-jp/privacystatement"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'inherit', fontWeight: 800, marginLeft: 3 }}
+            >
+              Microsoft プライバシーステートメント
+            </a>
+            をご確認ください。Cookieの無効化によりデータ収集を拒否することも可能です。
+          </p>
+          <p style={{ margin: 0 }}>
+            <strong>5. 制作・お問い合わせ（修正・削除依頼）</strong>
             <br />
             制作：
             <a

@@ -22,6 +22,7 @@ import { GAP_TOP10 } from '../data/rankings';
 import { getTimeUntilNextJstMidnight, getTodayDateKey } from '../data/questions';
 import { ChallengeData, MODE_LABELS } from '../utils/scoring';
 import { MODE_ORDER, MODE_THEMES } from '../utils/modeThemes';
+import { trackEvent } from '../utils/analytics';
 import {
   CollectionState,
   isAllModesMastered,
@@ -212,7 +213,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   type="button"
                   className="neo-btn neo-btn-yellow neo-btn-sm"
                   style={{ width: 'auto', minWidth: 200 }}
-                  onClick={() => onStartMode(challenge.mode)}
+                  onClick={() => {
+                    trackEvent('challenge_accept', { challenge_mode: challenge.mode });
+                    onStartMode(challenge.mode);
+                  }}
                 >
                   <Sword size={17} aria-hidden="true" />
                   <span>同じモードで受けて立つ！</span>
@@ -289,7 +293,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           }
                         : undefined
                     }
-                    onClick={() => onSelectMode(m)}
+                    onClick={() => {
+                      trackEvent(`home_mode_tab_${m}`);
+                      onSelectMode(m);
+                    }}
                   >
                     {renderModeIcon(m, 15, isActive ? meta.accentText : undefined)}
                     <span>{meta.shortLabel}</span>
@@ -378,7 +385,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               type="button"
               role="switch"
               aria-checked={timeAttack}
-              onClick={onToggleTimeAttack}
+              onClick={() => {
+                trackEvent(timeAttack ? 'home_time_attack_off' : 'home_time_attack_on');
+                onToggleTimeAttack();
+              }}
               style={{
                 marginTop: 8,
                 display: 'inline-flex',
@@ -406,7 +416,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <button
               type="button"
               className="home-history-main"
-              onClick={onOpenLatestResult}
+              onClick={() => {
+                trackEvent('home_reopen_latest_result');
+                onOpenLatestResult();
+              }}
             >
               <IdentificationCard size={19} color="var(--green-text)" aria-hidden="true" />
               <div style={{ textAlign: 'left', minWidth: 0, flex: 1 }}>
@@ -504,7 +517,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => onOpenDictionary('gap')}
+              onClick={() => {
+                trackEvent('home_gap_ranking_click');
+                onOpenDictionary('gap');
+              }}
               style={{
                 background: 'none',
                 border: 'none',
@@ -624,7 +640,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             type="button"
             className="neo-btn neo-btn-white neo-btn-sm"
             style={{ width: 'auto', minWidth: 116 }}
-            onClick={() => onStartMode('news')}
+            onClick={() => {
+              trackEvent('home_bonus_news_start');
+              onStartMode('news');
+            }}
           >
             <span>挑戦する</span>
             <ArrowRight size={15} aria-hidden="true" />

@@ -45,6 +45,7 @@ import {
 } from '../utils/shareCard';
 import { copyTextSafely } from '../utils/clipboard';
 import { playFanfare, playRetroReveal, playTap } from '../utils/sound';
+import { trackEvent } from '../utils/analytics';
 import { RadarChart } from './RadarChart';
 import { ArchetypeAvatar } from './ArchetypeAvatar';
 
@@ -228,6 +229,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
     playTap();
     const asset = tab === 'x' ? licenseAsset : storyAsset;
     if (!asset) return;
+    trackEvent(tab === 'x' ? 'download_card_x' : 'download_card_story', {
+      share_mode: result.mode,
+      share_archetype: result.archetype.code,
+    });
     const a = document.createElement('a');
     a.href = asset.objectUrl;
     a.download = asset.file.name;
@@ -244,6 +249,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const handleNativeShareImage = async () => {
     playTap();
     if (!activeAsset) return;
+    trackEvent('share_story_native', {
+      share_mode: result.mode,
+      share_archetype: result.archetype.code,
+    });
     try {
       await navigator.share({
         title: 'Z世代検定 2026',
@@ -260,6 +269,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const handleShareX = () => {
     playTap();
+    trackEvent('share_x_click', {
+      share_mode: result.mode,
+      share_archetype: result.archetype.code,
+    });
     const url = buildChallengeUrl(result);
     window.open(
       `https://x.com/intent/tweet?text=${encodeURIComponent(currentXText)}&url=${encodeURIComponent(url)}`,
@@ -270,6 +283,10 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const handleShareLine = () => {
     playTap();
+    trackEvent('share_line_click', {
+      share_mode: result.mode,
+      share_archetype: result.archetype.code,
+    });
     const url = buildChallengeUrl(result);
     window.open(
       `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(currentXText)}`,
@@ -281,6 +298,12 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const handleCopyChallengeUrl = async () => {
     playTap();
     const ok = await copyTextSafely(buildChallengeUrl(result));
+    if (ok) {
+      trackEvent('challenge_url_copy', {
+        share_mode: result.mode,
+        share_archetype: result.archetype.code,
+      });
+    }
     onToast(ok ? '挑戦状URLをコピーしました！' : 'コピーできませんでした');
   };
 
@@ -289,6 +312,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
     const url = buildChallengeUrl(result);
     const body = cardTab === 'x' ? `${currentXText}\n${url}` : `${currentStoryCaption}\n${url}`;
     const ok = await copyTextSafely(body);
+    if (ok) {
+      trackEvent('share_text_copy', { share_card_tab: cardTab });
+    }
     onToast(ok ? 'シェア文面＋URLをコピーしました！' : 'コピーできませんでした');
   };
 
@@ -534,6 +560,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               style={{ fontSize: 12.5, padding: '8px 6px' }}
               onClick={() => {
                 playTap();
+                trackEvent('result_card_tab_x');
                 setCardTab('x');
               }}
             >
@@ -549,6 +576,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               style={{ fontSize: 12.5, padding: '8px 6px' }}
               onClick={() => {
                 playTap();
+                trackEvent('result_card_tab_story');
                 setCardTab('story');
               }}
             >
@@ -563,6 +591,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               onClick={() => {
                 if (activeAsset && !rendering) {
                   playTap();
+                  trackEvent('result_card_zoom', { card_tab: cardTab });
                   setZoomOpen(true);
                 }
               }}
@@ -654,7 +683,14 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 <DownloadSimple size={16} aria-hidden="true" />
                 <span>画像を保存（PNG）</span>
               </button>
-              <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onReplaySameMode}>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                onClick={() => {
+                  trackEvent('result_replay_same_mode', { replay_mode: result.mode });
+                  onReplaySameMode();
+                }}
+              >
                 <ArrowsClockwise size={16} aria-hidden="true" />
                 <span>{result.mode === 'survival' ? 'もう1回挑む' : '別の10問でもう1回'}</span>
               </button>
@@ -716,7 +752,14 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </section>
 
         {/* Accordion B: 5-Axis Radar + Full Type Bio & Compatibility */}
-        <details className="neo-card result-accordion">
+        <details
+          className="neo-card result-accordion"
+          onToggle={(e) => {
+            if ((e.currentTarget as HTMLDetailsElement).open) {
+              trackEvent('result_accordion_radar_open');
+            }
+          }}
+        >
           <summary className="result-accordion-summary">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
               <ChartBar size={18} color="var(--green-text)" aria-hidden="true" />
@@ -779,6 +822,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                   style={{ minHeight: 34, padding: '4px 10px', fontSize: 11.5 }}
                   onClick={() => {
                     playTap();
+                    trackEvent('result_open_typedex');
                     onOpenTypeDex();
                   }}
                 >
@@ -791,7 +835,14 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </details>
 
         {/* Accordion C: Full ○× Answer Log with User Answer + Correct Answer + Explanation */}
-        <details className="neo-card result-accordion">
+        <details
+          className="neo-card result-accordion"
+          onToggle={(e) => {
+            if ((e.currentTarget as HTMLDetailsElement).open) {
+              trackEvent('result_accordion_log_open');
+            }
+          }}
+        >
           <summary className="result-accordion-summary">
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
               <BookOpen size={18} color="var(--ink)" aria-hidden="true" />

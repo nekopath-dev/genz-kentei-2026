@@ -42,6 +42,7 @@ import {
   playScanBeep,
   playTap,
 } from '../utils/sound';
+import { trackEvent } from '../utils/analytics';
 import { Modal } from './Modal';
 import { CompleteCelebrationModal } from './CompleteCelebrationModal';
 import { TrendCardArt } from './TrendCardArt';
@@ -248,7 +249,19 @@ export const GachaView: React.FC<GachaViewProps> = ({
       }
 
       // Secret 30/30 Completion Celebration!
+      const pullKind = isDailyFree
+        ? 'gacha_pull_free'
+        : guaranteedNew
+          ? 'gacha_pull_guaranteed'
+          : count >= 5
+            ? 'gacha_pull_5x'
+            : 'gacha_pull_pt_single';
+      trackEvent(pullKind, {
+        gacha_highest_rarity: highest,
+        gacha_owned_count: nextOwned.size,
+      });
       if (!wasAlreadyComplete && nextOwned.size >= TREND_CARDS.length) {
+        trackEvent('gacha_complete_30_achieved', { total_pulls: nextState.totalPulls });
         window.setTimeout(() => {
           setCompleteModalOpen(true);
         }, 700);
@@ -296,11 +309,13 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
   const openCompleteReward = () => {
     playTap();
+    trackEvent('gacha_complete_modal_open');
     setCompleteModalOpen(true);
   };
 
   const handleShareCardX = (card: TrendCard) => {
     playTap();
+    trackEvent('gacha_card_share_x', { card_rarity: card.rarity, card_no: card.cardNo });
     const text = [
       `【Z世代トレンドガチャ2026】`,
       `${card.emoji} [${card.rarity}] ${card.item.name}（${card.rankDisplay}）を引き当てた！`,
@@ -340,6 +355,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           className={`tab-btn ${subTab === 'gacha' ? 'active' : ''}`}
           onClick={() => {
             playTap();
+            trackEvent('gacha_tab_pack');
             setSubTab('gacha');
           }}
         >
@@ -353,6 +369,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           className={`tab-btn ${subTab === 'shop' ? 'active' : ''}`}
           onClick={() => {
             playTap();
+            trackEvent('gacha_tab_customizer');
             setSubTab('shop');
           }}
         >

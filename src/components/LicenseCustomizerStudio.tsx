@@ -40,6 +40,7 @@ import {
   STORY_STICKER_PCT,
 } from '../utils/shareCard';
 import { playCorrect, playTap } from '../utils/sound';
+import { trackEvent } from '../utils/analytics';
 import { CollectionState } from '../utils/storage';
 import { TrendCardArt } from './TrendCardArt';
 
@@ -221,6 +222,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   const handlePickCard = (card: TrendCard | null) => {
     if (!card) {
       playTap();
+      trackEvent('customizer_card_unequip');
       onEquipCard(null);
       setHighlight(null);
       onToast('トレカの装着を外しました');
@@ -229,12 +231,14 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     const already = collection.equippedCardId === card.id;
     if (already) {
       playTap();
+      trackEvent('customizer_card_unequip');
       onEquipCard(null);
       setHighlight(null);
       onToast('トレカの装着を外しました');
       return;
     }
     playCorrect();
+    trackEvent('customizer_card_equip', { equipped_card_rarity: card.rarity, equipped_card_no: card.cardNo });
     onEquipCard(card.id);
     const meta = RARITY_META[card.rarity];
     const isFull = card.rarity === 'LR' || card.rarity === 'UR';
@@ -245,6 +249,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     setEditName(val);
     if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
     nameDebounceRef.current = window.setTimeout(() => {
+      trackEvent('customizer_nickname_edit');
       onNicknameChange(val);
       triggerFx('🪪 名前を更新しました！', 'profile', false);
     }, 280);
@@ -252,6 +257,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
 
   const handleRandomName = () => {
     playTap();
+    trackEvent('customizer_nickname_random');
     const pick = RANDOM_NICKNAMES[Math.floor(Math.random() * RANDOM_NICKNAMES.length)];
     setEditName(pick);
     onNicknameChange(pick);
@@ -265,6 +271,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     try {
       const dataUrl = await compressAvatarFile(file);
       playCorrect();
+      trackEvent('customizer_avatar_upload');
       onCustomAvatarChange(dataUrl);
       triggerFx('📷 顔写真を反映しました！', 'profile', false);
       onToast('免許証のアイコン画像を変更しました！');
@@ -278,6 +285,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   const handleDownload = () => {
     playTap();
     if (!activeAsset) return;
+    trackEvent(aspect === 'x' ? 'customizer_save_png_x' : 'customizer_save_png_story');
     const a = document.createElement('a');
     a.href = activeAsset.objectUrl;
     a.download = activeAsset.file.name;
@@ -293,6 +301,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
 
   const handleShareX = () => {
     playTap();
+    trackEvent('customizer_share_x', { share_archetype: previewResult.archetype.code });
     const text = buildShareText(previewResult, challenge);
     const url = buildChallengeUrl(previewResult);
     window.open(
@@ -361,6 +370,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 className={aspect === 'x' ? 'active' : ''}
                 onClick={() => {
                   playTap();
+                  trackEvent('customizer_aspect_x');
                   setAspect('x');
                 }}
               >
@@ -372,6 +382,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 className={aspect === 'story' ? 'active' : ''}
                 onClick={() => {
                   playTap();
+                  trackEvent('customizer_aspect_story');
                   setAspect('story');
                 }}
               >
@@ -533,6 +544,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
               className={`tab-btn ${activeTab === 'theme' ? 'active' : ''}`}
               onClick={() => {
                 playTap();
+                trackEvent('customizer_tab_theme');
                 setActiveTab('theme');
               }}
             >
@@ -547,6 +559,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
               className={`tab-btn ${activeTab === 'card' ? 'active' : ''}`}
               onClick={() => {
                 playTap();
+                trackEvent('customizer_tab_card');
                 setActiveTab('card');
               }}
             >
@@ -561,6 +574,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
               className={`tab-btn ${activeTab === 'profile' ? 'active' : ''}`}
               onClick={() => {
                 playTap();
+                trackEvent('customizer_tab_profile');
                 setActiveTab('profile');
               }}
             >
@@ -749,6 +763,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     id="customizer-name-input"
                     type="text"
                     className="neo-input"
+                    data-clarity-mask="true"
                     maxLength={14}
                     placeholder="例：みゆ、渋谷のドパガキ"
                     value={editName}
@@ -795,6 +810,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                       className="neo-btn neo-btn-white neo-btn-sm"
                       onClick={() => {
                         playTap();
+                        trackEvent('customizer_avatar_reset');
                         onCustomAvatarChange(null);
                         triggerFx('✨ 24タイプキャラ絵に戻しました！', 'profile', false);
                         onToast('24タイプ公式キャラ絵に戻しました');
