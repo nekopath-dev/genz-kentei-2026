@@ -1,4 +1,30 @@
 import { GenZArchetype } from '../data/archetypes';
+import { AvatarStyleMode } from './storage';
+
+type HairStyle =
+  | 'spiky'
+  | 'bob'
+  | 'twin-bun'
+  | 'long-wave'
+  | 'half-up'
+  | 'hoodie'
+  | 'fluffy'
+  | 'sidepart'
+  | 'cat';
+
+type EyeStyle =
+  | 'star'
+  | 'visor'
+  | 'kawaii-sparkle'
+  | 'sparkle'
+  | 'shades'
+  | 'sleepy'
+  | 'happy'
+  | 'chill'
+  | 'laser'
+  | 'glasses';
+
+type AccessoryStyle = 'none' | 'ribbon' | 'hairpin' | 'pearl-clip';
 
 interface CharacterVisualSpec {
   skin: string;
@@ -6,9 +32,11 @@ interface CharacterVisualSpec {
   outfit: string;
   bg1: string;
   bg2: string;
-  hairStyle: 'spiky' | 'bob' | 'bun' | 'wave' | 'hoodie' | 'fluffy' | 'sidepart' | 'cat';
-  eyes: 'star' | 'visor' | 'sparkle' | 'shades' | 'sleepy' | 'happy' | 'chill' | 'laser' | 'glasses';
+  hairStyle: HairStyle;
+  eyes: EyeStyle;
   mouth: 'grin' | 'smirk' | 'cat' | 'o' | 'smile' | 'calm';
+  accessory?: AccessoryStyle;
+  blushBoost?: boolean;
   prop:
     | 'crown'
     | 'bubble-metsu'
@@ -36,116 +64,195 @@ interface CharacterVisualSpec {
     | 'stopwatch';
 }
 
+/**
+ * 全24タイプ専用キャラクター定義（ストーリー映え重視：トレンドボブ・ロングウェーブ・ツインお団子・ハーフアップ等をバランスよく配分！）
+ */
 const SPECS: Record<string, CharacterVisualSpec> = {
   'algo-god': {
-    skin: '#FFE4D0', hair: '#1A1428', outfit: '#C80064', bg1: '#FFF0F7', bg2: '#FFE600',
-    hairStyle: 'spiky', eyes: 'visor', mouth: 'smirk', prop: 'crown',
+    skin: '#FFE6D4', hair: '#1E1633', outfit: '#C80064', bg1: '#FFF0F7', bg2: '#FFE600',
+    hairStyle: 'half-up', eyes: 'star', mouth: 'smirk', accessory: 'pearl-clip', blushBoost: true, prop: 'crown',
   },
   'slang-pro': {
-    skin: '#FFE5D4', hair: '#FF2E93', outfit: '#121A18', bg1: '#FFF0F6', bg2: '#C8FF2E',
-    hairStyle: 'bob', eyes: 'sparkle', mouth: 'grin', prop: 'bubble-metsu',
+    skin: '#FFE7D8', hair: '#FF2E93', outfit: '#121A18', bg1: '#FFF0F6', bg2: '#C8FF2E',
+    hairStyle: 'twin-bun', eyes: 'kawaii-sparkle', mouth: 'smile', accessory: 'ribbon', blushBoost: true, prop: 'bubble-metsu',
   },
   'tiktok-king': {
-    skin: '#FFE0C8', hair: '#0F172A', outfit: '#00A8E8', bg1: '#E6F7FF', bg2: '#C8FF2E',
+    skin: '#FFE2CC', hair: '#0F172A', outfit: '#00A8E8', bg1: '#E6F7FF', bg2: '#C8FF2E',
     hairStyle: 'spiky', eyes: 'shades', mouth: 'grin', prop: 'fast-forward',
   },
   'oshi-max': {
-    skin: '#FFE6D6', hair: '#D97706', outfit: '#FF2E93', bg1: '#FFFBEB', bg2: '#FBCFE8',
-    hairStyle: 'bun', eyes: 'star', mouth: 'o', prop: 'lightstick',
+    skin: '#FFE8DA', hair: '#D97706', outfit: '#FF2E93', bg1: '#FFFBEB', bg2: '#FBCFE8',
+    hairStyle: 'half-up', eyes: 'star', mouth: 'smile', accessory: 'ribbon', blushBoost: true, prop: 'lightstick',
   },
   'lifestyle-queen': {
-    skin: '#FFE7D8', hair: '#7C4A33', outfit: '#00C853', bg1: '#ECFDF5', bg2: '#FEF08A',
-    hairStyle: 'wave', eyes: 'sparkle', mouth: 'smile', prop: 'donut',
+    skin: '#FFE9DC', hair: '#8A523B', outfit: '#00C853', bg1: '#ECFDF5', bg2: '#FEF08A',
+    hairStyle: 'long-wave', eyes: 'kawaii-sparkle', mouth: 'smile', accessory: 'hairpin', blushBoost: true, prop: 'donut',
   },
   'subculture-deep': {
-    skin: '#FCE3D2', hair: '#5B21B6', outfit: '#1E1B4B', bg1: '#F3E8FF', bg2: '#67E8F9',
-    hairStyle: 'cat', eyes: 'sleepy', mouth: 'cat', prop: 'gamepad',
+    skin: '#FCE5D6', hair: '#5B21B6', outfit: '#1E1B4B', bg1: '#F3E8FF', bg2: '#67E8F9',
+    hairStyle: 'cat', eyes: 'sleepy', mouth: 'cat', accessory: 'hairpin', blushBoost: true, prop: 'gamepad',
   },
   'slang-watch': {
-    skin: '#FFE4D0', hair: '#312E81', outfit: '#E11D48', bg1: '#FFF1F2', bg2: '#FEF08A',
-    hairStyle: 'sidepart', eyes: 'glasses', mouth: 'smirk', prop: 'radar',
+    skin: '#FFE5D3', hair: '#312E81', outfit: '#E11D48', bg1: '#FFF1F2', bg2: '#FEF08A',
+    hairStyle: 'bob', eyes: 'glasses', mouth: 'smirk', accessory: 'pearl-clip', prop: 'radar',
   },
   'tiktok-surf': {
-    skin: '#FFE2CC', hair: '#0369A1', outfit: '#0284C7', bg1: '#E0F2FE', bg2: '#C8FF2E',
-    hairStyle: 'fluffy', eyes: 'happy', mouth: 'grin', prop: 'phone',
+    skin: '#FFE5D2', hair: '#0369A1', outfit: '#0284C7', bg1: '#E0F2FE', bg2: '#C8FF2E',
+    hairStyle: 'bob', eyes: 'kawaii-sparkle', mouth: 'smile', accessory: 'hairpin', blushBoost: true, prop: 'phone',
   },
   'oshi-chill': {
-    skin: '#FFE6D5', hair: '#BE185D', outfit: '#EC4899', bg1: '#FDF2F8', bg2: '#DDD6FE',
-    hairStyle: 'bob', eyes: 'sparkle', mouth: 'smile', prop: 'heart',
+    skin: '#FFE8DA', hair: '#BE185D', outfit: '#EC4899', bg1: '#FDF2F8', bg2: '#DDD6FE',
+    hairStyle: 'long-wave', eyes: 'kawaii-sparkle', mouth: 'smile', accessory: 'ribbon', blushBoost: true, prop: 'heart',
   },
   'beauty-pick': {
-    skin: '#FFE8DA', hair: '#0F766E', outfit: '#059669', bg1: '#ECFDF5', bg2: '#FCE7F3',
-    hairStyle: 'wave', eyes: 'happy', mouth: 'smile', prop: 'mirror',
+    skin: '#FFEADC', hair: '#0F766E', outfit: '#059669', bg1: '#ECFDF5', bg2: '#FCE7F3',
+    hairStyle: 'twin-bun', eyes: 'kawaii-sparkle', mouth: 'smile', accessory: 'ribbon', blushBoost: true, prop: 'mirror',
   },
   'game-coop': {
-    skin: '#FFE2CD', hair: '#4C1D95', outfit: '#4F46E5', bg1: '#EEF2FF', bg2: '#99F6E4',
+    skin: '#FFE4D0', hair: '#4C1D95', outfit: '#4F46E5', bg1: '#EEF2FF', bg2: '#99F6E4',
     hairStyle: 'hoodie', eyes: 'sparkle', mouth: 'grin', prop: 'headset',
   },
   'gap-border': {
-    skin: '#FFE4D0', hair: '#9A3412', outfit: '#EA580C', bg1: '#FFF7ED', bg2: '#FEF08A',
+    skin: '#FFE5D3', hair: '#9A3412', outfit: '#EA580C', bg1: '#FFF7ED', bg2: '#FEF08A',
     hairStyle: 'fluffy', eyes: 'glasses', mouth: 'o', prop: 'lightning',
   },
   'scroll-walker': {
-    skin: '#FFE5D3', hair: '#115E59', outfit: '#0D9488', bg1: '#F0FDFA', bg2: '#D9F99D',
-    hairStyle: 'sidepart', eyes: 'chill', mouth: 'calm', prop: 'coffee',
+    skin: '#FFE7D8', hair: '#115E59', outfit: '#0D9488', bg1: '#F0FDFA', bg2: '#D9F99D',
+    hairStyle: 'bob', eyes: 'happy', mouth: 'smile', accessory: 'pearl-clip', blushBoost: true, prop: 'coffee',
   },
   'nostalgia-fan': {
-    skin: '#FFE6D4', hair: '#78350F', outfit: '#D97706', bg1: '#FFFBEB', bg2: '#FBCFE8',
-    hairStyle: 'bob', eyes: 'happy', mouth: 'smile', prop: 'retro-cam',
+    skin: '#FFE8D8', hair: '#78350F', outfit: '#D97706', bg1: '#FFFBEB', bg2: '#FBCFE8',
+    hairStyle: 'half-up', eyes: 'kawaii-sparkle', mouth: 'smile', accessory: 'hairpin', blushBoost: true, prop: 'retro-cam',
   },
   'zen-observer': {
-    skin: '#FFE5D4', hair: '#334155', outfit: '#475569', bg1: '#F8FAFC', bg2: '#BAE6FD',
+    skin: '#FFE6D6', hair: '#334155', outfit: '#475569', bg1: '#F8FAFC', bg2: '#BAE6FD',
     hairStyle: 'sidepart', eyes: 'chill', mouth: 'calm', prop: 'clock',
   },
   'healthy-fossil': {
-    skin: '#FFE7D6', hair: '#166534', outfit: '#15803D', bg1: '#F0FDF4', bg2: '#FEF08A',
-    hairStyle: 'fluffy', eyes: 'happy', mouth: 'smile', prop: 'leaf',
+    skin: '#FFE9DA', hair: '#166534', outfit: '#15803D', bg1: '#F0FDF4', bg2: '#FEF08A',
+    hairStyle: 'fluffy', eyes: 'happy', mouth: 'smile', blushBoost: true, prop: 'leaf',
   },
   // Limited 8 Secret Types
   'hard-abyss': {
-    skin: '#F8DEC8', hair: '#2E1065', outfit: '#7C3AED', bg1: '#1E1136', bg2: '#C084FC',
+    skin: '#F9E1CE', hair: '#2E1065', outfit: '#7C3AED', bg1: '#1E1136', bg2: '#C084FC',
     hairStyle: 'hoodie', eyes: 'laser', mouth: 'smirk', prop: 'abyss',
   },
   'hard-midnight': {
-    skin: '#FBE0CC', hair: '#1E1B4B', outfit: '#9333EA', bg1: '#24143D', bg2: '#FDE68A',
-    hairStyle: 'cat', eyes: 'sleepy', mouth: 'cat', prop: 'scissors',
+    skin: '#FDE4D2', hair: '#311B5C', outfit: '#9333EA', bg1: '#24143D', bg2: '#FDE68A',
+    hairStyle: 'cat', eyes: 'kawaii-sparkle', mouth: 'cat', accessory: 'ribbon', blushBoost: true, prop: 'scissors',
   },
   'hard-normie': {
-    skin: '#FFE7D6', hair: '#3730A3', outfit: '#6366F1', bg1: '#EEF2FF', bg2: '#A5F3FC',
-    hairStyle: 'fluffy', eyes: 'happy', mouth: 'o', prop: 'halo',
+    skin: '#FFE8D8', hair: '#3730A3', outfit: '#6366F1', bg1: '#EEF2FF', bg2: '#A5F3FC',
+    hairStyle: 'bob', eyes: 'happy', mouth: 'o', accessory: 'pearl-clip', blushBoost: true, prop: 'halo',
   },
   'surv-monster': {
-    skin: '#FFE1C8', hair: '#881337', outfit: '#D61F6E', bg1: '#2A0F1D', bg2: '#FDE68A',
+    skin: '#FFE3CC', hair: '#881337', outfit: '#D61F6E', bg1: '#2A0F1D', bg2: '#FDE68A',
     hairStyle: 'spiky', eyes: 'star', mouth: 'grin', prop: 'flame-crown',
   },
   'surv-runner': {
-    skin: '#FFE2CC', hair: '#9F1239', outfit: '#E11D48', bg1: '#FFF1F2', bg2: '#6EE7B7',
-    hairStyle: 'spiky', eyes: 'laser', mouth: 'grin', prop: 'wings',
+    skin: '#FFE4CF', hair: '#9F1239', outfit: '#E11D48', bg1: '#FFF1F2', bg2: '#6EE7B7',
+    hairStyle: 'half-up', eyes: 'star', mouth: 'grin', accessory: 'hairpin', blushBoost: true, prop: 'wings',
   },
   'surv-instant': {
-    skin: '#FFE5D3', hair: '#BE123C', outfit: '#F43F5E', bg1: '#FFF1F2', bg2: '#FDE68A',
-    hairStyle: 'fluffy', eyes: 'sparkle', mouth: 'o', prop: 'rocket',
+    skin: '#FFE7D6', hair: '#BE123C', outfit: '#F43F5E', bg1: '#FFF1F2', bg2: '#FDE68A',
+    hairStyle: 'twin-bun', eyes: 'kawaii-sparkle', mouth: 'o', accessory: 'ribbon', blushBoost: true, prop: 'rocket',
   },
   'daily-prophet': {
-    skin: '#FFE6D4', hair: '#0C4A6E', outfit: '#0284C7', bg1: '#E0F2FE', bg2: '#FDE68A',
-    hairStyle: 'wave', eyes: 'star', mouth: 'smirk', prop: 'calendar-star',
+    skin: '#FFE8D8', hair: '#0C4A6E', outfit: '#0284C7', bg1: '#E0F2FE', bg2: '#FDE68A',
+    hairStyle: 'long-wave', eyes: 'star', mouth: 'smile', accessory: 'pearl-clip', blushBoost: true, prop: 'calendar-star',
   },
   'speed-sonic': {
-    skin: '#FFE4D0', hair: '#064E3B', outfit: '#059669', bg1: '#ECFDF5', bg2: '#FDE68A',
+    skin: '#FFE5D2', hair: '#064E3B', outfit: '#059669', bg1: '#ECFDF5', bg2: '#FDE68A',
     hairStyle: 'spiky', eyes: 'visor', mouth: 'grin', prop: 'stopwatch',
   },
 };
 
-function renderHairBack(style: CharacterVisualSpec['hairStyle'], color: string): string {
+function applyStyleOverride(
+  base: CharacterVisualSpec,
+  styleMode: AvatarStyleMode,
+  archetypeId: string
+): CharacterVisualSpec {
+  if (styleMode === 'auto') return base;
+  if (styleMode === 'cute') {
+    const cuteHairs: HairStyle[] = ['long-wave', 'twin-bun', 'half-up', 'bob'];
+    const idx = archetypeId.split('').reduce((s, ch) => s + ch.charCodeAt(0), 0) % cuteHairs.length;
+    const isAlreadyCuteHair =
+      base.hairStyle === 'long-wave' ||
+      base.hairStyle === 'twin-bun' ||
+      base.hairStyle === 'half-up' ||
+      base.hairStyle === 'bob' ||
+      base.hairStyle === 'cat';
+    const nextEyes: EyeStyle =
+      base.eyes === 'visor' || base.eyes === 'shades' || base.eyes === 'laser' || base.eyes === 'chill'
+        ? 'kawaii-sparkle'
+        : base.eyes === 'sparkle'
+          ? 'kawaii-sparkle'
+          : base.eyes;
+    const nextMouth =
+      base.mouth === 'smirk' || base.mouth === 'calm' ? 'smile' : base.mouth;
+    return {
+      ...base,
+      hairStyle: isAlreadyCuteHair ? base.hairStyle : cuteHairs[idx],
+      eyes: nextEyes,
+      mouth: nextMouth,
+      accessory: base.accessory && base.accessory !== 'none' ? base.accessory : idx % 2 === 0 ? 'ribbon' : 'hairpin',
+      blushBoost: true,
+    };
+  }
+  // styleMode === 'cool'
+  const coolHairs: HairStyle[] = ['spiky', 'sidepart', 'hoodie', 'fluffy'];
+  const idx = archetypeId.split('').reduce((s, ch) => s + ch.charCodeAt(0), 0) % coolHairs.length;
+  const isAlreadyCoolHair =
+    base.hairStyle === 'spiky' ||
+    base.hairStyle === 'sidepart' ||
+    base.hairStyle === 'hoodie' ||
+    base.hairStyle === 'fluffy';
+  const nextEyes: EyeStyle =
+    base.eyes === 'kawaii-sparkle' || base.eyes === 'happy'
+      ? idx % 2 === 0
+        ? 'shades'
+        : 'visor'
+      : base.eyes;
+  const nextMouth = base.mouth === 'smile' || base.mouth === 'cat' ? 'smirk' : base.mouth;
+  return {
+    ...base,
+    hairStyle: isAlreadyCoolHair ? base.hairStyle : coolHairs[idx],
+    eyes: nextEyes,
+    mouth: nextMouth,
+    accessory: 'none',
+    blushBoost: false,
+  };
+}
+
+function renderHairBack(style: HairStyle, color: string, accent: string): string {
   switch (style) {
-    case 'wave':
-      return `<path d="M56 104 C44 136 46 176 64 196 L176 196 C194 176 196 136 184 104 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
+    case 'long-wave':
+      return `
+        <path d="M54 98 C38 134 40 186 58 214 Q74 202 88 212 L152 212 Q166 202 182 214 C200 186 202 134 186 98 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>
+      `;
+    case 'half-up':
+      return `
+        <path d="M56 102 C44 134 48 178 66 202 L174 202 C192 178 196 134 184 102 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>
+        <circle cx="120" cy="48" r="19" fill="${color}" stroke="#121A18" stroke-width="4.5"/>
+      `;
     case 'bob':
-      return `<path d="M58 106 C50 132 54 166 72 178 L168 178 C186 166 190 132 182 106 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
-    case 'bun':
-      return `<circle cx="72" cy="64" r="22" fill="${color}" stroke="#121A18" stroke-width="5"/><circle cx="168" cy="64" r="22" fill="${color}" stroke="#121A18" stroke-width="5"/>`;
+      return `<path d="M56 104 C46 132 52 168 74 180 L166 180 C188 168 194 132 184 104 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
+    case 'twin-bun':
+      return `
+        <circle cx="68" cy="60" r="23" fill="${color}" stroke="#121A18" stroke-width="5"/>
+        <circle cx="172" cy="60" r="23" fill="${color}" stroke="#121A18" stroke-width="5"/>
+        <path d="M62 108 C54 132 58 162 74 174 L166 174 C182 162 186 132 178 108 Z" fill="${color}" stroke="#121A18" stroke-width="4.5" stroke-linejoin="round"/>
+        <circle cx="68" cy="60" r="8" fill="${accent}" fill-opacity="0.35"/>
+        <circle cx="172" cy="60" r="8" fill="${accent}" fill-opacity="0.35"/>
+      `;
     case 'cat':
-      return `<polygon points="62,92 54,48 92,70" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/><polygon points="178,92 186,48 148,70" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
+      return `
+        <polygon points="62,92 52,44 94,68" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>
+        <polygon points="64,84 59,56 85,71" fill="#FF9BC9"/>
+        <polygon points="178,92 188,44 146,68" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>
+        <polygon points="176,84 181,56 155,71" fill="#FF9BC9"/>
+        <path d="M58 108 C52 136 56 168 74 180 L166 180 C184 168 188 136 182 108 Z" fill="${color}" stroke="#121A18" stroke-width="4.5" stroke-linejoin="round"/>
+      `;
     case 'hoodie':
       return `<path d="M52 126 C52 60 188 60 188 126 L194 218 L46 218 Z" fill="${color}" stroke="#121A18" stroke-width="5.5" stroke-linejoin="round"/>`;
     default:
@@ -153,33 +260,109 @@ function renderHairBack(style: CharacterVisualSpec['hairStyle'], color: string):
   }
 }
 
-function renderHairFront(style: CharacterVisualSpec['hairStyle'], color: string): string {
+function renderHairFront(style: HairStyle, color: string): string {
+  const gloss = `<path d="M84 74 Q102 64 118 68" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="4.5" stroke-linecap="round"/><path d="M134 69 Q148 66 158 75" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="3.8" stroke-linecap="round"/>`;
   switch (style) {
     case 'spiky':
-      return `<path d="M62 110 C60 66 90 50 120 50 C150 50 180 66 178 110 C168 92 156 88 144 96 L138 78 L118 98 L106 76 L88 96 C78 90 68 94 62 110 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
+      return `<path d="M62 110 C60 66 90 50 120 50 C150 50 180 66 178 110 C168 92 156 88 144 96 L138 78 L118 98 L106 76 L88 96 C78 90 68 94 62 110 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>${gloss}`;
     case 'fluffy':
-      return `<path d="M62 112 C58 70 86 50 120 50 C154 50 182 70 178 112 C164 98 150 100 138 92 C126 102 110 102 98 92 C86 100 72 98 62 112 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
+      return `<path d="M62 112 C58 70 86 50 120 50 C154 50 182 70 178 112 C164 98 150 100 138 92 C126 102 110 102 98 92 C86 100 72 98 62 112 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>${gloss}`;
     case 'sidepart':
-      return `<path d="M62 110 C60 66 88 50 122 50 C154 50 180 66 178 110 C164 88 138 78 102 88 C86 92 72 100 62 110 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
+      return `<path d="M62 110 C60 66 88 50 122 50 C154 50 180 66 178 110 C164 88 138 78 102 88 C86 92 72 100 62 110 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>${gloss}`;
     case 'hoodie':
       return `<path d="M68 102 C74 74 102 64 120 64 C138 64 166 74 172 102 C156 88 134 86 120 92 C104 86 84 88 68 102 Z" fill="#1E1B4B" stroke="#121A18" stroke-width="4.5" stroke-linejoin="round"/>`;
+    case 'long-wave':
+    case 'half-up':
+    case 'twin-bun':
+    case 'bob':
+      return `
+        <path d="M62 114 C60 64 90 50 120 50 C150 50 180 64 178 114 C166 94 152 88 138 96 L130 82 L120 98 L108 82 L98 96 C84 88 72 94 62 114 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M64 106 Q58 134 68 154" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"/>
+        <path d="M176 106 Q182 134 172 154" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"/>
+        ${gloss}
+      `;
     default:
-      return `<path d="M62 112 C62 66 90 52 120 52 C150 52 178 66 178 112 C164 92 146 86 132 94 L120 80 L108 94 C94 86 76 92 62 112 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>`;
+      return `<path d="M62 112 C62 66 90 52 120 52 C150 52 178 66 178 112 C164 92 146 86 132 94 L120 80 L108 94 C94 86 76 92 62 112 Z" fill="${color}" stroke="#121A18" stroke-width="5" stroke-linejoin="round"/>${gloss}`;
   }
 }
 
-function renderEyes(eyes: CharacterVisualSpec['eyes'], accent: string): string {
+function renderAccessory(acc: AccessoryStyle | undefined, primary: string, accent: string, hairStyle: HairStyle): string {
+  if (!acc || acc === 'none') return '';
+  if (acc === 'ribbon') {
+    if (hairStyle === 'twin-bun') {
+      return `
+        <g transform="translate(82,66) rotate(-20)">
+          <polygon points="0,0 -11,-7 -11,7" fill="#FF3B8D" stroke="#121A18" stroke-width="2.6" stroke-linejoin="round"/>
+          <polygon points="0,0 11,-7 11,7" fill="#FF3B8D" stroke="#121A18" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="0" cy="0" r="3.6" fill="#FFE600" stroke="#121A18" stroke-width="2"/>
+        </g>
+        <g transform="translate(158,66) rotate(20)">
+          <polygon points="0,0 -11,-7 -11,7" fill="#FF3B8D" stroke="#121A18" stroke-width="2.6" stroke-linejoin="round"/>
+          <polygon points="0,0 11,-7 11,7" fill="#FF3B8D" stroke="#121A18" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="0" cy="0" r="3.6" fill="#FFE600" stroke="#121A18" stroke-width="2"/>
+        </g>
+      `;
+    }
+    return `
+      <g transform="translate(120,56)">
+        <polygon points="0,0 -16,-9 -14,9" fill="#FF3B8D" stroke="#121A18" stroke-width="3" stroke-linejoin="round"/>
+        <polygon points="0,0 16,-9 14,9" fill="#FF3B8D" stroke="#121A18" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="0" cy="0" r="4.5" fill="${accent}" stroke="#121A18" stroke-width="2.4"/>
+      </g>
+    `;
+  }
+  if (acc === 'hairpin') {
+    return `
+      <g transform="translate(80,88) rotate(-26)">
+        <rect x="-12" y="-3.5" width="24" height="7" rx="3.5" fill="${accent}" stroke="#121A18" stroke-width="2.5"/>
+        <rect x="-12" y="5" width="20" height="5.5" rx="2.8" fill="${primary}" stroke="#121A18" stroke-width="2.2"/>
+      </g>
+    `;
+  }
+  // pearl-clip
+  return `
+    <g transform="translate(158,86) rotate(24)">
+      <circle cx="-8" cy="0" r="4.5" fill="#FFFFFF" stroke="#121A18" stroke-width="2.2"/>
+      <circle cx="0" cy="0" r="4.8" fill="#FFF7D6" stroke="#121A18" stroke-width="2.2"/>
+      <circle cx="8" cy="0" r="4.5" fill="#FFFFFF" stroke="#121A18" stroke-width="2.2"/>
+    </g>
+  `;
+}
+
+function renderEyes(eyes: EyeStyle, accent: string, primary: string): string {
   switch (eyes) {
     case 'visor':
       return `<rect x="74" y="108" width="92" height="26" rx="13" fill="#121A18" stroke="#121A18" stroke-width="4"/><line x1="86" y1="121" x2="154" y2="121" stroke="${accent}" stroke-width="6" stroke-linecap="round"/>`;
     case 'shades':
       return `<rect x="74" y="108" width="40" height="24" rx="7" fill="#121A18" stroke="#121A18" stroke-width="3.5"/><rect x="126" y="108" width="40" height="24" rx="7" fill="#121A18" stroke="#121A18" stroke-width="3.5"/><line x1="114" y1="118" x2="126" y2="118" stroke="#121A18" stroke-width="4"/><line x1="82" y1="114" x2="94" y2="124" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><line x1="134" y1="114" x2="146" y2="124" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>`;
     case 'glasses':
-      return `<circle cx="96" cy="121" r="15" fill="rgba(255,255,255,0.55)" stroke="#121A18" stroke-width="4"/><circle cx="144" cy="121" r="15" fill="rgba(255,255,255,0.55)" stroke="#121A18" stroke-width="4"/><line x1="111" y1="121" x2="129" y2="121" stroke="#121A18" stroke-width="4"/><circle cx="96" cy="121" r="5" fill="#121A18"/><circle cx="144" cy="121" r="5" fill="#121A18"/>`;
+      return `<circle cx="96" cy="121" r="15" fill="rgba(255,255,255,0.55)" stroke="#121A18" stroke-width="4"/><circle cx="144" cy="121" r="15" fill="rgba(255,255,255,0.55)" stroke="#121A18" stroke-width="4"/><line x1="111" y1="121" x2="129" y2="121" stroke="#121A18" stroke-width="4"/><circle cx="96" cy="121" r="5.5" fill="#121A18"/><circle cx="144" cy="121" r="5.5" fill="#121A18"/><circle cx="98" cy="119" r="2" fill="#FFFFFF"/><circle cx="146" cy="119" r="2" fill="#FFFFFF"/>`;
+    case 'kawaii-sparkle':
+      return `
+        <path d="M83 114 Q96 106 108 114" fill="none" stroke="#121A18" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="M132 114 Q144 106 157 114" fill="none" stroke="#121A18" stroke-width="3.4" stroke-linecap="round"/>
+        <ellipse cx="96" cy="121" rx="9.5" ry="11" fill="#121A18"/>
+        <ellipse cx="144" cy="121" rx="9.5" ry="11" fill="#121A18"/>
+        <ellipse cx="96" cy="125" rx="6" ry="4" fill="${primary}" fill-opacity="0.65"/>
+        <ellipse cx="144" cy="125" rx="6" ry="4" fill="${primary}" fill-opacity="0.65"/>
+        <circle cx="99.5" cy="116.5" r="3.6" fill="#FFFFFF"/>
+        <circle cx="147.5" cy="116.5" r="3.6" fill="#FFFFFF"/>
+        <circle cx="92.5" cy="124.5" r="1.8" fill="#FFFFFF"/>
+        <circle cx="140.5" cy="124.5" r="1.8" fill="#FFFFFF"/>
+      `;
     case 'star':
-      return `<circle cx="96" cy="120" r="10" fill="#121A18"/><circle cx="144" cy="120" r="10" fill="#121A18"/><polygon points="96,112 98.5,117.5 104,120 98.5,122.5 96,128 93.5,122.5 88,120 93.5,117.5" fill="${accent}"/><polygon points="144,112 146.5,117.5 152,120 146.5,122.5 144,128 141.5,122.5 136,120 141.5,117.5" fill="${accent}"/>`;
+      return `
+        <path d="M84 113 Q96 106 108 113" fill="none" stroke="#121A18" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M132 113 Q144 106 156 113" fill="none" stroke="#121A18" stroke-width="3.2" stroke-linecap="round"/>
+        <circle cx="96" cy="121" r="10.5" fill="#121A18"/>
+        <circle cx="144" cy="121" r="10.5" fill="#121A18"/>
+        <polygon points="96,113 98.5,118.5 104,121 98.5,123.5 96,129 93.5,123.5 88,121 93.5,118.5" fill="${accent}"/>
+        <polygon points="144,113 146.5,118.5 152,121 146.5,123.5 144,129 141.5,123.5 136,121 141.5,118.5" fill="${accent}"/>
+        <circle cx="100" cy="116" r="2.2" fill="#FFFFFF"/>
+        <circle cx="148" cy="116" r="2.2" fill="#FFFFFF"/>
+      `;
     case 'sleepy':
-      return `<circle cx="96" cy="123" r="8" fill="#121A18"/><circle cx="144" cy="123" r="8" fill="#121A18"/><rect x="84" y="112" width="24" height="9" fill="#FCE3D2"/><rect x="132" y="112" width="24" height="9" fill="#FCE3D2"/><line x1="84" y1="121" x2="108" y2="121" stroke="#121A18" stroke-width="4" stroke-linecap="round"/><line x1="132" y1="121" x2="156" y2="121" stroke="#121A18" stroke-width="4" stroke-linecap="round"/>`;
+      return `<circle cx="96" cy="123" r="8" fill="#121A18"/><circle cx="144" cy="123" r="8" fill="#121A18"/><rect x="84" y="112" width="24" height="9" fill="#FCE5D6"/><rect x="132" y="112" width="24" height="9" fill="#FCE5D6"/><line x1="84" y1="121" x2="108" y2="121" stroke="#121A18" stroke-width="4" stroke-linecap="round"/><line x1="132" y1="121" x2="156" y2="121" stroke="#121A18" stroke-width="4" stroke-linecap="round"/><circle cx="98" cy="125" r="2" fill="#FFFFFF"/><circle cx="146" cy="125" r="2" fill="#FFFFFF"/>`;
     case 'happy':
       return `<path d="M84 123 Q96 110 108 123" fill="none" stroke="#121A18" stroke-width="5" stroke-linecap="round"/><path d="M132 123 Q144 110 156 123" fill="none" stroke="#121A18" stroke-width="5" stroke-linecap="round"/>`;
     case 'chill':
@@ -204,7 +387,7 @@ function renderMouth(mouth: CharacterVisualSpec['mouth']): string {
     case 'calm':
       return `<line x1="110" y1="146" x2="130" y2="146" stroke="#121A18" stroke-width="4" stroke-linecap="round"/>`;
     default:
-      return `<path d="M106 142 Q120 154 134 142" fill="none" stroke="#121A18" stroke-width="4.5" stroke-linecap="round"/>`;
+      return `<path d="M107 142 Q120 154 133 142" fill="none" stroke="#121A18" stroke-width="4.4" stroke-linecap="round"/>`;
   }
 }
 
@@ -262,13 +445,18 @@ function renderProp(prop: CharacterVisualSpec['prop'], primary: string, accent: 
 
 /**
  * 全24タイプ専用のポップ・オリジナルキャラクターSVG文字列を生成
- * - React画面（結果・タイプ図鑑）でも Canvas（免許証・ストーリーPNG）でも共通のキャラが主役に！
+ * - 標準（auto）／キュート（cute）／クール（cool）のテイスト切替にも対応！
  */
-export function buildArchetypeSvgString(archetype: GenZArchetype): string {
-  const spec = SPECS[archetype.id] ?? SPECS['slang-pro'];
-  const uid = archetype.code.toLowerCase();
+export function buildArchetypeSvgString(
+  archetype: GenZArchetype,
+  styleMode: AvatarStyleMode = 'auto'
+): string {
+  const baseSpec = SPECS[archetype.id] ?? SPECS['slang-pro'];
+  const spec = applyStyleOverride(baseSpec, styleMode, archetype.id);
+  const uid = `${archetype.code.toLowerCase()}-${styleMode}`;
   const isDarkBg = spec.bg1.startsWith('#1') || spec.bg1.startsWith('#2');
   const sparkColor = isDarkBg ? spec.bg2 : archetype.primaryColor;
+  const blushOpacity = spec.blushBoost ? '0.68' : '0.42';
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
   <defs>
@@ -285,17 +473,20 @@ export function buildArchetypeSvgString(archetype: GenZArchetype): string {
     <circle cx="42" cy="42" r="28" fill="${sparkColor}" fill-opacity="0.16"/>
     <circle cx="206" cy="204" r="38" fill="${archetype.accentColor}" fill-opacity="0.22"/>
     <path d="M26 78 L31 66 L36 78 L48 83 L36 88 L31 100 L26 88 L14 83 Z" fill="${sparkColor}" fill-opacity="0.55"/>
-    ${renderHairBack(spec.hairStyle, spec.hair)}
+    ${spec.blushBoost ? `<path d="M204 106 L207 98 L210 106 L218 109 L210 112 L207 120 L204 112 L196 109 Z" fill="#FFFFFF" fill-opacity="0.8"/>` : ''}
+    ${renderHairBack(spec.hairStyle, spec.hair, archetype.accentColor)}
     <path d="M52 240 C56 186 84 168 120 168 C156 168 184 186 188 240 Z" fill="${spec.outfit}" stroke="#121A18" stroke-width="5.5"/>
     <path d="M98 172 L120 194 L142 172" fill="none" stroke="${archetype.accentColor}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
     <rect x="108" y="152" width="24" height="26" rx="10" fill="${spec.skin}" stroke="#121A18" stroke-width="4.5"/>
     <circle cx="64" cy="124" r="11" fill="${spec.skin}" stroke="#121A18" stroke-width="4.5"/>
     <circle cx="176" cy="124" r="11" fill="${spec.skin}" stroke="#121A18" stroke-width="4.5"/>
     <rect x="68" y="68" width="104" height="98" rx="46" fill="${spec.skin}" stroke="#121A18" stroke-width="5"/>
-    <ellipse cx="86" cy="136" rx="9" ry="5" fill="#FF77B7" fill-opacity="0.55"/>
-    <ellipse cx="154" cy="136" rx="9" ry="5" fill="#FF77B7" fill-opacity="0.55"/>
+    <ellipse cx="86" cy="136" rx="10" ry="5.5" fill="#FF77B7" fill-opacity="${blushOpacity}"/>
+    <ellipse cx="154" cy="136" rx="10" ry="5.5" fill="#FF77B7" fill-opacity="${blushOpacity}"/>
+    ${spec.blushBoost ? `<circle cx="83" cy="134.5" r="1.5" fill="#FFFFFF" fill-opacity="0.75"/><circle cx="157" cy="134.5" r="1.5" fill="#FFFFFF" fill-opacity="0.75"/>` : ''}
     ${renderHairFront(spec.hairStyle, spec.hair)}
-    ${renderEyes(spec.eyes, archetype.accentColor)}
+    ${renderAccessory(spec.accessory, archetype.primaryColor, archetype.accentColor, spec.hairStyle)}
+    ${renderEyes(spec.eyes, archetype.accentColor, archetype.primaryColor)}
     ${renderMouth(spec.mouth)}
     ${renderProp(spec.prop, archetype.primaryColor, archetype.accentColor)}
     <rect x="16" y="196" width="76" height="26" rx="10" fill="#121A18"/>
@@ -304,6 +495,9 @@ export function buildArchetypeSvgString(archetype: GenZArchetype): string {
 </svg>`;
 }
 
-export function buildArchetypeSvgDataUrl(archetype: GenZArchetype): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildArchetypeSvgString(archetype))}`;
+export function buildArchetypeSvgDataUrl(
+  archetype: GenZArchetype,
+  styleMode: AvatarStyleMode = 'auto'
+): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildArchetypeSvgString(archetype, styleMode))}`;
 }

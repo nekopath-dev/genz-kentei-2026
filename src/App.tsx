@@ -33,6 +33,7 @@ import {
   evaluateQuiz,
   evaluateSurvival,
   parseChallengeFromUrl,
+  refineResultWithBehavior,
 } from './utils/scoring';
 import { playSoundOnChime, playTap, setSoundMuted } from './utils/sound';
 import {
@@ -46,12 +47,14 @@ import {
 } from './utils/analytics';
 import {
   appendResultHistory,
+  AvatarStyleMode,
   CollectionState,
   DAILY_SURVIVAL_PT_CAP,
   getRemainingSurvivalPtsToday,
   hasSoundPreferenceSaved,
   isAllModesMastered,
   isDailyQuizDoneForDate,
+  loadAvatarStyle,
   loadCollection,
   loadCustomAvatar,
   loadDiscoveredArchetypes,
@@ -70,6 +73,7 @@ import {
   recordModeClear,
   recordQuestionHistory,
   ResultHistoryEntry,
+  saveAvatarStyle,
   saveCollection,
   saveCustomAvatar,
   saveLastResult,
@@ -77,6 +81,7 @@ import {
   saveSoundMuted,
   saveThemeMode,
   ThemeMode,
+  updateResultHistoryEntry,
   updateResultHistoryNickname,
 } from './utils/storage';
 import { HomeView } from './components/HomeView';
@@ -132,6 +137,7 @@ export const App: React.FC = () => {
   const [dictInitialTab, setDictInitialTab] = useState<DictTab>('binder');
   const [nickname, setNickname] = useState(() => loadNickname());
   const [customAvatarUrl, setCustomAvatarUrl] = useState<string | null>(() => loadCustomAvatar());
+  const [avatarStyle, setAvatarStyle] = useState<AvatarStyleMode>(() => loadAvatarStyle());
   const [theme, setTheme] = useState<ThemeMode>(() => loadThemeMode());
   const [muted, setMuted] = useState(() => {
     const initial = loadSoundMuted();
@@ -445,6 +451,37 @@ export const App: React.FC = () => {
     setCustomAvatarUrl(nextDataUrl);
     saveCustomAvatar(nextDataUrl);
   }, []);
+
+  const handleAvatarStyleChange = useCallback((nextStyle: AvatarStyleMode) => {
+    setAvatarStyle(nextStyle);
+    saveAvatarStyle(nextStyle);
+  }, []);
+
+  const handleRefineWithBehavior = useCallback(
+    (answers: BehaviorAnswer[]) => {
+      if (!result) return;
+      const beforeCode = result.archetype.code;
+      const refined = refineResultWithBehavior(result, answers);
+      const changed = refined.archetype.code !== beforeCode;
+      const typeDiscovery = recordDiscoveredArchetype(refined.archetype.id, resultHistory);
+      setDiscoveredTypeIds(typeDiscovery.ids);
+      setLastTypeIsNew(typeDiscovery.isNew);
+      setResult(refined);
+      saveLastResult(refined);
+      setResultHistory(updateResultHistoryEntry(activeHistoryId, refined));
+      trackEvent('behavior_step_complete', {
+        precision_before: beforeCode,
+        precision_after: refined.archetype.code,
+        precision_changed: changed,
+      });
+      showToast(
+        changed
+          ? `✨ 精密診断反映！「${refined.archetype.name}」にアップデートしました！`
+          : `✨ 精密診断完了！「${refined.archetype.name}」で確定しました！`
+      );
+    },
+    [result, resultHistory, activeHistoryId, showToast]
+  );
 
   const openHistoryEntry = useCallback(
     (entry: ResultHistoryEntry) => {
@@ -850,9 +887,11 @@ export const App: React.FC = () => {
                 allMastered={allMastered}
                 challenge={challenge}
                 customAvatarUrl={customAvatarUrl}
+                avatarStyle={avatarStyle}
                 onUpdateCollection={updateCollection}
                 onNicknameChange={handleResultNicknameChange}
                 onCustomAvatarChange={handleCustomAvatarChange}
+                onAvatarStyleChange={handleAvatarStyleChange}
                 onEquipCard={handleEquipCard}
                 onSelectTheme={handleSelectTheme}
                 onSelectStamp={handleSelectStamp}
@@ -872,8 +911,10 @@ export const App: React.FC = () => {
                 allMastered={allMastered}
                 challenge={challenge}
                 customAvatarUrl={customAvatarUrl}
+                avatarStyle={avatarStyle}
                 onNicknameChange={handleResultNicknameChange}
                 onCustomAvatarChange={handleCustomAvatarChange}
+                onAvatarStyleChange={handleAvatarStyleChange}
                 onEquipCard={handleEquipCard}
                 onSelectTheme={handleSelectTheme}
                 onSelectStamp={handleSelectStamp}
@@ -897,9 +938,11 @@ export const App: React.FC = () => {
               challenge={challenge}
               onDismissChallenge={dismissChallenge}
               customAvatarUrl={customAvatarUrl}
+              avatarStyle={avatarStyle}
               historyCount={resultHistory.length}
               discoveredTypeCount={discoveredTypeIds.length}
               isNewType={lastTypeIsNew}
+              onRefineWithBehavior={handleRefineWithBehavior}
               onOpenCustomizer={openCustomizer}
               onReplaySameMode={() => startMode(result.mode)}
               onRetryHome={() => requestNavigate('home')}
@@ -921,6 +964,7 @@ export const App: React.FC = () => {
                 collection={collection}
                 history={resultHistory}
                 discoveredTypeIds={discoveredTypeIds}
+                avatarStyle={avatarStyle}
                 initialTab={dictInitialTab}
                 onEquipCard={handleEquipCard}
                 onOpenHistoryResult={openHistoryEntry}

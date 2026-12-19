@@ -20,7 +20,7 @@ import { GAP_TOP10, TOP30_RANKING, TREND_DICTIONARY } from '../data/rankings';
 import { GENZ_ARCHETYPES, GenZArchetype } from '../data/archetypes';
 import { RARITY_META, Rarity, TREND_CARDS, TrendCard } from '../data/cards';
 import { getSiteBaseUrl } from '../utils/siteUrl';
-import { CollectionState, PlayMode, ResultHistoryEntry } from '../utils/storage';
+import { AvatarStyleMode, CollectionState, PlayMode, ResultHistoryEntry } from '../utils/storage';
 import { playTap } from '../utils/sound';
 import { trackEvent } from '../utils/analytics';
 import { Modal } from './Modal';
@@ -65,6 +65,7 @@ interface DictionaryViewProps {
   collection: CollectionState;
   history: ResultHistoryEntry[];
   discoveredTypeIds: string[];
+  avatarStyle: AvatarStyleMode;
   initialTab?: DictTab;
   onEquipCard: (cardId: string | null) => void;
   onOpenHistoryResult: (entry: ResultHistoryEntry) => void;
@@ -78,6 +79,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
   collection,
   history,
   discoveredTypeIds,
+  avatarStyle,
   initialTab = 'binder',
   onEquipCard,
   onOpenHistoryResult,
@@ -281,7 +283,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     {found ? (
                       <>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginTop: 2 }}>
-                          <ArchetypeAvatar archetype={a} size={62} />
+                          <ArchetypeAvatar archetype={a} size={62} avatarStyle={avatarStyle} />
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.3 }}>
                               {a.name}
@@ -360,7 +362,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     {found ? (
                       <>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginTop: 2 }}>
-                          <ArchetypeAvatar archetype={a} size={60} />
+                          <ArchetypeAvatar archetype={a} size={60} avatarStyle={avatarStyle} />
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div style={{ fontSize: 14.5, fontWeight: 900, lineHeight: 1.3 }}>
                               {a.name}

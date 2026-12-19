@@ -3,6 +3,7 @@ import { getTodayDateKey } from '../data/questions';
 
 export type PlayMode = 'standard' | 'hard' | 'daily' | 'survival' | 'news';
 export type ThemeMode = 'light' | 'dark';
+export type AvatarStyleMode = 'auto' | 'cute' | 'cool';
 
 export const DAILY_FREE_PULL_LIMIT = 3;
 export const DAILY_SURVIVAL_PT_CAP = 200;
@@ -44,6 +45,7 @@ const KEY_NICKNAME = 'genz2026_nickname';
 const KEY_MUTED = 'genz2026_sound_muted';
 const KEY_RELAXED = 'genz2026_relaxed_mode';
 const KEY_THEME = 'genz2026_theme_mode';
+const KEY_AVATAR_STYLE = 'genz2026_avatar_style';
 export const KEY_MASTERY = 'genz2026_mastery_v2';
 export const KEY_COLLECTION = 'genz2026_collection_v2';
 const KEY_LAST_RESULT = 'genz2026_last_result_v2';
@@ -101,6 +103,16 @@ export function loadThemeMode(): ThemeMode {
 
 export function saveThemeMode(theme: ThemeMode): void {
   safeLocalSet(KEY_THEME, theme);
+}
+
+export function loadAvatarStyle(): AvatarStyleMode {
+  const raw = safeLocalGet(KEY_AVATAR_STYLE);
+  if (raw === 'cute' || raw === 'cool') return raw;
+  return 'auto';
+}
+
+export function saveAvatarStyle(style: AvatarStyleMode): void {
+  safeLocalSet(KEY_AVATAR_STYLE, style);
 }
 
 export function hasSeenRevealOnce(): boolean {
@@ -466,6 +478,20 @@ export function updateResultHistoryNickname(
   const targetId = entryId ?? existing[0].id;
   const next = existing.map((e) =>
     e.id === targetId ? { ...e, result: { ...e.result, nickname } } : e
+  );
+  safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(next));
+  return next;
+}
+
+export function updateResultHistoryEntry(
+  entryId: string | null,
+  nextResult: DiagnosisResult
+): ResultHistoryEntry[] {
+  const existing = loadResultHistory();
+  if (existing.length === 0) return existing;
+  const targetId = entryId ?? existing[0].id;
+  const next = existing.map((e) =>
+    e.id === targetId ? { ...e, result: nextResult } : e
   );
   safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(next));
   return next;

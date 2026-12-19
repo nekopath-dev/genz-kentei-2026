@@ -22,11 +22,13 @@ import {
   Skull,
   Sparkle,
   Sword,
+  Target,
   Trophy,
   X,
 } from '@phosphor-icons/react';
 import { AXES } from '../data/rankings';
 import { getDailyIssueNumber, getTimeUntilNextJstMidnight, getTodayDateKey } from '../data/questions';
+import { BEHAVIOR_QUESTIONS, BehaviorAnswer } from '../data/behaviorQuestions';
 import {
   buildChallengeUrl,
   buildShareText,
@@ -37,7 +39,12 @@ import {
 } from '../utils/scoring';
 import { TREND_CARDS, TrendCard } from '../data/cards';
 import { getLicenseTheme } from '../data/licenseThemes';
-import { CollectionState, hasSeenRevealOnce, markRevealSeen } from '../utils/storage';
+import {
+  AvatarStyleMode,
+  CollectionState,
+  hasSeenRevealOnce,
+  markRevealSeen,
+} from '../utils/storage';
 import {
   renderLicenseCardAsset,
   renderStoryCardAsset,
@@ -48,6 +55,7 @@ import { playFanfare, playRetroReveal, playTap } from '../utils/sound';
 import { trackEvent } from '../utils/analytics';
 import { RadarChart } from './RadarChart';
 import { ArchetypeAvatar } from './ArchetypeAvatar';
+import { Modal } from './Modal';
 
 interface ResultViewProps {
   result: DiagnosisResult;
@@ -58,9 +66,11 @@ interface ResultViewProps {
   challenge: ChallengeData | null;
   onDismissChallenge: () => void;
   customAvatarUrl: string | null;
+  avatarStyle: AvatarStyleMode;
   historyCount: number;
   discoveredTypeCount: number;
   isNewType: boolean;
+  onRefineWithBehavior: (answers: BehaviorAnswer[]) => void;
   onOpenCustomizer: () => void;
   onReplaySameMode: () => void;
   onRetryHome: () => void;
@@ -85,9 +95,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
   challenge,
   onDismissChallenge,
   customAvatarUrl,
+  avatarStyle,
   historyCount,
   discoveredTypeCount,
   isNewType,
+  onRefineWithBehavior,
   onOpenCustomizer,
   onReplaySameMode,
   onRetryHome,
@@ -110,6 +122,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const [storyAsset, setStoryAsset] = useState<RenderedCardAsset | null>(null);
   const [rendering, setRendering] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [precisionOpen, setPrecisionOpen] = useState(false);
+  const [precisionStep, setPrecisionStep] = useState(0);
+  const [precisionAnswers, setPrecisionAnswers] = useState<BehaviorAnswer[]>([]);
   const [expandedLogIdx, setExpandedLogIdx] = useState<number | null>(null);
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
   const [dailyCountdown, setDailyCountdown] = useState(() => getTimeUntilNextJstMidnight());
@@ -191,9 +206,17 @@ export const ResultView: React.FC<ResultViewProps> = ({
         challenge,
         customAvatarUrl,
         collection.equippedThemeId,
-        collection.equippedStampId
+        collection.equippedStampId,
+        avatarStyle
       ),
-      renderStoryCardAsset(result, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId),
+      renderStoryCardAsset(
+        result,
+        equippedCard,
+        challenge,
+        customAvatarUrl,
+        collection.equippedThemeId,
+        avatarStyle
+      ),
     ])
       .then(([lic, story]) => {
         if (cancelled) {
@@ -214,7 +237,32 @@ export const ResultView: React.FC<ResultViewProps> = ({
       cancelled = true;
       created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
     };
-  }, [result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId]);
+  }, [result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId, avatarStyle]);
+
+  const openPrecisionModal = () => {
+    playTap();
+    trackEvent('behavior_step_start');
+    setPrecisionStep(0);
+    setPrecisionAnswers([]);
+    setPrecisionOpen(true);
+  };
+
+  const handlePrecisionPick = (opt: { axisBoost?: import('../data/rankings').AxisKey; vibe: 'dopa' | 'active' | 'chill' }) => {
+    playTap();
+    const bq = BEHAVIOR_QUESTIONS[precisionStep];
+    if (!bq) return;
+    const nextAnswers: BehaviorAnswer[] = [
+      ...precisionAnswers,
+      { questionId: bq.id, axisBoost: opt.axisBoost, vibe: opt.vibe },
+    ];
+    setPrecisionAnswers(nextAnswers);
+    if (precisionStep + 1 >= BEHAVIOR_QUESTIONS.length) {
+      setPrecisionOpen(false);
+      onRefineWithBehavior(nextAnswers);
+    } else {
+      setPrecisionStep((s) => s + 1);
+    }
+  };
 
   useEffect(() => {
     if (!zoomOpen) return;
@@ -463,9 +511,9 @@ export const ResultView: React.FC<ResultViewProps> = ({
             )}
           </div>
 
-          {/* 24-Type Character Illustration + Type Title */}
+          {/* 24-Type Character Illustration + Type Title + Diagnosis Basis */}
           <div className="result-hero-char-row">
-            <ArchetypeAvatar archetype={result.archetype} size={102} />
+            <ArchetypeAvatar archetype={result.archetype} size={102} avatarStyle={avatarStyle} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <h1 className="display-font" style={{ margin: '0 0 5px', fontSize: 'clamp(1.45rem, 5.6vw, 2.05rem)', lineHeight: 1.2 }}>
                 {result.archetype.name}
@@ -476,8 +524,50 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <div style={{ fontSize: 12.5, fontWeight: 800, color: 'var(--ink-muted)', marginTop: 4 }}>
                 {result.viralHook}
               </div>
+              {result.diagnosisBasis && (
+                <div
+                  style={{
+                    marginTop: 6,
+                    fontSize: 11.5,
+                    fontWeight: 800,
+                    color: 'var(--green-text)',
+                    background: 'var(--surface-soft)',
+                    border: '1px solid rgba(16, 185, 129, 0.28)',
+                    borderRadius: 9,
+                    padding: '4px 9px',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {result.diagnosisBasis}
+                </div>
+              )}
             </div>
           </div>
+
+          {/* Optional Post-Result 3-Tap Precision Check (standard / daily / news) */}
+          {result.mode !== 'survival' && result.mode !== 'hard' && (
+            <button
+              type="button"
+              className="neo-btn neo-btn-white neo-btn-sm"
+              style={{
+                justifyContent: 'space-between',
+                padding: '9px 13px',
+                borderStyle: result.precisionApplied ? 'solid' : 'dashed',
+                background: result.precisionApplied ? 'var(--surface-soft)' : 'var(--card-bg)',
+              }}
+              onClick={openPrecisionModal}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5, fontWeight: 900 }}>
+                <Target size={16} color="var(--pink-btn)" aria-hidden="true" />
+                <span>
+                  {result.precisionApplied
+                    ? `精密診断済（${result.precisionVibeLabel ?? '行動反映'}）— やり直す`
+                    : '3問の行動チェックでもっと精密診断する（約5秒）'}
+                </span>
+              </span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          )}
 
           {/* Clean 2-Axis Metrics ONLY (Purity + Score/Streak) */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
@@ -1010,6 +1100,67 @@ export const ResultView: React.FC<ResultViewProps> = ({
           2026年トレンド辞典・ランキングを見る →
         </button>
       </div>
+
+      {/* POST-RESULT 3-TAP BEHAVIOR PRECISION CHECK MODAL */}
+      <Modal
+        open={precisionOpen}
+        onClose={() => setPrecisionOpen(false)}
+        ariaLabelledBy="precision-modal-title"
+        maxWidth={460}
+      >
+        {(() => {
+          const bq = BEHAVIOR_QUESTIONS[precisionStep] ?? BEHAVIOR_QUESTIONS[0];
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA', fontSize: 11.5 }}>
+                  🎯 行動チェック精密診断（{precisionStep + 1} / {BEHAVIOR_QUESTIONS.length}）
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  style={{ minHeight: 34, minWidth: 34, padding: 6 }}
+                  onClick={() => setPrecisionOpen(false)}
+                  aria-label="閉じる"
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="bar-track" style={{ height: 7 }}>
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: `${((precisionStep + 1) / BEHAVIOR_QUESTIONS.length) * 100}%`,
+                    background: 'linear-gradient(90deg, #4ADEAA 0%, #D61F6E 100%)',
+                  }}
+                />
+              </div>
+              <div>
+                <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--pink-text)', marginBottom: 4 }}>
+                  正解・不正解なし！ふだんのスタイルに近いものを1タップ
+                </div>
+                <h2 id="precision-modal-title" style={{ margin: 0, fontSize: 17.5, lineHeight: 1.45, fontWeight: 900 }}>
+                  {bq.prompt}
+                </h2>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {bq.options.map((opt, idx) => (
+                  <button
+                    key={`${bq.id}-${idx}`}
+                    type="button"
+                    className="option-btn"
+                    style={{ textAlign: 'left', padding: '11px 12px' }}
+                    onClick={() => handlePrecisionPick(opt)}
+                  >
+                    <span className="option-key">{idx + 1}</span>
+                    <span style={{ flex: 1, fontSize: 13.5, fontWeight: 800 }}>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
 
       {/* FULL-VIEWPORT LIGHTBOX ZOOM */}
       {zoomOpen &&

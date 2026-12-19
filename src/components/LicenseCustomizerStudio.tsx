@@ -48,7 +48,7 @@ import {
 } from '../utils/shareCard';
 import { playCorrect, playTap } from '../utils/sound';
 import { trackEvent } from '../utils/analytics';
-import { CollectionState } from '../utils/storage';
+import { AvatarStyleMode, CollectionState } from '../utils/storage';
 import { TrendCardArt } from './TrendCardArt';
 
 export type CustomizerTab = 'theme' | 'card' | 'profile';
@@ -68,9 +68,11 @@ interface LicenseCustomizerStudioProps {
   allMastered: boolean;
   challenge?: ChallengeData | null;
   customAvatarUrl: string | null;
+  avatarStyle: AvatarStyleMode;
   initialTab?: CustomizerTab;
   onNicknameChange: (nextName: string) => void;
   onCustomAvatarChange: (nextDataUrl: string | null) => void;
+  onAvatarStyleChange: (nextStyle: AvatarStyleMode) => void;
   onEquipCard: (cardId: string | null) => void;
   onSelectTheme: (themeId: LicenseThemeId) => void;
   onSelectStamp: (stampId: LicenseStampId) => void;
@@ -89,9 +91,11 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   allMastered,
   challenge = null,
   customAvatarUrl,
+  avatarStyle,
   initialTab = 'theme',
   onNicknameChange,
   onCustomAvatarChange,
+  onAvatarStyleChange,
   onEquipCard,
   onSelectTheme,
   onSelectStamp,
@@ -180,14 +184,16 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
         challenge,
         customAvatarUrl,
         collection.equippedThemeId,
-        collection.equippedStampId
+        collection.equippedStampId,
+        avatarStyle
       ),
       renderStoryCardAsset(
         previewResult,
         equippedCard,
         challenge,
         customAvatarUrl,
-        collection.equippedThemeId
+        collection.equippedThemeId,
+        avatarStyle
       ),
     ])
       .then(([lic, story]) => {
@@ -217,6 +223,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     customAvatarUrl,
     collection.equippedThemeId,
     collection.equippedStampId,
+    avatarStyle,
   ]);
 
   const triggerFx = (label: string, area: HighlightFx['area'], fullFrame: boolean) => {
@@ -845,6 +852,46 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     <span style={{ fontSize: 11.5 }}>おまかせ</span>
                   </button>
                 </div>
+              </div>
+
+              <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 900 }}>
+                  キャラ絵テイスト（ストーリー映え切替）
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7 }} role="radiogroup" aria-label="キャラ絵テイスト">
+                  {(
+                    [
+                      { id: 'auto' as const, label: '✨ 標準' },
+                      { id: 'cute' as const, label: '🎀 キュート' },
+                      { id: 'cool' as const, label: '😎 クール' },
+                    ]
+                  ).map((opt) => {
+                    const active = avatarStyle === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`tab-btn ${active ? 'active' : ''}`}
+                        style={{ padding: '8px 6px', fontSize: 12, fontWeight: 900 }}
+                        onClick={() => {
+                          playTap();
+                          trackEvent('customizer_avatar_style', { avatar_style: opt.id });
+                          onAvatarStyleChange(opt.id);
+                          triggerFx(`🎨 テイストを「${opt.label.replace(/^.\s*/, '')}」に変更！`, 'profile', false);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {customAvatarUrl && (
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)' }}>
+                    ※現在はカスタム写真が表示中です。「キャラ絵に戻す」と反映されます
+                  </div>
+                )}
               </div>
 
               <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>

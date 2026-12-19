@@ -47,6 +47,8 @@ export interface ResolveArchetypeContext {
   isDailyPractice?: boolean;
   maxSpeedRemaining?: number;
   behaviorVibe?: 'dopa' | 'active' | 'chill';
+  precisionRefined?: boolean;
+  preferredAxis?: AxisKey;
 }
 
 /**
@@ -76,13 +78,13 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     id: 'slang-pro',
     code: 'KOBN',
     name: '構文クリエイター',
-    tagline: '「〇〇すぎて滅」が息をするように出る語彙の鬼',
+    tagline: '最新スラングと構文を息をするように使いこなす語彙の鬼',
     group: 'god',
     primaryColor: '#FF2E93',
     accentColor: '#C8FF2E',
     motif: 'speech-meme',
-    bio: 'ドパガキ・フレネミー・〇〇すぎて滅まで2026年のバズ言葉を自在に操る言葉遊びの天才。会話のツッコミ速度が光速。',
-    licenseCondition: 'LINE返信の語尾に月10回以上「〜すぎて滅」を装着すること',
+    bio: 'SNS発の新語や流行構文を自在に操る言葉遊びの達人。会話のツッコミ速度と語彙の鮮度が光速クラス。',
+    licenseCondition: 'LINE返信の語尾に月10回以上、最新の流行構文を装着すること',
     bestPartnerCode: 'DPGK',
     bestPartnerName: '2倍速ドパガキ王',
     frenemyName: '定時で帰るスズキタゴサク',
@@ -96,7 +98,7 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     primaryColor: '#00A8E8',
     accentColor: '#C8FF2E',
     motif: 'fast-forward',
-    bio: '夜の踊り子・ワホー・21歳キャバ嬢vlog・ドパガキ用動画までショート動画界隈を完全制覇。通知と刺激で生きる令和の申し子。',
+    bio: 'ショート動画やバズ音源の文脈を最速でキャッチする令和の申し子。通知とテンポの良さで生きる感度の塊。',
     licenseCondition: '2時間映画を観るときは必ず1.75倍速以上を維持すること',
     bestPartnerCode: 'KOBN',
     bestPartnerName: '構文クリエイター',
@@ -111,7 +113,7 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     primaryColor: '#FFB800',
     accentColor: '#FF2E93',
     motif: 'lightstick',
-    bio: 'M!LK・映画ちいかわ・モナキ・ILLITまで、推し起点のトレンド連鎖を最速回収する熱量の権化。スマホ裏はちいかわシール完備。',
+    bio: '推し起点のトレンド連鎖を最速回収する熱量の権化。界隈の動きを誰より早くキャッチする愛のパワーが強み。',
     licenseCondition: '推しの新曲解禁0時は必ず起きてストリーミング再生すること',
     bestPartnerCode: 'BAZU',
     bestPartnerName: 'バズ食＆盛れ研究家',
@@ -121,12 +123,12 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     id: 'lifestyle-queen',
     code: 'BAZU',
     name: 'バズ食＆盛れ研究家',
-    tagline: 'もっちゅりん発売日に並び、せいやのカラコンまで把握',
+    tagline: '話題のバズ食から盛れ美容まで最速キャッチする流行番長',
     group: 'god',
     primaryColor: '#00C853',
     accentColor: '#FFE600',
     motif: 'donut-sparkle',
-    bio: 'もっちゅりん・ONICHA・ちいかわシールなど、話題のフードや雑貨のリアル消費アンテナが異常に鋭い流行番長。',
+    bio: '話題のスイーツ・最新メイク・可愛い雑貨までリアル消費アンテナが異常に鋭い流行番長。',
     licenseCondition: '新作バズスイーツは発売から72時間以内にストーリー投稿すること',
     bestPartnerCode: 'OSHI',
     bestPartnerName: '爆裂推し活マスター',
@@ -136,12 +138,12 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     id: 'subculture-deep',
     code: 'DEEP',
     name: '深夜アングラ界隈の主',
-    tagline: 'ヤニねこ・zeta・めっちゃカメレオンまで網羅する深層民',
+    tagline: 'SNS発のゲームや深夜カルチャーまで網羅する深層民',
     group: 'god',
     primaryColor: '#7C3AED',
     accentColor: '#00D4FF',
     motif: 'gamepad-cat',
-    bio: 'ヤニねこ・トモコレ・めっちゃカメレオン・ぽこ あ ポケモンまで、SNS発のゲームや深夜カルチャーを愛する通好みのZ世代。',
+    bio: 'SNS発の話題ゲームや漫画・深夜カルチャーを愛する通好みのZ世代。刺さる界隈の深さはトップクラス。',
     licenseCondition: '深夜2時の通話と新インディーゲーム発掘を欠かさないこと',
     bestPartnerCode: 'DPGK',
     bestPartnerName: '2倍速ドパガキ王',
@@ -203,8 +205,8 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     primaryColor: '#16A34A',
     accentColor: '#FF2E93',
     motif: 'mirror-compact',
-    bio: 'ネットの荒れたミームより、ミスド・スタバ・韓国メイク・癒やしスクイーズなど「気分が上がるリアルな流行」を愛するセンス派。',
-    licenseCondition: '疲れた金曜日はもっちゅりんかギルティ炭酸で自分を甘やかすこと',
+    bio: 'ネットの荒れたミームより、新作スイーツ・韓国メイク・癒やしアイテムなど「気分が上がるリアルな流行」を愛するセンス派。',
+    licenseCondition: '疲れた金曜日は話題のスイーツや限定ドリンクで自分を甘やかすこと',
     bestPartnerCode: 'STAR',
     bestPartnerName: 'ゆる推しマイペース勢',
     frenemyName: '「期間限定・完売しました」の貼り紙',
@@ -213,7 +215,7 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     id: 'game-coop',
     code: 'PLAY',
     name: 'ボイチャ対戦の申し子',
-    tagline: 'トモコレ＆カメレオンで友達と爆笑するエンジョイ勢',
+    tagline: '話題のゲームや配信で友達と爆笑するエンジョイ勢',
     group: 'active',
     primaryColor: '#6D28D9',
     accentColor: '#C8FF2E',
@@ -260,12 +262,12 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     id: 'nostalgia-fan',
     code: 'EMOI',
     name: '平成リバイバル愛好家',
-    tagline: '嵐・写ルンです・たまごっち…懐かしエモに弱い心',
+    tagline: 'リバイバル名曲や平成レトロ…懐かしエモに弱い心',
     group: 'balanced',
     primaryColor: '#4F46E5',
     accentColor: '#FFE600',
     motif: 'scroll-ghost',
-    bio: '最新スラングより、2026年に再燃した『夜の踊り子』や平成レトロ雑貨、国民的コンテンツに強く反応するエモ重視タイプ。',
+    bio: '最新スラングより、リバイバル名曲や平成レトロ雑貨、国民的コンテンツに強く反応するエモ重視タイプ。',
     licenseCondition: '平成レトロを見つけたら「これ昔あったよね」と熱弁すること',
     bestPartnerCode: 'STAR',
     bestPartnerName: 'ゆる推しマイペース勢',
@@ -368,7 +370,7 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     primaryColor: '#D61F6E',
     accentColor: '#FDE68A',
     motif: 'galaxy-crown',
-    bio: '王道から深層ミームまで加速し続ける全200問サバイバルで20問以上の壁を突破！集中力もトレンド網羅率も化け物級の猛者です。',
+    bio: '王道から深層ミームまで加速し続けるサバイバルで20問以上の壁を突破！集中力もトレンド網羅率も化け物級の猛者です。',
     licenseCondition: '自分のサバイバル最高突破記録を友達のタイムラインへ叩きつけること',
     bestPartnerCode: 'URAG',
     bestPartnerName: '深層インターネットの住民',
@@ -458,6 +460,56 @@ export function resolveArchetype(
   seed: number,
   ctx?: ResolveArchetypeContext
 ): GenZArchetype {
+  const highMap: Record<AxisKey, string> = {
+    slang: 'slang-pro',
+    tiktok: 'tiktok-king',
+    oshi: 'oshi-max',
+    lifestyle: 'lifestyle-queen',
+    subculture: 'subculture-deep',
+  };
+  const midMap: Record<AxisKey, string> = {
+    slang: 'slang-watch',
+    tiktok: 'tiktok-surf',
+    oshi: 'oshi-chill',
+    lifestyle: 'beauty-pick',
+    subculture: 'game-coop',
+  };
+
+  // 0. 結果画面からの「3問の行動チェック精密診断」が実行された場合：
+  //    行動スタイル（dopa / active / chill）＆好みの界隈を確実にタイプへ反映！（speed-sonic等の強制上書きに潰されない）
+  if (ctx?.precisionRefined && ctx.behaviorVibe) {
+    const chosenAxis = ctx.preferredAxis ?? topAxis;
+    if (ctx.behaviorVibe === 'chill') {
+      if (purity >= 72) {
+        return GENZ_ARCHETYPES.find((a) => a.id === midMap[chosenAxis])!;
+      }
+      if (purity >= 40) {
+        if (chosenAxis === 'oshi') return GENZ_ARCHETYPES.find((a) => a.id === 'nostalgia-fan')!;
+        if (chosenAxis === 'lifestyle' || chosenAxis === 'tiktok') {
+          return GENZ_ARCHETYPES.find((a) => a.id === 'scroll-walker')!;
+        }
+        return GENZ_ARCHETYPES.find((a) => a.id === 'zen-observer')!;
+      }
+      return GENZ_ARCHETYPES.find((a) => a.id === 'healthy-fossil')!;
+    }
+    if (ctx.behaviorVibe === 'dopa') {
+      if (purity >= 45) {
+        return GENZ_ARCHETYPES.find((a) => a.id === highMap[chosenAxis])!;
+      }
+      return GENZ_ARCHETYPES.find((a) => a.id === 'gap-border')!;
+    }
+    // behaviorVibe === 'active'
+    if (purity >= 75) {
+      return GENZ_ARCHETYPES.find((a) => a.id === highMap[chosenAxis])!;
+    }
+    if (purity >= 35) {
+      return GENZ_ARCHETYPES.find((a) => a.id === midMap[chosenAxis])!;
+    }
+    return GENZ_ARCHETYPES.find(
+      (a) => a.id === (chosenAxis === 'oshi' ? 'nostalgia-fan' : 'gap-border')
+    )!;
+  }
+
   // 1. 裏・激ムズ限定タイプ（3種）
   if (ctx?.mode === 'hard') {
     if (purity >= 80) return GENZ_ARCHETYPES.find((a) => a.id === 'hard-abyss')!;
@@ -483,42 +535,20 @@ export function resolveArchetype(
     return GENZ_ARCHETYPES.find((a) => a.id === 'speed-sonic')!;
   }
 
-  // 5. 基本16タイプ（純度帯 × 行動スタイル × 得意界隈）
+  // 5. 基本16タイプ（純度帯 × 得意界隈）
   if (scoreCount === 0 || purity < 30) {
-    if (ctx?.behaviorVibe === 'dopa') {
-      return GENZ_ARCHETYPES.find((a) => a.id === 'gap-border')!;
-    }
     return GENZ_ARCHETYPES.find((a) => a.id === 'healthy-fossil')!;
   }
   if (purity >= 95) {
     return GENZ_ARCHETYPES.find((a) => a.id === 'algo-god')!;
   }
 
-  // 行動質問で「のんびり派(chill)」優位ならマイペース系へ寄せて「当たってる感」を強化
-  if (ctx?.behaviorVibe === 'chill' && purity >= 30 && purity < 68) {
-    return GENZ_ARCHETYPES.find((a) => a.id === (purity >= 50 ? 'scroll-walker' : 'zen-observer'))!;
-  }
-
-  if (purity >= 72 || (purity >= 62 && ctx?.behaviorVibe === 'dopa')) {
-    const map: Record<AxisKey, string> = {
-      slang: 'slang-pro',
-      tiktok: 'tiktok-king',
-      oshi: 'oshi-max',
-      lifestyle: 'lifestyle-queen',
-      subculture: 'subculture-deep',
-    };
-    return GENZ_ARCHETYPES.find((a) => a.id === map[topAxis])!;
+  if (purity >= 72) {
+    return GENZ_ARCHETYPES.find((a) => a.id === highMap[topAxis])!;
   }
 
   if (purity >= 50) {
-    const map: Record<AxisKey, string> = {
-      slang: 'slang-watch',
-      tiktok: 'tiktok-surf',
-      oshi: 'oshi-chill',
-      lifestyle: 'beauty-pick',
-      subculture: 'game-coop',
-    };
-    return GENZ_ARCHETYPES.find((a) => a.id === map[topAxis])!;
+    return GENZ_ARCHETYPES.find((a) => a.id === midMap[topAxis])!;
   }
 
   // 30% - 49%: 4 distinct boundary personas mapped by axis / seed

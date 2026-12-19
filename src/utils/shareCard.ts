@@ -3,6 +3,7 @@ import { AXES } from '../data/rankings';
 import { GenZArchetype } from '../data/archetypes';
 import { TrendCard } from '../data/cards';
 import { buildArchetypeSvgDataUrl } from './archetypeSvg';
+import { AvatarStyleMode } from './storage';
 import { getSiteBaseUrl, getSiteDisplayUrl } from './siteUrl';
 import { getLicenseStamp, getLicenseTheme } from '../data/licenseThemes';
 import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier } from './scoring';
@@ -521,11 +522,12 @@ export async function renderLicenseCardAsset(
   challenge: ChallengeData | null = null,
   customAvatarUrl: string | null = null,
   themeId = 'classic',
-  stampId = 'default'
+  stampId = 'default',
+  avatarStyle: AvatarStyleMode = 'auto'
 ): Promise<RenderedCardAsset> {
   const [customImg, archetypeImg] = await Promise.all([
     customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
-    loadImageElement(buildArchetypeSvgDataUrl(result.archetype)),
+    loadImageElement(buildArchetypeSvgDataUrl(result.archetype, avatarStyle)),
     ensureCanvasFonts(
       `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${result.licenseCondition}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}`
     ),
@@ -1683,11 +1685,12 @@ export async function renderStoryCardAsset(
   equippedCard: TrendCard | null = null,
   challenge: ChallengeData | null = null,
   customAvatarUrl: string | null = null,
-  themeId = 'classic'
+  themeId = 'classic',
+  avatarStyle: AvatarStyleMode = 'auto'
 ): Promise<RenderedCardAsset> {
   const [customImg, archetypeImg] = await Promise.all([
     customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
-    loadImageElement(buildArchetypeSvgDataUrl(result.archetype)),
+    loadImageElement(buildArchetypeSvgDataUrl(result.archetype, avatarStyle)),
     ensureCanvasFonts(
       `${result.nickname}${result.grade}${result.archetype.name}${result.archetype.tagline}${equippedCard?.item.name ?? ''}${challenge?.name ?? ''}次に診断してほしい友達`
     ),

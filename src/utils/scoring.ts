@@ -51,6 +51,9 @@ export interface DiagnosisResult {
   title: string;
   subtitle: string;
   comment: string;
+  diagnosisBasis?: string;
+  precisionApplied?: boolean;
+  precisionVibeLabel?: string;
   licenseCondition: string;
   kaiwaiName: string;
   kaiwaiEmoji: string;
@@ -58,6 +61,13 @@ export interface DiagnosisResult {
   frenemyMatch: string;
   archetype: GenZArchetype;
   axisScores: Record<AxisKey, number | null>; // 0 - 100 or null (データ不足)
+  playedAxisEarned?: Record<AxisKey, number>;
+  playedAxisTotal?: Record<AxisKey, number>;
+  playedAxisGapSum?: Record<AxisKey, number>;
+  playedPatternSeed?: number;
+  playedMaxSpeedRemaining?: number;
+  playedHitWords?: string[];
+  playedMissWords?: string[];
   avgGapCleared: number;
   receiptItems: ReceiptItem[];
   survivalStreak?: number;
@@ -278,6 +288,97 @@ function pickKaiwai(purity: number, scoreCount: number, topAxis: AxisKey) {
   return KAIWAI_MAP[topAxis];
 }
 
+function getAxisLabel(key: AxisKey): string {
+  return AXES.find((a) => a.key === key)?.label ?? '若者言葉・構文';
+}
+
+function buildDynamicComment(
+  baseBio: string,
+  hitWords: string[],
+  missWords: string[],
+  mode: PlayMode,
+  vibeLabel?: string
+): string {
+  const hits = hitWords.slice(0, 2);
+  const misses = missWords.slice(0, 1);
+  let tail = '';
+  if (mode === 'survival') {
+    if (hits.length >= 2 && misses.length > 0) {
+      tail = ` 今回は「${hits[0]}」「${hits[1]}」などを突破し、「${misses[0]}」でフィニッシュ。`;
+    } else if (hits.length >= 2) {
+      tail = ` 今回は「${hits[0]}」「${hits[1]}」をはじめ鮮やかに連続正解！`;
+    }
+  } else if (hits.length >= 2 && misses.length === 0) {
+    tail = ` 今回は「${hits[0]}」「${hits[1]}」まで全問ノーミスで突破！`;
+  } else if (hits.length >= 2 && misses.length > 0) {
+    tail = ` 今回は「${hits[0]}」「${hits[1]}」をしっかり押さえつつ、「${misses[0]}」が伸びしろでした。`;
+  } else if (hits.length === 1 && misses.length > 0) {
+    tail = ` 今回は「${hits[0]}」に正解。「${misses[0]}」を押さえるとさらに純度アップ！`;
+  } else if (hits.length === 0 && misses.length > 0) {
+    tail = ` 今回の「${misses[0]}」など、気になる1語を知るだけでも一気に最新トレンドへ近づけます。`;
+  }
+  const vibeNote = vibeLabel ? `（行動チェック：${vibeLabel}）` : '';
+  return `${baseBio}${tail}${vibeNote}`;
+}
+
+function buildDiagnosisBasis(params: {
+  mode: PlayMode;
+  archetypeId: string;
+  purity: number;
+  scoreCount: number;
+  totalCount: number;
+  topAxis: AxisKey;
+  axisEarned: Record<AxisKey, number>;
+  axisTotal: Record<AxisKey, number>;
+  maxSpeedRemaining?: number;
+  maxCombo?: number;
+  precisionVibeLabel?: string;
+}): string {
+  const {
+    mode,
+    archetypeId,
+    purity,
+    scoreCount,
+    totalCount,
+    topAxis,
+    axisEarned,
+    axisTotal,
+    maxSpeedRemaining,
+    maxCombo,
+    precisionVibeLabel,
+  } = params;
+  const topLabel = getAxisLabel(topAxis);
+  const earned = axisEarned[topAxis] ?? 0;
+  const total = axisTotal[topAxis] ?? 0;
+
+  if (precisionVibeLabel) {
+    const axisPart = total > 0 ? `×「${topLabel}」${earned}/${total}正解` : `×「${topLabel}」傾向`;
+    return `根拠：行動チェック（${precisionVibeLabel}）${axisPart}で精密判定`;
+  }
+  if (mode === 'hard') {
+    return `根拠：裏・激ムズで純度${purity}%（${scoreCount}/${totalCount}問正解）により限定タイプ判定`;
+  }
+  if (mode === 'survival') {
+    return `根拠：サバイバル${scoreCount}問突破（最大${maxCombo ?? scoreCount}連続）により判定`;
+  }
+  if (archetypeId === 'daily-prophet') {
+    return `根拠：今日の10問（本番）で${scoreCount}/${totalCount}全問正解により限定タイプ判定`;
+  }
+  if (archetypeId === 'speed-sonic') {
+    return `根拠：早押しを残り${(maxSpeedRemaining ?? 4).toFixed(1)}秒で正解 × ${scoreCount}/${totalCount}問正解で判定`;
+  }
+  if (scoreCount === 0 || purity < 30) {
+    return `根拠：${scoreCount}/${totalCount}問正解（純度${purity}%）のマイペース傾向で判定`;
+  }
+  if (purity >= 95) {
+    return `根拠：純度${purity}%（${scoreCount}/${totalCount}問正解）の全界隈トップ水準で判定`;
+  }
+  if (total > 0) {
+    return `根拠：「${topLabel}」${earned}/${total}問正解 × 純度${purity}%で判定`;
+  }
+  return `根拠：${scoreCount}/${totalCount}問正解 × 純度${purity}%で判定`;
+}
+
 export function evaluateQuiz(
   records: AnswerRecord[],
   mode: 'standard' | 'hard' | 'daily' | 'news',
@@ -397,6 +498,30 @@ export function evaluateQuiz(
   });
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 
+  const playedHitWords = records
+    .filter((r) => r.isCorrect)
+    .sort((a, b) => (b.question.gapPt ?? 8) - (a.question.gapPt ?? 8))
+    .map((r) => r.question.trendName)
+    .slice(0, 3);
+  const playedMissWords = records
+    .filter((r) => !r.isCorrect)
+    .sort((a, b) => (b.question.gapPt ?? 8) - (a.question.gapPt ?? 8))
+    .map((r) => r.question.trendName)
+    .slice(0, 2);
+
+  const diagnosisBasis = buildDiagnosisBasis({
+    mode,
+    archetypeId: archetype.id,
+    purity,
+    scoreCount,
+    totalCount,
+    topAxis,
+    axisEarned,
+    axisTotal,
+    maxSpeedRemaining,
+  });
+  const dynamicComment = buildDynamicComment(archetype.bio, playedHitWords, playedMissWords, mode);
+
   // passed aligns strictly with grade tier (2級Z世代以上 = purity >= 52%) — zero "不合格 + 2級" mismatch!
   const passed = purity >= 52;
   const wrongHighGap = records
@@ -430,7 +555,9 @@ export function evaluateQuiz(
     ...profile,
     title: archetype.name,
     subtitle: archetype.tagline,
-    comment: archetype.bio,
+    comment: dynamicComment,
+    diagnosisBasis,
+    precisionApplied: false,
     licenseCondition: archetype.licenseCondition,
     kaiwaiName: kaiwai.name,
     kaiwaiEmoji: kaiwai.emoji,
@@ -438,6 +565,13 @@ export function evaluateQuiz(
     frenemyMatch: archetype.frenemyName,
     archetype,
     axisScores,
+    playedAxisEarned: axisEarned,
+    playedAxisTotal: axisTotal,
+    playedAxisGapSum: axisGapSum,
+    playedPatternSeed: patternSeed,
+    playedMaxSpeedRemaining: maxSpeedRemaining,
+    playedHitWords,
+    playedMissWords,
     avgGapCleared,
     receiptItems: records.map((r, i) => {
       const gapStr =
@@ -543,6 +677,28 @@ export function evaluateSurvival(
     retiredEarly,
   });
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
+  const playedHitWords = records
+    .filter((r) => r.isCorrect)
+    .sort((a, b) => (b.question.gapPt ?? 8) - (a.question.gapPt ?? 8))
+    .map((r) => r.question.trendName)
+    .slice(0, 3);
+  const playedMissWords = records
+    .filter((r) => !r.isCorrect)
+    .map((r) => r.question.trendName)
+    .slice(-1);
+
+  const diagnosisBasis = buildDiagnosisBasis({
+    mode: 'survival',
+    archetypeId: archetype.id,
+    purity,
+    scoreCount,
+    totalCount,
+    topAxis,
+    axisEarned,
+    axisTotal,
+    maxCombo,
+  });
+  const dynamicComment = buildDynamicComment(archetype.bio, playedHitWords, playedMissWords, 'survival');
 
   const passed = scoreCount >= 7;
   const misses = records.filter((r) => !r.isCorrect);
@@ -575,7 +731,8 @@ export function evaluateSurvival(
     ...profile,
     title: archetype.name,
     subtitle: archetype.tagline,
-    comment: archetype.bio,
+    comment: dynamicComment,
+    diagnosisBasis,
     licenseCondition: `サバイバル最高記録 ${survivalBest}問突破（最大${maxCombo}連続）を超え続けること`,
     kaiwaiName: kaiwai.name,
     kaiwaiEmoji: kaiwai.emoji,
@@ -583,6 +740,12 @@ export function evaluateSurvival(
     frenemyMatch: archetype.frenemyName,
     archetype,
     axisScores,
+    playedAxisEarned: axisEarned,
+    playedAxisTotal: axisTotal,
+    playedAxisGapSum: axisGapSum,
+    playedPatternSeed: patternSeed,
+    playedHitWords,
+    playedMissWords,
     avgGapCleared,
     survivalStreak: scoreCount,
     survivalBest,
@@ -612,6 +775,140 @@ export function evaluateSurvival(
         sourceOrg: r.question.sourceOrg,
       };
     }),
+  };
+}
+
+/**
+ * 結果画面の「3問の行動チェックでさらに精密診断する」から実行：
+ * 回答した行動スタイル（倍速先取り / バランス / マイペース）＆好みの界隈を確実に24タイプ＆診断根拠へ反映！
+ */
+export function refineResultWithBehavior(
+  prev: DiagnosisResult,
+  behaviorAnswers: BehaviorAnswer[]
+): DiagnosisResult {
+  if (behaviorAnswers.length === 0) return prev;
+  const vibeCount = { dopa: 0, active: 0, chill: 0 };
+  const behaviorAxisPoints: Record<AxisKey, number> = {
+    slang: 0,
+    tiktok: 0,
+    oshi: 0,
+    lifestyle: 0,
+    subculture: 0,
+  };
+  behaviorAnswers.forEach((b) => {
+    vibeCount[b.vibe] += 1;
+    if (b.axisBoost) behaviorAxisPoints[b.axisBoost] += 1;
+  });
+
+  const behaviorVibe: 'dopa' | 'active' | 'chill' =
+    vibeCount.chill >= 2
+      ? 'chill'
+      : vibeCount.dopa >= 2
+        ? 'dopa'
+        : vibeCount.dopa > vibeCount.chill && vibeCount.active <= 1
+          ? 'dopa'
+          : 'active';
+
+  const vibeLabel =
+    behaviorVibe === 'dopa'
+      ? '倍速・トレンド先取り派'
+      : behaviorVibe === 'chill'
+        ? '等速・マイペース派'
+        : '推し＆バランス派';
+
+  // 行動チェックで最も多く選んだ界隈を優先し、同点時は今回の検定正答率で決定
+  let bestBehaviorCount = 0;
+  let preferredAxisCandidates: AxisKey[] = [];
+  for (const ax of AXES) {
+    const cnt = behaviorAxisPoints[ax.key];
+    if (cnt > bestBehaviorCount) {
+      bestBehaviorCount = cnt;
+      preferredAxisCandidates = [ax.key];
+    } else if (cnt === bestBehaviorCount && cnt > 0) {
+      preferredAxisCandidates.push(ax.key);
+    }
+  }
+
+  let preferredAxis: AxisKey;
+  if (preferredAxisCandidates.length === 1) {
+    preferredAxis = preferredAxisCandidates[0];
+  } else if (preferredAxisCandidates.length > 1) {
+    preferredAxisCandidates.sort(
+      (a, b) => (prev.axisScores[b] ?? 0) - (prev.axisScores[a] ?? 0)
+    );
+    preferredAxis = preferredAxisCandidates[0];
+  } else {
+    preferredAxis = pickTopAxis(
+      prev.axisScores,
+      prev.playedAxisGapSum ?? { slang: 0, tiktok: 0, oshi: 0, lifestyle: 0, subculture: 0 },
+      prev.playedPatternSeed ?? 7
+    );
+  }
+
+  const nextArchetype = resolveArchetype(
+    prev.purity,
+    prev.scoreCount,
+    preferredAxis,
+    prev.playedPatternSeed ?? 7,
+    {
+      mode: prev.mode,
+      totalCount: prev.totalCount,
+      behaviorVibe,
+      precisionRefined: true,
+      preferredAxis,
+    }
+  );
+
+  const kaiwai = pickKaiwai(prev.purity, prev.scoreCount, preferredAxis);
+  const axisEarned = prev.playedAxisEarned ?? { slang: 0, tiktok: 0, oshi: 0, lifestyle: 0, subculture: 0 };
+  const axisTotal = prev.playedAxisTotal ?? { slang: 0, tiktok: 0, oshi: 0, lifestyle: 0, subculture: 0 };
+  const hitWords =
+    prev.playedHitWords ??
+    prev.receiptItems
+      .filter((r) => r.hit)
+      .map((r) => r.label.replace(/^Q\d+\s+/, ''))
+      .slice(0, 2);
+  const missWords =
+    prev.playedMissWords ??
+    prev.receiptItems
+      .filter((r) => !r.hit)
+      .map((r) => r.label.replace(/^Q\d+\s+/, ''))
+      .slice(0, 1);
+
+  const diagnosisBasis = buildDiagnosisBasis({
+    mode: prev.mode,
+    archetypeId: nextArchetype.id,
+    purity: prev.purity,
+    scoreCount: prev.scoreCount,
+    totalCount: prev.totalCount,
+    topAxis: preferredAxis,
+    axisEarned,
+    axisTotal,
+    precisionVibeLabel: vibeLabel,
+  });
+
+  const dynamicComment = buildDynamicComment(
+    nextArchetype.bio,
+    hitWords,
+    missWords,
+    prev.mode,
+    vibeLabel
+  );
+
+  return {
+    ...prev,
+    archetype: nextArchetype,
+    title: nextArchetype.name,
+    subtitle: nextArchetype.tagline,
+    comment: dynamicComment,
+    diagnosisBasis,
+    precisionApplied: true,
+    precisionVibeLabel: vibeLabel,
+    licenseCondition: nextArchetype.licenseCondition,
+    kaiwaiName: kaiwai.name,
+    kaiwaiEmoji: kaiwai.emoji,
+    bestMatch: `${nextArchetype.bestPartnerName}（${nextArchetype.bestPartnerCode}）`,
+    frenemyMatch: nextArchetype.frenemyName,
   };
 }
 

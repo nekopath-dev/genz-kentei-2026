@@ -27,6 +27,7 @@ import {
 import { getLicenseTheme, LicenseStampId, LicenseThemeId } from '../data/licenseThemes';
 import { getTodayDateKey } from '../data/questions';
 import {
+  AvatarStyleMode,
   CollectionState,
   DAILY_FREE_PULL_LIMIT,
   DAILY_SURVIVAL_PT_CAP,
@@ -60,9 +61,11 @@ interface GachaViewProps {
   allMastered: boolean;
   challenge: ChallengeData | null;
   customAvatarUrl: string | null;
+  avatarStyle: AvatarStyleMode;
   onUpdateCollection: (next: CollectionState) => void;
   onNicknameChange: (nextName: string) => void;
   onCustomAvatarChange: (nextDataUrl: string | null) => void;
+  onAvatarStyleChange: (nextStyle: AvatarStyleMode) => void;
   onEquipCard: (cardId: string | null) => void;
   onSelectTheme: (themeId: LicenseThemeId) => void;
   onSelectStamp: (stampId: LicenseStampId) => void;
@@ -78,9 +81,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
   allMastered,
   challenge,
   customAvatarUrl,
+  avatarStyle,
   onUpdateCollection,
   onNicknameChange,
   onCustomAvatarChange,
+  onAvatarStyleChange,
   onEquipCard,
   onSelectTheme,
   onSelectStamp,
@@ -132,7 +137,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
       null,
       customAvatarUrl,
       collection.equippedThemeId,
-      collection.equippedStampId
+      collection.equippedStampId,
+      avatarStyle
     )
       .then((asset) => {
         if (cancelled) {
@@ -147,7 +153,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       cancelled = true;
       if (builtUrl) URL.revokeObjectURL(builtUrl);
     };
-  }, [subTab, previewResult, allMastered, equippedCard, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId]);
+  }, [subTab, previewResult, allMastered, equippedCard, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId, avatarStyle]);
 
   useEffect(() => {
     return () => {
@@ -422,8 +428,10 @@ export const GachaView: React.FC<GachaViewProps> = ({
             allMastered={allMastered}
             challenge={challenge}
             customAvatarUrl={customAvatarUrl}
+            avatarStyle={avatarStyle}
             onNicknameChange={onNicknameChange}
             onCustomAvatarChange={onCustomAvatarChange}
+            onAvatarStyleChange={onAvatarStyleChange}
             onEquipCard={onEquipCard}
             onSelectTheme={onSelectTheme}
             onSelectStamp={onSelectStamp}

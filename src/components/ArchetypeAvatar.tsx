@@ -1,19 +1,25 @@
 import React, { useMemo } from 'react';
 import { GenZArchetype } from '../data/archetypes';
 import { buildArchetypeSvgDataUrl } from '../utils/archetypeSvg';
+import { AvatarStyleMode } from '../utils/storage';
 
 interface ArchetypeAvatarProps {
   archetype: GenZArchetype;
   size?: number;
+  avatarStyle?: AvatarStyleMode;
   className?: string;
 }
 
 export const ArchetypeAvatar: React.FC<ArchetypeAvatarProps> = ({
   archetype,
   size = 96,
+  avatarStyle = 'auto',
   className,
 }) => {
-  const src = useMemo(() => buildArchetypeSvgDataUrl(archetype), [archetype]);
+  const src = useMemo(
+    () => buildArchetypeSvgDataUrl(archetype, avatarStyle),
+    [archetype, avatarStyle]
+  );
   return (
     <img
       src={src}
