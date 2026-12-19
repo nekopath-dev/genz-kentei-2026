@@ -117,6 +117,9 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   const [highlight, setHighlight] = useState<HighlightFx | null>(null);
 
   const nameDebounceRef = useRef<number | null>(null);
+  const pendingNameRef = useRef<string | null>(null);
+  const onNicknameChangeRef = useRef(onNicknameChange);
+  onNicknameChangeRef.current = onNicknameChange;
   const fxTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -126,7 +129,14 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
 
   useEffect(() => {
     return () => {
-      if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
+      if (nameDebounceRef.current) {
+        window.clearTimeout(nameDebounceRef.current);
+        nameDebounceRef.current = null;
+      }
+      if (pendingNameRef.current !== null) {
+        onNicknameChangeRef.current(pendingNameRef.current);
+        pendingNameRef.current = null;
+      }
       if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
     };
   }, []);
@@ -272,10 +282,26 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     triggerFx(`✨ ${meta.equipEffectShort} を反映！`, 'sticker', isFull);
   };
 
+  const flushPendingName = () => {
+    if (nameDebounceRef.current) {
+      window.clearTimeout(nameDebounceRef.current);
+      nameDebounceRef.current = null;
+    }
+    if (pendingNameRef.current !== null) {
+      const val = pendingNameRef.current;
+      pendingNameRef.current = null;
+      trackEvent('customizer_nickname_edit');
+      onNicknameChange(val);
+    }
+  };
+
   const handleNameInput = (val: string) => {
     setEditName(val);
+    pendingNameRef.current = val;
     if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
     nameDebounceRef.current = window.setTimeout(() => {
+      nameDebounceRef.current = null;
+      pendingNameRef.current = null;
       trackEvent('customizer_nickname_edit');
       onNicknameChange(val);
       triggerFx('🪪 名前を更新しました！', 'profile', false);
@@ -284,6 +310,11 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
 
   const handleRandomName = () => {
     playTap();
+    if (nameDebounceRef.current) {
+      window.clearTimeout(nameDebounceRef.current);
+      nameDebounceRef.current = null;
+    }
+    pendingNameRef.current = null;
     trackEvent('customizer_nickname_random');
     const pick = RANDOM_NICKNAMES[Math.floor(Math.random() * RANDOM_NICKNAMES.length)];
     setEditName(pick);
@@ -503,6 +534,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 <img
                   src={activeAsset.objectUrl}
                   alt={aspect === 'x' ? 'カスタム中のZ世代認定免許証' : 'カスタム中のストーリー9:16画像'}
+                  className="ph-no-capture"
                   style={{
                     width: '100%',
                     height: '100%',
@@ -559,7 +591,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
             <span className="customizer-chip">
               🎴 カード：{equippedCard ? `[${equippedCard.rarity}] ${equippedCard.item.name}` : '未装着'}
             </span>
-            <span className="customizer-chip">🪪 名前：{previewResult.nickname}</span>
+            <span className="customizer-chip">🪪 名前：<span data-clarity-mask="true">{previewResult.nickname}</span></span>
           </div>
 
           {/* Desktop Save/Share inside Left Preview Column (shown below controls on mobile so sticky preview stays ultra-compact!) */}
@@ -936,6 +968,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     placeholder="例：みゆ、渋谷のドパガキ"
                     value={editName}
                     onChange={(e) => handleNameInput(e.target.value)}
+                    onBlur={flushPendingName}
                   />
                   <button
                     type="button"
@@ -1138,7 +1171,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
             <img
               src={activeAsset.objectUrl}
               alt="拡大表示された免許証"
-              className="lightbox-img"
+              className="lightbox-img ph-no-capture"
             />
           </>
         )}

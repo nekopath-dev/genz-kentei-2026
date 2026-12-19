@@ -204,7 +204,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
                     <Sword size={17} color="#4ADEAA" aria-hidden="true" />
                     <span style={{ fontWeight: 900, fontSize: 13.5, color: '#4ADEAA' }}>
-                      {challenge.name} さんからの挑戦状！
+                      <span data-clarity-mask="true">{challenge.name}</span> さんからの挑戦状！
                     </span>
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.5 }}>
@@ -418,7 +418,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }}
             >
               <Timer size={14} weight={timeAttack ? 'fill' : 'regular'} aria-hidden="true" />
-              <span>全問10秒タイムアタック：{timeAttack ? 'ON（報酬+15 Z-PT）' : 'OFF'}</span>
+              <span>全問10秒タイムアタック：{timeAttack ? 'ON（5問以上正解で+15 Z-PT）' : 'OFF'}</span>
             </button>
           )}
         </section>

@@ -51,28 +51,65 @@ export const KEY_COLLECTION = 'genz2026_collection_v2';
 const KEY_LAST_RESULT = 'genz2026_last_result_v2';
 const KEY_REVEAL_SEEN = 'genz2026_reveal_seen';
 
+const memoryLocalStore = new Map<string, string>();
+
+/**
+ * サロゲートペア（絵文字等）を途中で分断せずに文字数上限で切り詰める
+ */
+export function truncateChars(str: string, maxChars: number): string {
+  return Array.from(str).slice(0, maxChars).join('');
+}
+
 function safeLocalGet(key: string): string | null {
   try {
-    return window.localStorage.getItem(key);
+    const val = window.localStorage.getItem(key);
+    if (val !== null) return val;
   } catch {
-    return null;
+    // Fallback to in-memory store in restricted/private mode
+  }
+  return memoryLocalStore.get(key) ?? null;
+}
+
+function safeLocalSet(key: string, value: string): boolean {
+  memoryLocalStore.set(key, value);
+  try {
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
   }
 }
 
-function safeLocalSet(key: string, value: string): void {
+export function clearAllAppStorage(): void {
+  memoryLocalStore.clear();
   try {
-    window.localStorage.setItem(key, value);
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('genz2026_')) keysToRemove.push(k);
+    }
+    keysToRemove.forEach((k) => window.localStorage.removeItem(k));
   } catch {
-    // Ignore storage quota / private mode
+    // Ignore
+  }
+  try {
+    const sessKeys: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith('genz2026_')) sessKeys.push(k);
+    }
+    sessKeys.forEach((k) => window.sessionStorage.removeItem(k));
+  } catch {
+    // Ignore
   }
 }
 
 export function loadNickname(): string {
-  return safeLocalGet(KEY_NICKNAME) ?? '';
+  return truncateChars(safeLocalGet(KEY_NICKNAME) ?? '', 14);
 }
 
 export function saveNickname(name: string): void {
-  safeLocalSet(KEY_NICKNAME, name.slice(0, 14));
+  safeLocalSet(KEY_NICKNAME, truncateChars(name, 14));
 }
 
 export function hasSoundPreferenceSaved(): boolean {
@@ -128,7 +165,29 @@ export function loadMasteryBook(): MasteryBook {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null ? parsed : {};
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const validModes: PlayMode[] = ['standard', 'hard', 'daily', 'survival', 'news'];
+    const clean: MasteryBook = {};
+    for (const m of validModes) {
+      const rec = parsed[m];
+      if (
+        rec &&
+        typeof rec === 'object' &&
+        typeof rec.bestPurity === 'number' &&
+        Number.isFinite(rec.bestPurity) &&
+        typeof rec.bestGrade === 'string' &&
+        typeof rec.plays === 'number' &&
+        Number.isFinite(rec.plays)
+      ) {
+        clean[m] = {
+          bestPurity: Math.max(0, Math.min(100, rec.bestPurity)),
+          bestGrade: rec.bestGrade,
+          plays: Math.max(0, Math.round(rec.plays)),
+          lastPlayedAt: typeof rec.lastPlayedAt === 'string' ? rec.lastPlayedAt : '',
+        };
+      }
+    }
+    return clean;
   } catch {
     return {};
   }
@@ -208,14 +267,21 @@ function parseCollectionRaw(raw: string | null, today: string): CollectionState 
   if (!raw) return base;
   try {
     const parsed = JSON.parse(raw);
-    const ownedIds: string[] = Array.isArray(parsed?.ownedIds) ? parsed.ownedIds : [];
-    const cardCounts: Record<string, number> =
-      parsed?.cardCounts && typeof parsed.cardCounts === 'object'
-        ? parsed.cardCounts
-        : ownedIds.reduce<Record<string, number>>((acc, id) => {
-            acc[id] = 1;
-            return acc;
-          }, {});
+    const ownedIds: string[] = Array.isArray(parsed?.ownedIds)
+      ? parsed.ownedIds.filter((x: unknown): x is string => typeof x === 'string')
+      : [];
+    const cardCounts: Record<string, number> = {};
+    if (parsed?.cardCounts && typeof parsed.cardCounts === 'object' && !Array.isArray(parsed.cardCounts)) {
+      for (const [k, v] of Object.entries(parsed.cardCounts as Record<string, unknown>)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+          cardCounts[k] = Math.round(v);
+        }
+      }
+    } else {
+      ownedIds.forEach((id) => {
+        cardCounts[id] = 1;
+      });
+    }
 
     const parsedThemes: string[] = Array.isArray(parsed?.unlockedThemes)
       ? parsed.unlockedThemes.filter((x: unknown): x is string => typeof x === 'string')
@@ -336,32 +402,143 @@ export function getRemainingFreePulls(state: CollectionState): number {
   return Math.max(0, DAILY_FREE_PULL_LIMIT - used);
 }
 
+const VALID_PLAY_MODES = new Set<string>(['standard', 'hard', 'daily', 'survival', 'news']);
+const VALID_LICENSE_TIERS = new Set<string>(['gold', 'blue', 'green', 'fossil']);
+
+/**
+ * localStorage / sessionStorage から復元した診断結果オブジェクトの必須フィールドを厳密検証
+ * （古い形式・欠損データによる描画クラッシュを完全に防ぐ）
+ */
+export function isValidDiagnosisResult(value: unknown): value is DiagnosisResult {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const r = value as Record<string, unknown>;
+  if (typeof r.mode !== 'string' || !VALID_PLAY_MODES.has(r.mode)) return false;
+  if (typeof r.nickname !== 'string') return false;
+  if (typeof r.purity !== 'number' || !Number.isFinite(r.purity)) return false;
+  if (typeof r.deviation !== 'number' || !Number.isFinite(r.deviation)) return false;
+  if (typeof r.scoreCount !== 'number' || !Number.isFinite(r.scoreCount)) return false;
+  if (typeof r.totalCount !== 'number' || !Number.isFinite(r.totalCount)) return false;
+  if (typeof r.passed !== 'boolean') return false;
+  if (typeof r.trendEraLabel !== 'string' || typeof r.viralHook !== 'string') return false;
+  if (typeof r.grade !== 'string' || typeof r.gradeColor !== 'string' || typeof r.gradeTextColor !== 'string') {
+    return false;
+  }
+  if (typeof r.licenseTier !== 'string' || !VALID_LICENSE_TIERS.has(r.licenseTier)) return false;
+  if (typeof r.licenseTierLabel !== 'string') return false;
+  if (
+    typeof r.title !== 'string' ||
+    typeof r.subtitle !== 'string' ||
+    typeof r.comment !== 'string' ||
+    typeof r.licenseCondition !== 'string' ||
+    typeof r.kaiwaiName !== 'string' ||
+    typeof r.kaiwaiEmoji !== 'string' ||
+    typeof r.bestMatch !== 'string' ||
+    typeof r.frenemyMatch !== 'string'
+  ) {
+    return false;
+  }
+  const arch = r.archetype as Record<string, unknown> | null | undefined;
+  if (
+    !arch ||
+    typeof arch !== 'object' ||
+    typeof arch.id !== 'string' ||
+    typeof arch.code !== 'string' ||
+    !arch.code ||
+    typeof arch.name !== 'string' ||
+    typeof arch.tagline !== 'string' ||
+    typeof arch.bio !== 'string' ||
+    typeof arch.group !== 'string' ||
+    typeof arch.motif !== 'string' ||
+    typeof arch.primaryColor !== 'string' ||
+    typeof arch.accentColor !== 'string'
+  ) {
+    return false;
+  }
+  if (!r.axisScores || typeof r.axisScores !== 'object' || Array.isArray(r.axisScores)) {
+    return false;
+  }
+  if (!Array.isArray(r.receiptItems)) return false;
+  for (const item of r.receiptItems) {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      typeof (item as Record<string, unknown>).label !== 'string' ||
+      typeof (item as Record<string, unknown>).rightText !== 'string' ||
+      typeof (item as Record<string, unknown>).hit !== 'boolean'
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** サバイバル長時間プレイ等で履歴が肥大化し QuotaExceeded にならないよう軽量化 */
+function compactResultForStorage(result: DiagnosisResult, stripVerboseExplanations: boolean): DiagnosisResult {
+  if (!stripVerboseExplanations && result.receiptItems.length <= 40) return result;
+  const trimmedItems = (result.receiptItems.length > 50 ? result.receiptItems.slice(-50) : result.receiptItems).map(
+    (item) =>
+      stripVerboseExplanations
+        ? {
+            label: item.label,
+            rightText: item.rightText,
+            hit: item.hit,
+            userAnswerText: item.userAnswerText,
+            correctAnswerText: item.correctAnswerText,
+          }
+        : item
+  );
+  return { ...result, receiptItems: trimmedItems };
+}
+
+function saveResultHistoryWithQuotaGuard(entries: ResultHistoryEntry[]): void {
+  const json = JSON.stringify(entries);
+  if (safeLocalSet(KEY_RESULT_HISTORY, json)) return;
+  // QuotaExceeded fallback: compact older items and trim oldest entries progressively
+  let compacted = entries.map((e, idx) => ({
+    ...e,
+    result: compactResultForStorage(e.result, idx > 0),
+  }));
+  while (compacted.length > 1) {
+    if (safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(compacted))) return;
+    compacted = compacted.slice(0, compacted.length - 1);
+  }
+  if (compacted.length === 1) {
+    safeLocalSet(
+      KEY_RESULT_HISTORY,
+      JSON.stringify([{ ...compacted[0], result: compactResultForStorage(compacted[0].result, true) }])
+    );
+  }
+}
+
 export function saveLastResult(result: DiagnosisResult): void {
+  const payload = JSON.stringify(result);
   try {
-    window.sessionStorage.setItem(KEY_LAST_RESULT, JSON.stringify(result));
-    window.localStorage.setItem(KEY_LAST_RESULT, JSON.stringify(result));
+    window.sessionStorage.setItem(KEY_LAST_RESULT, payload);
   } catch {
-    // Ignore
+    try {
+      window.sessionStorage.setItem(KEY_LAST_RESULT, JSON.stringify(compactResultForStorage(result, true)));
+    } catch {
+      // Ignore
+    }
+  }
+  if (!safeLocalSet(KEY_LAST_RESULT, payload)) {
+    safeLocalSet(KEY_LAST_RESULT, JSON.stringify(compactResultForStorage(result, true)));
   }
 }
 
 export function loadLastResult(): DiagnosisResult | null {
   try {
     const raw =
-      window.sessionStorage.getItem(KEY_LAST_RESULT) ??
-      window.localStorage.getItem(KEY_LAST_RESULT);
+      (() => {
+        try {
+          return window.sessionStorage.getItem(KEY_LAST_RESULT);
+        } catch {
+          return null;
+        }
+      })() ?? safeLocalGet(KEY_LAST_RESULT);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as DiagnosisResult;
-    if (
-      !parsed ||
-      !parsed.archetype ||
-      !parsed.archetype.code ||
-      typeof parsed.passed !== 'boolean' ||
-      typeof parsed.trendEraLabel !== 'string'
-    ) {
-      return null;
-    }
-    return parsed;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidDiagnosisResult(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -434,9 +611,7 @@ export function loadResultHistory(): ResultHistoryEntry[] {
         Boolean(entry) &&
         typeof entry.id === 'string' &&
         typeof entry.playedAt === 'string' &&
-        Boolean(entry.result) &&
-        typeof entry.result.purity === 'number' &&
-        Boolean(entry.result.archetype?.code)
+        isValidDiagnosisResult(entry.result)
     );
   } catch {
     return [];
@@ -449,23 +624,27 @@ export function appendResultHistory(
 ): { entries: ResultHistoryEntry[]; entryId: string } {
   // Read strictly from KEY_RESULT_HISTORY without migrating KEY_LAST_RESULT to avoid duplicating the brand-new result
   const raw = safeLocalGet(KEY_RESULT_HISTORY);
-  let existing: ResultHistoryEntry[] = [];
-  if (raw) {
+  const existing = (() => {
+    if (!raw) return [] as ResultHistoryEntry[];
     try {
       const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) existing = arr;
+      if (!Array.isArray(arr)) return [] as ResultHistoryEntry[];
+      return arr.filter(
+        (e): e is ResultHistoryEntry =>
+          Boolean(e) && typeof e.id === 'string' && typeof e.playedAt === 'string' && isValidDiagnosisResult(e.result)
+      );
     } catch {
-      existing = [];
+      return [] as ResultHistoryEntry[];
     }
-  }
+  })();
   const entryId = `res_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const entry: ResultHistoryEntry = {
     id: entryId,
     playedAt: new Date().toISOString(),
-    result,
+    result: compactResultForStorage(result, false),
   };
   const next = [entry, ...existing].slice(0, maxEntries);
-  safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(next));
+  saveResultHistoryWithQuotaGuard(next);
   return { entries: next, entryId };
 }
 
@@ -479,7 +658,7 @@ export function updateResultHistoryNickname(
   const next = existing.map((e) =>
     e.id === targetId ? { ...e, result: { ...e.result, nickname } } : e
   );
-  safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(next));
+  saveResultHistoryWithQuotaGuard(next);
   return next;
 }
 
@@ -491,9 +670,9 @@ export function updateResultHistoryEntry(
   if (existing.length === 0) return existing;
   const targetId = entryId ?? existing[0].id;
   const next = existing.map((e) =>
-    e.id === targetId ? { ...e, result: nextResult } : e
+    e.id === targetId ? { ...e, result: compactResultForStorage(nextResult, false) } : e
   );
-  safeLocalSet(KEY_RESULT_HISTORY, JSON.stringify(next));
+  saveResultHistoryWithQuotaGuard(next);
   return next;
 }
 
@@ -504,6 +683,7 @@ export function loadCustomAvatar(): string | null {
 
 export function saveCustomAvatar(dataUrl: string | null): void {
   if (!dataUrl) {
+    memoryLocalStore.delete(KEY_CUSTOM_AVATAR);
     try {
       window.localStorage.removeItem(KEY_CUSTOM_AVATAR);
     } catch {

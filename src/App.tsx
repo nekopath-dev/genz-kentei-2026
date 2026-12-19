@@ -24,7 +24,7 @@ import {
   QuizQuestion,
 } from './data/questions';
 import { BehaviorAnswer } from './data/behaviorQuestions';
-import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
+import { findCardIdsForQuestion, TREND_CARDS } from './data/cards';
 import { getLicenseStamp, getLicenseTheme, LicenseStampId, LicenseThemeId } from './data/licenseThemes';
 import {
   AnswerRecord,
@@ -74,13 +74,13 @@ import {
   recordQuestionHistory,
   ResultHistoryEntry,
   saveAvatarStyle,
-  saveCollection,
   saveCustomAvatar,
   saveLastResult,
   saveNickname,
   saveSoundMuted,
   saveThemeMode,
   ThemeMode,
+  truncateChars,
   updateResultHistoryEntry,
   updateResultHistoryNickname,
 } from './utils/storage';
@@ -102,6 +102,44 @@ const LicenseCustomizerStudio = lazy(() =>
 
 type Screen = 'home' | 'quiz' | 'gacha' | 'result' | 'dictionary' | 'customizer';
 
+const CHALLENGE_QUERY_KEYS = ['ch', 'p', 'm', 's', 't', 'k'];
+
+/**
+ * 挑戦状URLのクエリパラメータ（?ch=ニックネーム等）をGA4/PostHog初期化前にURLから除去する
+ * ※ utm_* 等の流入計測パラメータは保持する
+ */
+function stripChallengeParamsFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    let mutated = false;
+    for (const key of CHALLENGE_QUERY_KEYS) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      const clean = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState(window.history.state, '', clean);
+    }
+  } catch {
+    // Ignore sandboxed history errors
+  }
+}
+
+let initialChallengeConsumed = false;
+let cachedInitialChallenge: ChallengeData | null = null;
+
+function consumeInitialChallenge(): ChallengeData | null {
+  if (!initialChallengeConsumed && typeof window !== 'undefined') {
+    initialChallengeConsumed = true;
+    cachedInitialChallenge = parseChallengeFromUrl();
+    stripChallengeParamsFromUrl();
+  }
+  return cachedInitialChallenge;
+}
+
 function parseHashScreen(): Screen {
   const h = window.location.hash.replace('#', '').split('?')[0];
   if (h === 'gacha' || h === 'dict' || h === 'dictionary') return h === 'gacha' ? 'gacha' : 'dictionary';
@@ -121,14 +159,18 @@ export const App: React.FC = () => {
   const initialCollectionBundle = useMemo(() => loadCollection(), []);
   const initialHistory = useMemo(() => loadResultHistory(), []);
   const initialResult = useMemo(() => initialHistory[0]?.result ?? loadLastResult(), [initialHistory]);
+  const initialChallenge = useMemo(() => consumeInitialChallenge(), []);
 
   const [screen, setScreen] = useState<Screen>(() => {
     const fromHash = parseHashScreen();
     if (fromHash === 'result' && !initialResult) return 'home';
     return fromHash;
   });
-  const [selectedHomeMode, setSelectedHomeMode] = useState<PlayMode>('standard');
+  const [selectedHomeMode, setSelectedHomeMode] = useState<PlayMode>(
+    () => initialChallenge?.mode ?? 'standard'
+  );
   const [quizMode, setQuizMode] = useState<PlayMode>('standard');
+  const [quizDailyDateKey, setQuizDailyDateKey] = useState<string>(() => getTodayDateKey());
   const [timeAttack, setTimeAttack] = useState(false);
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
     pickRandomQuestions('standard', 10, loadQuestionHistory())
@@ -155,10 +197,11 @@ export const App: React.FC = () => {
   const [lastRewardPts, setLastRewardPts] = useState(0);
   const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
   const [result, setResult] = useState<DiagnosisResult | null>(() => initialResult);
+  const [viewingHistory, setViewingHistory] = useState(false);
   const [prevScreenBeforeDict, setPrevScreenBeforeDict] = useState<Screen>('home');
   const [prevScreenBeforeCustomizer, setPrevScreenBeforeCustomizer] = useState<Screen>('home');
   const [toast, setToast] = useState<string | null>(null);
-  const [challenge, setChallenge] = useState<ChallengeData | null>(null);
+  const [challenge, setChallenge] = useState<ChallengeData | null>(() => initialChallenge);
   const [inProgress, setInProgress] = useState(false);
   const [pendingNav, setPendingNav] = useState<Screen | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -212,31 +255,22 @@ export const App: React.FC = () => {
     playTap();
     trackEvent('challenge_dismiss');
     setChallenge(null);
-    try {
-      const url = new URL(window.location.href);
-      url.search = '';
-      window.history.replaceState(null, '', url.toString());
-    } catch {
-      // Ignore
-    }
+    stripChallengeParamsFromUrl();
   }, []);
 
   useEffect(() => {
-    const parsedChallenge = parseChallengeFromUrl();
-    setChallenge(parsedChallenge);
-    if (parsedChallenge) {
-      setSelectedHomeMode(parsedChallenge.mode);
-    }
+    // 念のため初期化前にもう一度 ?ch= 等のパラメータが無いことを保証してから計測を開始
+    stripChallengeParamsFromUrl();
     initAnalytics({
       hasPlayedBefore: initialHistory.length > 0,
-      hasChallengeParam: Boolean(parsedChallenge),
+      hasChallengeParam: Boolean(initialChallenge),
       themeMode: theme,
       soundMuted: muted,
     });
-    if (parsedChallenge) {
+    if (initialChallenge) {
       trackEvent('challenge_visit', {
-        challenge_mode: parsedChallenge.mode,
-        challenge_purity_band: bucketPurity(parsedChallenge.purity),
+        challenge_mode: initialChallenge.mode,
+        challenge_purity_band: bucketPurity(initialChallenge.purity),
       });
     }
     if (initialCollectionBundle.loginBonusAwarded > 0) {
@@ -246,8 +280,11 @@ export const App: React.FC = () => {
       );
       toastTimerRef.current = window.setTimeout(() => setToast(null), 3400);
     }
-    // Normalize stale #quiz hash after reload cleanly back to #home
-    if (window.location.hash.startsWith('#quiz')) {
+    // Normalize stale #quiz or empty #result hash after reload cleanly back to #home
+    if (
+      window.location.hash.startsWith('#quiz') ||
+      (window.location.hash.startsWith('#result') && !initialResult)
+    ) {
       try {
         window.history.replaceState({ screen: 'home' }, '', '#home');
       } catch {
@@ -311,7 +348,16 @@ export const App: React.FC = () => {
       }
       setPendingNav(null);
       setInProgress(false);
-      setScreen(target === 'result' && !result ? 'home' : target);
+      if (target === 'result' && !result) {
+        try {
+          window.history.replaceState({ screen: 'home' }, '', '#home');
+        } catch {
+          // Ignore
+        }
+        setScreen('home');
+      } else {
+        setScreen(target);
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -352,9 +398,8 @@ export const App: React.FC = () => {
     }, 2800);
   }, []);
 
-  const updateCollection = useCallback((next: CollectionState) => {
+  const syncCollectionState = useCallback((next: CollectionState) => {
     setCollection(next);
-    saveCollection(next);
   }, []);
 
   const handleEquipCard = useCallback((cardId: string | null) => {
@@ -485,6 +530,7 @@ export const App: React.FC = () => {
 
   const openHistoryEntry = useCallback(
     (entry: ResultHistoryEntry) => {
+      setViewingHistory(true);
       setResult(entry.result);
       setActiveHistoryId(entry.id);
       setLastRewardPts(0);
@@ -524,11 +570,15 @@ export const App: React.FC = () => {
       setSessionId((s) => s + 1);
       const history = loadQuestionHistory();
       setQuizMode(mode);
+      const startDay = getTodayDateKey();
+      if (mode === 'daily') {
+        setQuizDailyDateKey(startDay);
+      }
       const rawQuestions =
         mode === 'survival'
           ? pickSurvivalDeck(history)
           : mode === 'daily'
-            ? pickDailyQuestions(getTodayDateKey(), 10)
+            ? pickDailyQuestions(startDay, 10)
             : pickRandomQuestions(mode, 10, history);
       const useTa = timeAttack && (mode === 'standard' || mode === 'hard' || mode === 'news');
       trackEvent('quiz_start', {
@@ -539,7 +589,11 @@ export const App: React.FC = () => {
       trackEvent(`quiz_start_${mode}`);
       setActiveQuestions(
         useTa
-          ? rawQuestions.map((q) => ({ ...q, timeLimitSec: q.timeLimitSec ?? 10 }))
+          ? rawQuestions.map((q) => ({
+              ...q,
+              timeLimitSec: q.timeLimitSec ?? 10,
+              isNativeSpeed: Boolean(q.timeLimitSec),
+            }))
           : rawQuestions
       );
       navigateTo('quiz');
@@ -562,17 +616,25 @@ export const App: React.FC = () => {
   );
 
   const handleFinishQuiz = useCallback(
-    (records: AnswerRecord[], retiredEarly = false, behaviorAnswers: BehaviorAnswer[] = []) => {
+    (records: AnswerRecord[], retiredEarly = false) => {
       const today = getTodayDateKey();
+      const dailyKey = quizMode === 'daily' ? quizDailyDateKey : today;
       const latestCol = readLatestCollection();
-      const alreadyDaily = quizMode === 'daily' && isDailyQuizDoneForDate(latestCol, today);
+      const alreadyDaily = quizMode === 'daily' && isDailyQuizDoneForDate(latestCol, dailyKey);
       const useTa = timeAttack && (quizMode === 'standard' || quizMode === 'hard' || quizMode === 'news');
       const diagnosed =
         quizMode === 'survival'
-          ? evaluateSurvival(records, latestCol.bestSurvivalStreak ?? 0, nickname, retiredEarly)
-          : evaluateQuiz(records, quizMode, nickname, behaviorAnswers, {
+          ? evaluateSurvival(
+              records,
+              latestCol.bestSurvivalStreak ?? 0,
+              nickname,
+              retiredEarly,
+              activeQuestions.length
+            )
+          : evaluateQuiz(records, quizMode, nickname, {
               isDailyPractice: alreadyDaily,
               timeAttack: useTa,
+              dailyDateKey: dailyKey,
             });
       // Record ALL played questions across every mode so questions don't repeat!
       recordQuestionHistory(records.map((r) => r.question.id));
@@ -580,6 +642,7 @@ export const App: React.FC = () => {
       const typeDiscovery = recordDiscoveredArchetype(diagnosed.archetype.id, resultHistory);
       setDiscoveredTypeIds(typeDiscovery.ids);
       setLastTypeIsNew(typeDiscovery.isNew);
+      setViewingHistory(false);
       setResult(diagnosed);
       saveLastResult(diagnosed);
       const savedHist = appendResultHistory(diagnosed);
@@ -587,8 +650,8 @@ export const App: React.FC = () => {
       setActiveHistoryId(savedHist.entryId);
       setMastery(recordModeClear(diagnosed));
 
-      // Score-proportional Z-PT awards (+15 Z-PT bonus for Time Attack; Survival daily cap 200 Z-PT!)
-      const taBonus = useTa ? 15 : 0;
+      // Score-proportional Z-PT awards (Time Attack +15 requires >= 5 correct; Survival daily cap 200 Z-PT!)
+      const taBonus = useTa && diagnosed.scoreCount >= 5 ? 15 : 0;
       let earnedPts = 0;
       let newlyUnlocked = 0;
       let hitSurvivalCap = false;
@@ -613,21 +676,23 @@ export const App: React.FC = () => {
         newlyUnlocked = 0;
         records.forEach((r) => {
           if (!r.isCorrect) return;
-          const cid = findCardIdByTrendName(r.question.trendName);
-          if (cid && !nextOwned.has(cid)) {
-            nextOwned.add(cid);
-            nextCounts[cid] = (nextCounts[cid] ?? 0) + 1;
-            newlyUnlocked += 1;
-          }
+          const cids = findCardIdsForQuestion(r.question);
+          cids.forEach((cid) => {
+            if (!nextOwned.has(cid)) {
+              nextOwned.add(cid);
+              nextCounts[cid] = (nextCounts[cid] ?? 0) + 1;
+              newlyUnlocked += 1;
+            }
+          });
         });
 
         const nextDailyDates =
-          quizMode === 'daily' && !cur.dailyQuizCompletedDates.includes(today)
-            ? [...cur.dailyQuizCompletedDates, today].slice(-60)
+          quizMode === 'daily' && !cur.dailyQuizCompletedDates.includes(dailyKey)
+            ? [...cur.dailyQuizCompletedDates, dailyKey].slice(-60)
             : cur.dailyQuizCompletedDates;
         const nextMaxDaily =
-          quizMode === 'daily' && (!cur.maxDailyQuizDate || today > cur.maxDailyQuizDate)
-            ? today
+          quizMode === 'daily' && (!cur.maxDailyQuizDate || dailyKey > cur.maxDailyQuizDate)
+            ? dailyKey
             : cur.maxDailyQuizDate;
 
         const prevSurvToday = cur.survivalEarnedDate === today ? cur.survivalEarnedToday : 0;
@@ -636,7 +701,7 @@ export const App: React.FC = () => {
           ownedIds: Array.from(nextOwned),
           cardCounts: nextCounts,
           zPoints: cur.zPoints + earnedPts,
-          dailyQuizCompletedDate: quizMode === 'daily' ? today : cur.dailyQuizCompletedDate,
+          dailyQuizCompletedDate: quizMode === 'daily' ? dailyKey : cur.dailyQuizCompletedDate,
           dailyQuizCompletedDates: nextDailyDates,
           maxDailyQuizDate: nextMaxDaily,
           survivalEarnedDate: today,
@@ -673,12 +738,12 @@ export const App: React.FC = () => {
       setInProgress(false);
       navigateTo('result');
     },
-    [quizMode, nickname, resultHistory, navigateTo, timeAttack, showToast]
+    [quizMode, quizDailyDateKey, activeQuestions.length, nickname, resultHistory, navigateTo, timeAttack, showToast]
   );
 
   const handleResultNicknameChange = useCallback(
     (nextName: string) => {
-      const trimmed = nextName.slice(0, 14);
+      const trimmed = truncateChars(nextName, 14);
       setNickname(trimmed);
       saveNickname(trimmed);
       const finalName = trimmed.trim() || '名無しのZ民';
@@ -703,6 +768,9 @@ export const App: React.FC = () => {
     const target = pendingNav ?? 'home';
     setPendingNav(null);
     setInProgress(false);
+    if (target === 'dictionary') {
+      setPrevScreenBeforeDict('home');
+    }
     if (target === 'quiz') {
       startMode('standard');
     } else {
@@ -872,9 +940,9 @@ export const App: React.FC = () => {
               key={`${quizMode}-${sessionId}`}
               questions={activeQuestions}
               mode={quizMode}
-              relaxedMode={false}
               timeAttack={timeAttack && (quizMode === 'standard' || quizMode === 'hard' || quizMode === 'news')}
               bestSurvivalStreak={collection.bestSurvivalStreak ?? 0}
+              dailyDateKey={quizMode === 'daily' ? quizDailyDateKey : undefined}
               onProgressChange={setInProgress}
               onFinish={handleFinishQuiz}
             />
@@ -890,7 +958,7 @@ export const App: React.FC = () => {
                 challenge={challenge}
                 customAvatarUrl={customAvatarUrl}
                 avatarStyle={avatarStyle}
-                onUpdateCollection={updateCollection}
+                onSyncCollectionState={syncCollectionState}
                 onNicknameChange={handleResultNicknameChange}
                 onCustomAvatarChange={handleCustomAvatarChange}
                 onAvatarStyleChange={handleAvatarStyleChange}
@@ -937,7 +1005,7 @@ export const App: React.FC = () => {
               collection={collection}
               rewardPts={lastRewardPts}
               unlockedCardsCount={unlockedCardsCount}
-              challenge={challenge}
+              challenge={viewingHistory ? null : challenge}
               onDismissChallenge={dismissChallenge}
               customAvatarUrl={customAvatarUrl}
               avatarStyle={avatarStyle}
@@ -1180,7 +1248,7 @@ export const App: React.FC = () => {
               <Lightning size={18} aria-hidden="true" />
               <div style={{ textAlign: 'left', flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 900 }}>検定で貯める</div>
-                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>通常5〜45PT・裏10〜60PT・タイムアタック+15PT（サバイバル1日上限{DAILY_SURVIVAL_PT_CAP}PT）</div>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>通常5〜45PT・裏10〜60PT・タイムアタック(5問以上正解)+15PT（サバイバル1日上限{DAILY_SURVIVAL_PT_CAP}PT）</div>
               </div>
             </button>
 

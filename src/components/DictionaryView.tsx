@@ -476,7 +476,7 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                         </span>
                       </div>
                       <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink-muted)', marginTop: 2 }}>
-                        {r.nickname} ／ {r.grade} ／ {isSurv ? `🔥 ${r.survivalStreak ?? r.scoreCount}問突破` : `${r.scoreCount}/${r.totalCount}問正解`}
+                        <span data-clarity-mask="true">{r.nickname}</span> ／ {r.grade} ／ {isSurv ? `🔥 ${r.survivalStreak ?? r.scoreCount}問突破` : `${r.scoreCount}/${r.totalCount}問正解`}
                       </div>
                     </div>
 

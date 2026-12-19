@@ -31,6 +31,7 @@ export interface QuizQuestion {
   linkLabel: string;
   linkKind: LinkKind;
   timeLimitSec?: number;
+  isNativeSpeed?: boolean;
 }
 
 const CA_2026 = 'サイバーエージェント次世代生活研究所 2026調査';
@@ -46,7 +47,7 @@ const ttSearch = (q: string) =>
   `https://www.tiktok.com/search?q=${encodeURIComponent(q)}`;
 
 /**
- * 全200問（スタンダード130問＋裏・激ムズ70問）
+ * 全215問（スタンダード114問＋裏・激ムズ52問＋2026ニュース49問）
  * - すべての問題に2026年公式調査・公的アワード出典＋実在する公式サイト／公式MV／動画検索リンクを掲載
  * - サイバーエージェント2026／Simeji／SHIBUYA109 lab.／マイナビ／Z総研／JC・JK流行語大賞／
  *   2026新語・流行語大賞／三省堂今年の新語／ネット流行語100／日経トレンディ／Yahoo!検索大賞／

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowSquareOut,
@@ -28,6 +28,10 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
   onToast,
 }) => {
   const [asset, setAsset] = useState<RenderedCardAsset | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onToastRef = useRef(onToast);
+  onCloseRef.current = onClose;
+  onToastRef.current = onToast;
 
   useEffect(() => {
     if (!open) return;
@@ -73,18 +77,18 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
         setAsset(built);
       })
       .catch(() => {
-        if (!cancelled) onToast('コンプリート記念証の生成に失敗しました');
+        if (!cancelled) onToastRef.current('コンプリート記念証の生成に失敗しました');
       });
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       cancelled = true;
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, nickname, totalPulls, onClose, onToast]);
+  }, [open, nickname, totalPulls]);
 
   useEffect(() => {
     return () => {
@@ -193,6 +197,7 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
               <img
                 src={asset.objectUrl}
                 alt="Z世代検定2026 全30種コンプリート記念画像"
+                className="ph-no-capture"
                 style={{
                   width: 'auto',
                   maxWidth: '100%',

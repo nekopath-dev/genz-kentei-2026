@@ -168,14 +168,45 @@ export const TREND_CARDS: TrendCard[] = TOP30_RANKING.map((item, idx) => {
   };
 });
 
+function normalizeCardMatchKey(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, '');
+}
+
+const CARDS_BY_LONGEST_NAME = [...TREND_CARDS].sort(
+  (a, b) => normalizeCardMatchKey(b.item.name).length - normalizeCardMatchKey(a.item.name).length
+);
+
+/**
+ * 問題ID単位の明示マッピング（部分一致の誤解放・2枚同時関連ワードを正確に制御）
+ */
+const QUESTION_CARD_OVERRIDES: Record<string, string[]> = {
+  s14: ['card-4', 'card-14'], // 「別班 / VIVANT」→ VIVANT & 別班 の両方を解放可能に
+  s101: [], // ニュース「今年の漢字『嵐』」はアイドル『嵐』カードではないため対象外
+};
+
 export function findCardIdByTrendName(name: string): string | null {
-  const normalized = name.toLowerCase();
-  const hit = TREND_CARDS.find(
-    (c) =>
-      normalized.includes(c.item.name.toLowerCase()) ||
-      c.item.name.toLowerCase().includes(normalized)
-  );
-  return hit ? hit.id : null;
+  const normalized = normalizeCardMatchKey(name);
+  if (!normalized) return null;
+  // 1. 完全一致を最優先（「ドパガキ用動画」が「ドパガキ」に吸われる事故を防止）
+  const exact = TREND_CARDS.find((c) => normalizeCardMatchKey(c.item.name) === normalized);
+  if (exact) return exact.id;
+  // 2. 部分一致はカード名が長い順に照合
+  const partial = CARDS_BY_LONGEST_NAME.find((c) => {
+    const key = normalizeCardMatchKey(c.item.name);
+    return normalized.includes(key) || key.includes(normalized);
+  });
+  return partial ? partial.id : null;
+}
+
+export function findCardIdsForQuestion(q: { id: string; mode: string; trendName: string }): string[] {
+  if (Object.prototype.hasOwnProperty.call(QUESTION_CARD_OVERRIDES, q.id)) {
+    return QUESTION_CARD_OVERRIDES[q.id];
+  }
+  if (q.mode === 'news') {
+    return [];
+  }
+  const hit = findCardIdByTrendName(q.trendName);
+  return hit ? [hit] : [];
 }
 
 const RARITY_ORDER: Rarity[] = ['LR', 'UR', 'SSR', 'SR', 'R'];
@@ -219,12 +250,23 @@ export function drawRandomCards(
     if (opts.guaranteedNewFrom && i === 0) {
       const unowned = TREND_CARDS.filter((c) => !tempOwned.has(c.id));
       if (unowned.length > 0) {
+        const unownedSsrPlus = pity >= pityLimit ? unowned.filter((c) => SSR_PLUS.includes(c.rarity)) : [];
         const unownedSrPlus = unowned.filter((c) => SR_PLUS.includes(c.rarity));
-        const targetPool = unownedSrPlus.length > 0 ? unownedSrPlus : unowned;
+        const targetPool =
+          unownedSsrPlus.length > 0
+            ? unownedSsrPlus
+            : unownedSrPlus.length > 0
+              ? unownedSrPlus
+              : unowned;
         const pick = targetPool[Math.floor(Math.random() * targetPool.length)];
         tempOwned.add(pick.id);
         results.push(pick);
-        if (SSR_PLUS.includes(pick.rarity)) pity = 0;
+        if (SSR_PLUS.includes(pick.rarity)) {
+          pity = 0;
+        } else if (pity >= pityLimit) {
+          // 未所持にSSR+が無くSR/Rになった場合は天井を消さず次回へ持ち越し
+          pity = pityLimit - 1;
+        }
         continue;
       }
     }
@@ -260,8 +302,11 @@ export function calcNextPityCounter(prevPity: number, cards: TrendCard[], pityLi
   let pity = prevPity;
   for (const c of cards) {
     pity += 1;
-    if (SSR_PLUS.includes(c.rarity) || pity >= pityLimit) {
+    if (SSR_PLUS.includes(c.rarity)) {
       pity = 0;
+    } else if (pity >= pityLimit) {
+      // SSR以上が出ていない（未所持確定でSR/Rのみ残存等）場合は0にリセットせず次回確定状態を維持
+      pity = pityLimit - 1;
     }
   }
   return pity;

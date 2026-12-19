@@ -472,11 +472,19 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
 
             <div className="vs-headline display-font">
-              {vsOutcome === 'win'
-                ? `${sameModeChallenge.name}さんに +${vsDiff}${vsUnit}差で勝利！`
-                : vsOutcome === 'draw'
-                  ? `${sameModeChallenge.name}さんと完全ドロー！`
-                  : `${sameModeChallenge.name}さんに ${Math.abs(vsDiff)}${vsUnit}届かず…`}
+              {vsOutcome === 'win' ? (
+                <>
+                  <span data-clarity-mask="true">{sameModeChallenge.name}</span>さんに +{vsDiff}{vsUnit}差で勝利！
+                </>
+              ) : vsOutcome === 'draw' ? (
+                <>
+                  <span data-clarity-mask="true">{sameModeChallenge.name}</span>さんと完全ドロー！
+                </>
+              ) : (
+                <>
+                  <span data-clarity-mask="true">{sameModeChallenge.name}</span>さんに {Math.abs(vsDiff)}{vsUnit}届かず…
+                </>
+              )}
             </div>
 
             {/* Side-by-side Head-to-Head Fighters */}
@@ -487,12 +495,17 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 </div>
                 <div className="vs-fighter-avatar-wrap">
                   {customAvatarUrl ? (
-                    <img src={customAvatarUrl} alt={result.nickname} className="vs-fighter-photo" />
+                    <img
+                      src={customAvatarUrl}
+                      alt="あなたのプロフィール画像"
+                      className="vs-fighter-photo ph-no-capture"
+                      data-clarity-mask="true"
+                    />
                   ) : (
                     <ArchetypeAvatar archetype={result.archetype} size={58} avatarStyle={avatarStyle} />
                   )}
                 </div>
-                <div className="vs-fighter-name">{result.nickname}</div>
+                <div className="vs-fighter-name" data-clarity-mask="true">{result.nickname}</div>
                 <div className="vs-fighter-score mono-font">
                   {vsMyScore}
                   <span style={{ fontSize: 13 }}>{vsUnit}</span>
@@ -515,7 +528,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                     </div>
                   )}
                 </div>
-                <div className="vs-fighter-name">{sameModeChallenge.name}</div>
+                <div className="vs-fighter-name" data-clarity-mask="true">{sameModeChallenge.name}</div>
                 <div className="vs-fighter-score mono-font">
                   {vsOppScore}
                   <span style={{ fontSize: 13 }}>{vsUnit}</span>
@@ -535,7 +548,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <div className="vs-gauge-labels mono-font">
                 <span>あなた {vsMyScore}{vsUnit}</span>
                 <span>{vsDiff > 0 ? `+${vsDiff}${vsUnit}` : vsDiff === 0 ? '±0' : `${vsDiff}${vsUnit}`}</span>
-                <span>{sameModeChallenge.name} {vsOppScore}{vsUnit}</span>
+                <span><span data-clarity-mask="true">{sameModeChallenge.name}</span> {vsOppScore}{vsUnit}</span>
               </div>
             </div>
 
@@ -586,7 +599,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <div style={{ flex: 1, minWidth: 190 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4ADEAA', fontWeight: 900, fontSize: 14 }}>
                   <Sword size={16} aria-hidden="true" />
-                  <span>{challenge.name}さんの挑戦状は「{MODE_LABELS[challenge.mode]}」です</span>
+                  <span><span data-clarity-mask="true">{challenge.name}</span>さんの挑戦状は「{MODE_LABELS[challenge.mode]}」です</span>
                 </div>
                 <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3, opacity: 0.9 }}>
                   同じモードでプレイすると勝敗判定＆VSカードが出ます
@@ -695,8 +708,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
           </div>
 
-          {/* Optional Post-Result 3-Tap Precision Check (standard / daily / news) */}
-          {result.mode !== 'survival' && result.mode !== 'hard' && (
+          {/* Optional Post-Result 3-Tap Precision Check (基本16タイプのみ対象・限定タイプの上書きを防止) */}
+          {result.mode !== 'survival' && result.mode !== 'hard' && !result.archetype.isLimited && (
             <button
               type="button"
               className="neo-btn neo-btn-white neo-btn-sm"
@@ -768,7 +781,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
               {rewardPts > 0 && (
                 <span className="soft-panel" style={{ padding: '3px 9px', fontSize: 11.5, fontWeight: 900, color: 'var(--green-text)' }}>
-                  報酬 +{rewardPts} Z-PT{result.timeAttack ? '（タイムアタック+15含）' : ''}
+                  報酬 +{rewardPts} Z-PT{result.timeAttack && result.scoreCount >= 5 ? '（タイムアタック+15含）' : ''}
                 </span>
               )}
               {unlockedCardsCount > 0 && (
@@ -902,7 +915,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 {activeAsset && !rendering ? (
                   <img
                     src={activeAsset.objectUrl}
-                    alt={`${result.nickname}の${cardTab === 'vs' ? '挑戦状VS勝敗カード' : cardTab === 'x' ? 'Z世代認定免許証' : 'ストーリー用9:16カード'}`}
+                    alt={`${cardTab === 'vs' ? '挑戦状VS勝敗カード' : cardTab === 'x' ? 'Z世代認定免許証' : 'ストーリー用9:16カード'}`}
+                    className="ph-no-capture"
                     style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
                   />
                 ) : (
@@ -1053,7 +1067,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             <span className="customizer-chip">
               🎴 {equippedCard ? `[${equippedCard.rarity}] ${equippedCard.item.name}` : 'トレカ未装着'}
             </span>
-            <span className="customizer-chip">🪪 {result.nickname}</span>
+            <span className="customizer-chip">🪪 <span data-clarity-mask="true">{result.nickname}</span></span>
           </div>
           <button
             type="button"
@@ -1403,7 +1417,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
       >
         {activeAsset && (
           <>
-            <img src={activeAsset.objectUrl} alt="拡大プレビュー" className="lightbox-img" />
+            <img src={activeAsset.objectUrl} alt="拡大プレビュー" className="lightbox-img ph-no-capture" />
             <div className="lightbox-bar">
               <button
                 type="button"

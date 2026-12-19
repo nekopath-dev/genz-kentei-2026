@@ -1,12 +1,12 @@
 /**
- * 行動計測モジュール（Google Analytics 4 / PostHog / Microsoft Clarity マルチ対応・完全無料構成）
+ * 行動計測モジュール（Google Analytics 4 / PostHog マルチ対応・完全無料構成）
  * - 環境変数を1つ設定するだけで自動起動（未設定時はローカルで安全にスキップ）：
  *   1) VITE_GA_ID       : Google Analytics 4 測定ID（例: G-XXXXXXXXXX）
  *   2) VITE_POSTHOG_KEY : PostHog Project API Key（例: phc_xxxx）※月100万イベント＆5,000録画＆ヒートマップ無料
  *      VITE_POSTHOG_HOST: 任意（デフォルト https://us.i.posthog.com、EU環境は https://eu.i.posthog.com）
- *   3) VITE_CLARITY_ID  : Microsoft Clarity Project ID（任意・後方互換）
+ * - Cloudflare Web Analytics は Cloudflare Pages ダッシュボード側で自動挿入されます
  * - SPAの画面別滞在時間・設問ごとの離脱地点・挑戦状URLコピー回数・各SNSシェア率・ガチャ＆カスタム行動を網羅計測
- * - プライバシー厳守：ニックネーム・本名・顔写真等の個人情報（PII）は一切送信しません
+ * - プライバシー厳守：挑戦状URLの ?ch= は初期化前にURLから除去し、ニックネーム・顔写真等はマスク/ブロック指定で送信しません
  */
 
 interface PostHogQueueClient {
@@ -20,7 +20,6 @@ interface PostHogQueueClient {
 
 declare global {
   interface Window {
-    clarity?: ((...args: unknown[]) => void) & { q?: unknown[][] };
     gtag?: (...args: unknown[]) => void;
     dataLayer?: unknown[];
     posthog?: PostHogQueueClient;
@@ -71,16 +70,11 @@ export function bucketPurity(purity: number): string {
   return '0-29';
 }
 
-/** セッション属性・スーパープロパティ登録（GA4 / PostHog / Clarity 横断） */
+/** セッション属性・スーパープロパティ登録（GA4 / PostHog 横断） */
 export function setAnalyticsTag(key: string, value: string | string[]) {
   if (typeof window === 'undefined') return;
   const serialized = Array.isArray(value) ? value.join(',') : String(value);
   recordDevLog('tag', key, serialized);
-  try {
-    window.clarity?.('set', key, value);
-  } catch {
-    // Ignore third-party script errors
-  }
   try {
     window.posthog?.register?.({ [key]: serialized });
   } catch {
@@ -88,7 +82,7 @@ export function setAnalyticsTag(key: string, value: string | string[]) {
   }
 }
 
-/** カスタムイベント送信（GA4 / PostHog / Clarity すべてへ同時送信） */
+/** カスタムイベント送信（GA4 / PostHog へ同時送信） */
 export function trackEvent(eventName: string, tags?: Record<string, string | number | boolean>) {
   if (typeof window === 'undefined') return;
   if (tags) {
@@ -98,11 +92,6 @@ export function trackEvent(eventName: string, tags?: Record<string, string | num
     }
   }
   recordDevLog('event', eventName);
-  try {
-    window.clarity?.('event', eventName);
-  } catch {
-    // Ignore
-  }
   try {
     window.gtag?.('event', eventName, tags ?? {});
   } catch {
@@ -130,23 +119,6 @@ function getSafeReferrerHost(): string {
   } catch {
     return 'direct';
   }
-}
-
-function injectClarityScript(projectId: string) {
-  if (typeof document === 'undefined' || !projectId) return;
-  if (document.getElementById('ms-clarity-script')) return;
-
-  window.clarity =
-    window.clarity ||
-    function (...args: unknown[]) {
-      (window.clarity!.q = window.clarity!.q || []).push(args);
-    };
-
-  const script = document.createElement('script');
-  script.id = 'ms-clarity-script';
-  script.async = true;
-  script.src = `https://www.clarity.ms/tag/${encodeURIComponent(projectId)}`;
-  document.head.appendChild(script);
 }
 
 function injectGaScript(gaId: string) {
@@ -202,6 +174,7 @@ function injectPostHogScript(apiKey: string, apiHost: string) {
     session_recording: {
       maskAllInputs: true,
       maskTextSelector: '[data-clarity-mask="true"]',
+      blockClass: 'ph-no-capture',
     },
   });
 
@@ -255,7 +228,6 @@ export function initAnalytics(opts: {
   initialized = true;
   sessionStartMs = Date.now();
 
-  const clarityId = (import.meta.env.VITE_CLARITY_ID ?? '').trim();
   const gaId = (import.meta.env.VITE_GA_ID ?? '').trim();
   const posthogKey = (import.meta.env.VITE_POSTHOG_KEY ?? '').trim();
   const posthogHost = (import.meta.env.VITE_POSTHOG_HOST ?? 'https://us.i.posthog.com').trim();
@@ -265,9 +237,6 @@ export function initAnalytics(opts: {
   }
   if (posthogKey) {
     injectPostHogScript(posthogKey, posthogHost);
-  }
-  if (clarityId) {
-    injectClarityScript(clarityId);
   }
 
   const entrySource = opts.hasChallengeParam ? 'challenge_url' : 'organic_or_sns';

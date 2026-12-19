@@ -14,6 +14,7 @@ interface ModalProps {
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const openModalStack: symbol[] = [];
 let activeScrollLockCount = 0;
 let savedScrollY = 0;
 let savedBodyStyles: {
@@ -89,9 +90,13 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
+    const modalId = Symbol('modal');
+    openModalStack.push(modalId);
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
@@ -109,9 +114,11 @@ export const Modal: React.FC<ModalProps> = ({
     }, 20);
 
     const onKeyDown = (e: KeyboardEvent) => {
+      // Only the topmost stacked modal responds to Escape / Tab
+      if (openModalStack[openModalStack.length - 1] !== modalId) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (e.key === 'Tab') {
@@ -144,6 +151,8 @@ export const Modal: React.FC<ModalProps> = ({
     lockBodyScroll();
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      const idx = openModalStack.lastIndexOf(modalId);
+      if (idx >= 0) openModalStack.splice(idx, 1);
       window.clearTimeout(focusTimer);
       unlockBodyScroll();
       window.removeEventListener('keydown', onKeyDown);
@@ -151,7 +160,7 @@ export const Modal: React.FC<ModalProps> = ({
         previousFocusRef.current.focus({ preventScroll: true });
       }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 

@@ -32,9 +32,9 @@ import { Modal } from './Modal';
 interface QuizViewProps {
   questions: QuizQuestion[];
   mode: 'standard' | 'hard' | 'daily' | 'survival' | 'news';
-  relaxedMode: boolean;
   timeAttack?: boolean;
   bestSurvivalStreak?: number;
+  dailyDateKey?: string;
   onProgressChange?: (inProgress: boolean) => void;
   onFinish: (records: AnswerRecord[], retiredEarly?: boolean) => void;
 }
@@ -59,9 +59,9 @@ const SURVIVAL_MAX_LIVES = 3;
 export const QuizView: React.FC<QuizViewProps> = ({
   questions,
   mode,
-  relaxedMode,
   timeAttack = false,
   bestSurvivalStreak = 0,
+  dailyDateKey,
   onProgressChange,
   onFinish,
 }) => {
@@ -85,6 +85,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const lockForIdxRef = useRef<number>(-1);
   const finishedRef = useRef(false);
   const deadlineRef = useRef<number | null>(null);
+  const pausedRemainingMsRef = useRef<number | null>(null);
   const lastWholeSecRef = useRef<number>(999);
   const feedbackRef = useRef<HTMLDivElement | null>(null);
   const nextCtaRef = useRef<HTMLDivElement | null>(null);
@@ -123,16 +124,25 @@ export const QuizView: React.FC<QuizViewProps> = ({
     }
   }, [mode, currentIdx, questions.length]);
 
-  const useRelaxedCopy = relaxedMode || skipSpeedTimer;
+  const useRelaxedCopy = skipSpeedTimer;
   const hasSpeedLimit = Boolean(q?.timeLimitSec && !useRelaxedCopy);
   const answered = selectedOrigIdx !== null || timedOut;
 
   useEffect(() => {
     if (!q || !hasSpeedLimit || !speedStarted || answered) return;
+    // リタイア確認モーダル表示中はタイマーを一時停止し、残り時間を保持する
+    if (retireModalOpen) {
+      if (deadlineRef.current !== null) {
+        pausedRemainingMsRef.current = Math.max(200, deadlineRef.current - performance.now());
+      }
+      return;
+    }
     const limit = q.timeLimitSec!;
-    deadlineRef.current = performance.now() + limit * 1000;
-    lastWholeSecRef.current = limit;
-    setTimeLeft(limit);
+    const resumeMs = pausedRemainingMsRef.current ?? limit * 1000;
+    pausedRemainingMsRef.current = null;
+    deadlineRef.current = performance.now() + resumeMs;
+    lastWholeSecRef.current = Math.ceil(resumeMs / 1000);
+    setTimeLeft(resumeMs / 1000);
 
     const interval = window.setInterval(() => {
       if (!deadlineRef.current) return;
@@ -171,7 +181,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     }, 60);
 
     return () => window.clearInterval(interval);
-  }, [q, hasSpeedLimit, speedStarted, answered, currentIdx, isSurvival]);
+  }, [q, hasSpeedLimit, speedStarted, answered, retireModalOpen, currentIdx, isSurvival, mode]);
 
   useEffect(() => {
     if (!answered) return;
@@ -296,6 +306,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     setTimeLeft(null);
     setAnsweredRemaining(null);
     deadlineRef.current = null;
+    pausedRemainingMsRef.current = null;
     setCurrentIdx((i) => i + 1);
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -312,18 +323,37 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const confirmRetireSurvival = useCallback(() => {
     if (!isSurvival || records.length === 0 || finishedRef.current) return;
     playTap();
+    const isActuallyRetired = lives > 0;
     trackEvent('survival_retire_early', { survival_retire_q: records.length, survival_lives_left: lives });
     setRetireModalOpen(false);
     finishedRef.current = true;
-    onFinish(records, true);
+    onFinish(records, isActuallyRetired);
   }, [isSurvival, records, onFinish, lives]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // 修飾キー併用（Ctrl/Cmd+C, Ctrl+A, Cmd+D等）やキー長押しリピートは無視
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const target = e.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return;
+      }
       // Do NOT fire quiz shortcuts while any confirmation / dialog modal is open!
       if (document.querySelector('[role="dialog"]')) return;
+
+      // ボタンやリンクにフォーカスがあるときの Enter / Space は要素本来の操作を優先
+      const activeEl = document.activeElement;
+      const isFocusedInteractive =
+        activeEl instanceof HTMLElement &&
+        Boolean(activeEl.closest('button, a, input, textarea, select, [role="button"], [role="link"]'));
+
       if (hasSpeedLimit && !speedStarted && (e.key === 'Enter' || e.key === ' ')) {
+        if (isFocusedInteractive) return;
         e.preventDefault();
         playTap();
         setSpeedStarted(true);
@@ -346,6 +376,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
           handleSelect(shuffledMap[currentIdx][idx].originalIndex);
         }
       } else if (e.key === 'Enter' || e.key === ' ') {
+        if (isFocusedInteractive) return;
         e.preventDefault();
         handleNext();
       }
@@ -375,12 +406,16 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const correctSoFar = records.filter((r) => r.isCorrect).length;
   const liveBest = Math.max(bestSurvivalStreak, correctSoFar);
   const survivalStageLabel =
-    currentIdx < 10 ? 'STAGE 1 SNS・スラング編' : currentIdx < 45 ? 'STAGE 2 推し・トレンド編' : 'STAGE 3 深層ミーム編';
+    q.mode === 'hard'
+      ? 'STAGE 3 深層ミーム・裏編'
+      : currentIdx < 15
+        ? 'STAGE 1 SNS・スラング編'
+        : 'STAGE 2 全ジャンル加速編';
   const modeHeaderLabel =
     mode === 'hard'
       ? '【裏】激ムズ検定'
       : mode === 'daily'
-        ? `今日の10問 (${getTodayDateKey().slice(5).replace('-', '/')})`
+        ? `今日の10問 (${(dailyDateKey ?? getTodayDateKey()).slice(5).replace('-', '/')})`
         : mode === 'survival'
           ? 'Z世代サバイバル'
           : mode === 'news'
@@ -621,9 +656,27 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 {isSurvival ? '早押しボス問題！' : 'ラスト1問・早押しボーナス！'}
               </h1>
               <p style={{ margin: '0 0 18px', fontSize: 13.5, lineHeight: 1.65, fontWeight: 700, color: '#D6EDE5' }}>
-                この最終問題だけ制限時間 <strong className="mono-font" style={{ color: '#FDE68A', fontSize: 16 }}>{q.timeLimitSec}秒</strong> の早押しを選べます！
-                <br />
-                素早く正解すると純度＋2%ボーナス。ゆっくり解くこともできます。
+                {isSurvival ? (
+                  <>
+                    10問ごとの早押しボス問題！制限時間{' '}
+                    <strong className="mono-font" style={{ color: '#FDE68A', fontSize: 16 }}>
+                      {q.timeLimitSec}秒
+                    </strong>{' '}
+                    以内に答えてライフを守ろう！
+                    <br />
+                    自信がない場合は、時間制限なしでじっくり解くこともできます。
+                  </>
+                ) : (
+                  <>
+                    この最終問題だけ制限時間{' '}
+                    <strong className="mono-font" style={{ color: '#FDE68A', fontSize: 16 }}>
+                      {q.timeLimitSec}秒
+                    </strong>{' '}
+                    の早押しを選べます！
+                    <br />
+                    素早く正解すると純度＋2%ボーナス。ゆっくり解くこともできます。
+                  </>
+                )}
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 340, margin: '0 auto' }}>
                 <button
@@ -694,8 +747,10 @@ export const QuizView: React.FC<QuizViewProps> = ({
                       {answered
                         ? timedOut
                           ? 'タイムアップ！'
-                          : isCorrectNow && (answeredRemaining ?? 0) >= 2.5
-                            ? '神速ボーナス +2% 獲得！'
+                          : isCorrectNow && !isSurvival && (answeredRemaining ?? 0) >= 2.5
+                            ? timeAttack
+                              ? '神速クリア！（ボーナス加算対象）'
+                              : '神速ボーナス +2% 獲得！'
                             : '早押し回答完了'
                         : '残り時間'}
                     </span>
@@ -723,7 +778,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
               <h1 style={{ margin: '0 0 6px', fontSize: 18.5, lineHeight: 1.5, fontWeight: 900 }}>
                 {displayPrompt}
               </h1>
-              {q.subPrompt && !relaxedMode && (
+              {q.subPrompt && !useRelaxedCopy && (
                 <p style={{ margin: '0 0 10px', fontSize: 12.5, fontWeight: 800, color: 'var(--pink-text)' }}>
                   {q.subPrompt}
                 </p>

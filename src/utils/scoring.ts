@@ -2,7 +2,7 @@ import { AXES, AxisKey } from '../data/rankings';
 import { getCorrectOptionIndex, getDailyIssueNumber, getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BehaviorAnswer } from '../data/behaviorQuestions';
 import { findArchetypeByCode, GenZArchetype, resolveArchetype } from '../data/archetypes';
-import { PlayMode } from './storage';
+import { PlayMode, truncateChars } from './storage';
 import { getSiteBaseUrl } from './siteUrl';
 
 export interface AnswerRecord {
@@ -384,8 +384,7 @@ export function evaluateQuiz(
   records: AnswerRecord[],
   mode: 'standard' | 'hard' | 'daily' | 'news',
   nickname: string,
-  behaviorAnswers: BehaviorAnswer[] = [],
-  options?: { isDailyPractice?: boolean; timeAttack?: boolean }
+  options?: { isDailyPractice?: boolean; timeAttack?: boolean; dailyDateKey?: string }
 ): DiagnosisResult {
   const totalCount = records.length;
   const scoreCount = records.filter((r) => r.isCorrect).length;
@@ -441,12 +440,22 @@ export function evaluateQuiz(
       axisGapSum[r.question.axis] += Math.abs(safeGap);
       patternSeed += (idx + 3) * 7;
       if (r.question.timeLimitSec && typeof r.timeRemaining === 'number') {
-        if (r.timeRemaining > maxSpeedRemaining) maxSpeedRemaining = r.timeRemaining;
-        if (r.timeRemaining >= 2.5) speedBonusPct += 2;
+        const isNativeSpeedQ = r.question.isNativeSpeed ?? !options?.timeAttack;
+        // 神速限定タイプ判定は「もともと早押し問題（最終ボス等）」のみ対象とする
+        if (isNativeSpeedQ && r.timeRemaining > maxSpeedRemaining) {
+          maxSpeedRemaining = r.timeRemaining;
+        }
+        if (options?.timeAttack) {
+          // タイムアタック時は素早い正解（残5秒以上）で+1%、合計最大+4%までに制限
+          if (r.timeRemaining >= 5.0) speedBonusPct += 1;
+        } else if (isNativeSpeedQ && r.timeRemaining >= 2.5) {
+          speedBonusPct += 2;
+        }
       }
     }
   });
 
+  speedBonusPct = Math.min(options?.timeAttack ? 4 : 2, speedBonusPct);
   const rawRatio = maxWeight > 0 ? earnedWeight / maxWeight : 0;
   const purity = Math.round(Math.min(100, Math.max(0, rawRatio * 100 + speedBonusPct)));
   const deviation = calcDeviation(purity);
@@ -460,41 +469,12 @@ export function evaluateQuiz(
 
   const profile = getRankProfile(purity, mode);
 
-  // 行動質問3問の回答から「行動スタイル(dopa/active/chill)」＆「好み界隈」を集計し、タイプ診断に反映！
-  let behaviorVibe: 'dopa' | 'active' | 'chill' | undefined;
-  const behaviorAxisScores: Record<AxisKey, number> = {
-    slang: 0,
-    tiktok: 0,
-    oshi: 0,
-    lifestyle: 0,
-    subculture: 0,
-  };
-  if (behaviorAnswers.length > 0) {
-    const vibeCount = { dopa: 0, active: 0, chill: 0 };
-    behaviorAnswers.forEach((b) => {
-      vibeCount[b.vibe] += 1;
-      if (b.axisBoost) behaviorAxisScores[b.axisBoost] += 42;
-    });
-    if (vibeCount.chill >= 2) behaviorVibe = 'chill';
-    else if (vibeCount.dopa >= 2) behaviorVibe = 'dopa';
-    else behaviorVibe = 'active';
-  }
-
-  const combinedAxisForType = {} as Record<AxisKey, number | null>;
-  for (const ax of AXES) {
-    const quizScore = axisScores[ax.key];
-    const bScore = behaviorAxisScores[ax.key];
-    combinedAxisForType[ax.key] =
-      quizScore === null && bScore === 0 ? null : (quizScore ?? 40) + bScore;
-  }
-
-  const topAxis = pickTopAxis(combinedAxisForType, axisGapSum, patternSeed);
+  const topAxis = pickTopAxis(axisScores, axisGapSum, patternSeed);
   const kaiwai = pickKaiwai(purity, scoreCount, topAxis);
   const archetype = resolveArchetype(purity, scoreCount, topAxis, patternSeed, {
     mode,
     totalCount,
     maxSpeedRemaining,
-    behaviorVibe,
     isDailyPractice: options?.isDailyPractice,
   });
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
@@ -540,7 +520,7 @@ export function evaluateQuiz(
 
   return {
     mode,
-    nickname: nickname.trim().slice(0, 14) || '名無しのZ民',
+    nickname: truncateChars(nickname.trim(), 14) || '名無しのZ民',
     purity,
     deviation,
     trendEraLabel,
@@ -550,7 +530,7 @@ export function evaluateQuiz(
     viralHook,
     highlightMissWord,
     isDailyPractice: options?.isDailyPractice,
-    dailyDateKey: mode === 'daily' ? getTodayDateKey() : undefined,
+    dailyDateKey: mode === 'daily' ? (options?.dailyDateKey ?? getTodayDateKey()) : undefined,
     timeAttack: options?.timeAttack,
     speedBonusPct,
     ...profile,
@@ -608,7 +588,8 @@ export function evaluateSurvival(
   records: AnswerRecord[],
   prevBestStreak: number,
   nickname: string,
-  retiredEarly = false
+  retiredEarly = false,
+  deckTotal?: number
 ): DiagnosisResult {
   const totalCount = records.length;
   const scoreCount = records.filter((r) => r.isCorrect).length;
@@ -705,9 +686,13 @@ export function evaluateSurvival(
   const misses = records.filter((r) => !r.isCorrect);
   const finalMiss = misses[misses.length - 1];
   const highlightMissWord = retiredEarly ? undefined : finalMiss?.question.trendName;
+  const clearedFullDeck =
+    !retiredEarly &&
+    ((typeof deckTotal === 'number' && deckTotal > 0 && totalCount >= deckTotal && misses.length < 3) ||
+      scoreCount >= 160);
   const viralHook =
-    scoreCount >= 190
-      ? `👑 サバイバル完全制覇達成！`
+    clearedFullDeck
+      ? `👑 サバイバル完全制覇達成！（${scoreCount}問突破）`
       : retiredEarly
         ? `🔥 ${scoreCount}問突破で記録確定！（最大${maxCombo}連続正解）`
         : scoreCount === 0
@@ -718,7 +703,7 @@ export function evaluateSurvival(
 
   return {
     mode: 'survival',
-    nickname: nickname.trim().slice(0, 14) || '名無しのZ民',
+    nickname: truncateChars(nickname.trim(), 14) || '名無しのZ民',
     purity,
     deviation,
     trendEraLabel,
@@ -787,7 +772,8 @@ export function refineResultWithBehavior(
   prev: DiagnosisResult,
   behaviorAnswers: BehaviorAnswer[]
 ): DiagnosisResult {
-  if (behaviorAnswers.length === 0) return prev;
+  // 限定タイプ（裏・サバイバル・今日の10問パーフェクト・神速早押し）は上書き保護
+  if (behaviorAnswers.length === 0 || prev.archetype.isLimited) return prev;
   const vibeCount = { dopa: 0, active: 0, chill: 0 };
   const behaviorAxisPoints: Record<AxisKey, number> = {
     slang: 0,
@@ -922,7 +908,7 @@ export function createProvisionalSampleResult(nickname = ''): DiagnosisResult {
   const profile = getRankProfile(76, 'standard');
   return {
     mode: 'standard',
-    nickname: nickname.trim().slice(0, 14) || '仮免許のZ民',
+    nickname: truncateChars(nickname.trim(), 14) || '仮免許のZ民',
     purity: 76,
     deviation: calcDeviation(76),
     trendEraLabel: '仮免許サンプル',
@@ -976,7 +962,7 @@ function computeChallengeSig(
 export function buildChallengeUrl(result: DiagnosisResult): string {
   const base = getSiteBaseUrl();
   const url = new URL(base.endsWith('/') ? base : `${base}/`);
-  const cleanName = result.nickname.slice(0, 14);
+  const cleanName = truncateChars(result.nickname.trim(), 14) || '名無しのZ民';
   const archCode = result.archetype?.code?.trim().toUpperCase() || undefined;
   url.searchParams.set('ch', cleanName);
   url.searchParams.set('p', String(result.purity));
@@ -1011,7 +997,7 @@ export function parseChallengeFromUrl(): ChallengeData | null {
     const pNum = Number(rawP);
     if (!Number.isFinite(pNum)) return null;
 
-    const cleanName = rawName.trim().slice(0, 14);
+    const cleanName = truncateChars(rawName.trim(), 14);
     const purity = Math.round(Math.min(100, Math.max(0, pNum)));
     const mode: PlayMode =
       rawM === 'hard' || rawM === 'daily' || rawM === 'survival' || rawM === 'news'
@@ -1025,7 +1011,7 @@ export function parseChallengeFromUrl(): ChallengeData | null {
     const cleanArch = rawT ? findArchetypeByCode(rawT)?.code : undefined;
     if (rawT && !cleanArch) return null;
 
-    // 簡易改ざん対策：署名キー(k)が一致しない手書き改ざんURLを弾く（旧v2 URLとも後方互換）
+    // 簡易チェックサム：URL途切れ・手入力ミスを検知（クライアント完結型のため暗号学的署名ではない／旧v2後方互換）
     const expectedSig = computeChallengeSig(cleanName, purity, mode, survivalStreak, cleanArch);
     if (!rawK || rawK !== expectedSig) {
       return null;

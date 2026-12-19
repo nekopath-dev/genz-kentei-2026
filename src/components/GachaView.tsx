@@ -63,7 +63,7 @@ interface GachaViewProps {
   challenge: ChallengeData | null;
   customAvatarUrl: string | null;
   avatarStyle: AvatarStyleMode;
-  onUpdateCollection: (next: CollectionState) => void;
+  onSyncCollectionState: (next: CollectionState) => void;
   onNicknameChange: (nextName: string) => void;
   onCustomAvatarChange: (nextDataUrl: string | null) => void;
   onAvatarStyleChange: (nextStyle: AvatarStyleMode) => void;
@@ -83,7 +83,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   challenge,
   customAvatarUrl,
   avatarStyle,
-  onUpdateCollection,
+  onSyncCollectionState,
   onNicknameChange,
   onCustomAvatarChange,
   onAvatarStyleChange,
@@ -188,22 +188,32 @@ export const GachaView: React.FC<GachaViewProps> = ({
     }
   };
 
-  const runPull = (count: number, costPts: number, isDailyFree: boolean, guaranteedNew = false) => {
+  const runPull = (kind: 'single' | 'multi5' | 'guaranteed') => {
     if (opening) return;
-    // Always read latest localStorage BEFORE checking cost/free pulls (prevents cross-tab & reload exploits!)
+    // コストと無料残数は画面表示値を使わず、必ず最新のlocalStorageから関数内で決定する
     const latest = readLatestCollection();
+    const latestOwned = new Set(latest.ownedIds);
+    const count = kind === 'multi5' ? 5 : 1;
+    const guaranteedNew = kind === 'guaranteed';
+
+    if (guaranteedNew && latestOwned.size >= TREND_CARDS.length) {
+      onSyncCollectionState(latest);
+      onToast('全30種類コンプリート済です！');
+      return;
+    }
+
     const latestFreeLeft = getRemainingFreePulls(latest);
-    const effectiveFree = isDailyFree && latestFreeLeft > 0;
-    const effectiveCost = effectiveFree ? 0 : costPts;
+    const effectiveFree = kind === 'single' && latestFreeLeft > 0;
+    const effectiveCost =
+      kind === 'multi5' ? 50 : kind === 'guaranteed' ? 80 : effectiveFree ? 0 : 15;
 
     if (!effectiveFree && latest.zPoints < effectiveCost) {
-      onUpdateCollection(latest);
+      onSyncCollectionState(latest);
       onToast('Z-PTが足りません！検定クリアや毎日のログボで貯めよう！');
       return;
     }
 
     playTap();
-    const latestOwned = new Set(latest.ownedIds);
     const wasAlreadyComplete = latestOwned.size >= TREND_CARDS.length;
     const cards = drawRandomCards(count, {
       guaranteedNewFrom: guaranteedNew ? latestOwned : undefined,
@@ -266,7 +276,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
     });
 
     const reveal = () => {
-      onUpdateCollection(committedState);
+      // 演出中に別タブで更新されていても巻き戻らないよう、再保存せず最新stateのみ同期する
+      onSyncCollectionState(readLatestCollection());
       setPulled(detailed);
       setOpening(false);
       setCutinPhase('none');
@@ -315,8 +326,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
       return;
     }
 
-    // Update header Z-PT immediately so state matches committed localStorage right away
-    onUpdateCollection(committedState);
+    // Update header Z-PT state immediately (already persisted atomically above; do NOT double-write)
+    onSyncCollectionState(committedState);
     setOpening(true);
     setPackGlow(highest);
     playScanBeep(0);
@@ -375,7 +386,6 @@ export const GachaView: React.FC<GachaViewProps> = ({
   };
 
   const glowMeta = packGlow ? RARITY_META[packGlow] : null;
-  const singleCost = freeLeft > 0 ? 0 : 15;
 
   return (
     <div className={`pop-in ${subTab === 'shop' ? 'gacha-customizer-wide' : 'gacha-layout'}`}>
@@ -529,7 +539,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               <button
                 type="button"
                 className={`gacha-pack ${opening ? 'ripping' : ''} ${packGlow === 'LR' ? 'pack-lr' : packGlow === 'UR' ? 'pack-ur' : ''}`}
-                onClick={() => runPull(1, singleCost, freeLeft > 0, false)}
+                onClick={() => runPull('single')}
                 disabled={opening}
                 aria-label="パックをタップして1回ガチャを引く"
                 style={
@@ -742,7 +752,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             type="button"
             className="neo-btn"
             disabled={opening}
-            onClick={() => runPull(1, singleCost, freeLeft > 0, false)}
+            onClick={() => runPull('single')}
           >
             <Sparkle size={19} aria-hidden="true" />
             <span>
@@ -762,7 +772,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               className="neo-btn neo-btn-yellow neo-btn-sm"
               style={{ flexDirection: 'column', gap: 1, padding: '8px 10px', lineHeight: 1.25 }}
               disabled={opening}
-              onClick={() => runPull(5, 50, false, false)}
+              onClick={() => runPull('multi5')}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Lightning size={15} aria-hidden="true" />
@@ -776,7 +786,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               className="neo-btn neo-btn-pink neo-btn-sm"
               style={{ flexDirection: 'column', gap: 1, padding: '8px 10px', lineHeight: 1.25 }}
               disabled={opening || allCollected}
-              onClick={() => runPull(1, 80, false, true)}
+              onClick={() => runPull('guaranteed')}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Star size={14} aria-hidden="true" />
@@ -938,6 +948,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
               <img
                 src={licensePreview.objectUrl}
                 alt={isProvisional ? '仮免許証デコプレビュー' : '免許証デコプレビュー'}
+                className="ph-no-capture"
                 style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
               />
             ) : (
