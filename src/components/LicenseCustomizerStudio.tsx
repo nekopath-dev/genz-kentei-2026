@@ -308,6 +308,9 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   };
 
   const activeAsset = aspect === 'x' ? licenseAsset : storyAsset;
+  const canNativeFileShare =
+    typeof navigator !== 'undefined' &&
+    Boolean(activeAsset && navigator.canShare?.({ files: [activeAsset.file] }));
 
   const handleDownload = () => {
     playTap();
@@ -379,7 +382,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     trackEvent('customizer_share_line', { share_archetype: previewResult.archetype.code });
     const text = buildShareText(previewResult, challenge);
     window.open(
-      `https://social-plugins.line.me/lineit/share?text=${encodeURIComponent(text)}`,
+      `https://line.me/R/share?text=${encodeURIComponent(text)}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -597,7 +600,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     onClick={handleShareOtherSns}
                   >
                     <Export size={15} aria-hidden="true" />
-                    <span>他SNSへ共有</span>
+                    <span>{canNativeFileShare ? '画像つきシェア' : '保存＋文面コピー'}</span>
                   </button>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
@@ -608,7 +611,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     onClick={handleShareX}
                   >
                     <ShareNetwork size={14} aria-hidden="true" />
-                    <span>𝕏 ポスト</span>
+                    <span>𝕏（文面）</span>
                   </button>
                   <button
                     type="button"
@@ -617,7 +620,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     onClick={handleShareLine}
                   >
                     <ChatCircleDots size={14} color="#06C755" aria-hidden="true" />
-                    <span>LINE</span>
+                    <span>LINE（文面）</span>
                   </button>
                   <button
                     type="button"
@@ -628,6 +631,11 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     <Copy size={14} aria-hidden="true" />
                     <span>文面コピー</span>
                   </button>
+                </div>
+                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.4 }}>
+                  {canNativeFileShare
+                    ? '※カスタム画像ごとLINE・𝕏・インスタへ送るには「画像つきシェア」を使ってください'
+                    : '※𝕏・LINEボタンは文面＋URLのみ送信します。カスタム画像は「PNGを保存」して添付してください'}
                 </div>
               </div>
             )}
@@ -1063,7 +1071,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 onClick={handleShareOtherSns}
               >
                 <Export size={15} aria-hidden="true" />
-                <span>他SNSへ共有</span>
+                <span>{canNativeFileShare ? '画像つきシェア' : '保存＋文面コピー'}</span>
               </button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
@@ -1074,7 +1082,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 onClick={handleShareX}
               >
                 <ShareNetwork size={14} aria-hidden="true" />
-                <span>𝕏 ポスト</span>
+                <span>𝕏（文面）</span>
               </button>
               <button
                 type="button"
@@ -1083,7 +1091,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 onClick={handleShareLine}
               >
                 <ChatCircleDots size={14} color="#06C755" aria-hidden="true" />
-                <span>LINE</span>
+                <span>LINE（文面）</span>
               </button>
               <button
                 type="button"
@@ -1094,6 +1102,11 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 <Copy size={14} aria-hidden="true" />
                 <span>文面コピー</span>
               </button>
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.4 }}>
+              {canNativeFileShare
+                ? '※カスタム画像ごとLINE・𝕏・インスタへ送るには「画像つきシェア」を使ってください'
+                : '※𝕏・LINEボタンは文面＋URLのみ送信します。カスタム画像は「PNGを保存」して添付してください'}
             </div>
           </div>
         )}

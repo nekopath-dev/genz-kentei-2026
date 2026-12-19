@@ -385,7 +385,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
       share_archetype: result.archetype.code,
     });
     window.open(
-      `https://social-plugins.line.me/lineit/share?text=${encodeURIComponent(currentXText)}`,
+      `https://line.me/R/share?text=${encodeURIComponent(currentXText)}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -935,29 +935,28 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </button>
           </div>
 
-          {/* SINGLE UNMISTAKABLE HERO SHARE BUTTON + CLEAN SECONDARY ROW */}
+          {/* SINGLE UNMISTAKABLE HERO SHARE BUTTON + CLEAR IMAGE-VS-TEXT DISTINCTION */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-            {cardTab === 'story' ? (
-              canNativeFileShare ? (
-                <button type="button" className="neo-btn" onClick={handleNativeShareImage}>
-                  <ShareNetwork size={19} aria-hidden="true" />
-                  <span>9:16画像をストーリーへシェア</span>
-                </button>
-              ) : (
-                <button type="button" className="neo-btn" onClick={() => handleDownload('story')}>
-                  <DownloadSimple size={19} aria-hidden="true" />
-                  <span>ストーリー用9:16画像を保存（PNG）</span>
-                </button>
-              )
-            ) : cardTab === 'vs' && canNativeFileShare ? (
+            {canNativeFileShare ? (
               <button type="button" className="neo-btn" onClick={handleNativeShareImage}>
                 <Export size={19} aria-hidden="true" />
-                <span>VS勝敗カードを友達へ送る</span>
+                <span>
+                  {cardTab === 'story'
+                    ? '9:16画像をストーリーへシェア'
+                    : cardTab === 'vs'
+                      ? 'VS勝敗カードを画像つきで送る'
+                      : '画像つきでシェア（𝕏・LINE・インスタ等）'}
+                </span>
+              </button>
+            ) : cardTab === 'story' ? (
+              <button type="button" className="neo-btn" onClick={() => handleDownload('story')}>
+                <DownloadSimple size={19} aria-hidden="true" />
+                <span>ストーリー用9:16画像を保存（PNG）</span>
               </button>
             ) : (
               <button type="button" className="neo-btn" onClick={handleShareX}>
                 <ShareNetwork size={19} aria-hidden="true" />
-                <span>{cardTab === 'vs' ? '𝕏 で勝敗結果をシェアする' : '𝕏 で結果をシェアする'}</span>
+                <span>{cardTab === 'vs' ? '𝕏 で勝敗をシェア（文面＋URL）' : '𝕏 で結果をシェア（文面＋URL）'}</span>
                 <ArrowSquareOut size={15} aria-hidden="true" />
               </button>
             )}
@@ -986,24 +985,33 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </button>
             </div>
 
-            {/* Multi-Platform Utility Row (他SNSへ画像+文面 / LINE / 挑戦状URL / 文面コピー) */}
+            {/* Utility Row: Clear separation of text-only X/LINE vs Save+Copy */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-              <button
-                type="button"
-                className="share-circle-btn"
-                disabled={!activeAsset}
-                onClick={handleNativeShareImage}
-              >
-                <span className="share-circle-dot" style={{ background: '#4ADEAA', color: '#121A18' }}>
-                  <Export size={15} aria-hidden="true" />
-                </span>
-                <span>他SNSへ</span>
-              </button>
+              {canNativeFileShare ? (
+                <button type="button" className="share-circle-btn" onClick={handleShareX}>
+                  <span className="share-circle-dot" style={{ background: '#121A18', color: '#FFFFFF' }}>
+                    <ShareNetwork size={15} aria-hidden="true" />
+                  </span>
+                  <span>𝕏(文面)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="share-circle-btn"
+                  disabled={!activeAsset}
+                  onClick={handleNativeShareImage}
+                >
+                  <span className="share-circle-dot" style={{ background: '#4ADEAA', color: '#121A18' }}>
+                    <Export size={15} aria-hidden="true" />
+                  </span>
+                  <span>保存+コピー</span>
+                </button>
+              )}
               <button type="button" className="share-circle-btn" onClick={handleShareLine}>
                 <span className="share-circle-dot" style={{ background: '#06C755', color: '#FFFFFF' }}>
                   <ChatCircleDots size={15} aria-hidden="true" />
                 </span>
-                <span>LINE</span>
+                <span>LINE(文面)</span>
               </button>
               <button type="button" className="share-circle-btn" onClick={handleCopyChallengeUrl}>
                 <span className="share-circle-dot" style={{ background: '#FDE68A', color: '#121A18' }}>
@@ -1017,6 +1025,12 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 </span>
                 <span>文面コピー</span>
               </button>
+            </div>
+
+            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.45 }}>
+              {canNativeFileShare
+                ? '※𝕏・LINEボタンは文面＋URLのみ送信。カード画像ごと送るには上の「画像つきでシェア」を使ってください'
+                : '※𝕏・LINEボタンは文面＋URLのみ送信します。カード画像を載せるには「PNGを保存」して添付してください'}
             </div>
           </div>
         </section>
