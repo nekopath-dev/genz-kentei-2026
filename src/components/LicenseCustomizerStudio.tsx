@@ -33,7 +33,6 @@ import {
 } from '../data/licenseThemes';
 import { compressAvatarFile } from '../utils/avatarHelper';
 import {
-  buildChallengeUrl,
   buildShareText,
   buildStoryCaption,
   ChallengeData,
@@ -331,9 +330,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     playTap();
     trackEvent('customizer_share_x', { share_archetype: previewResult.archetype.code, share_aspect: aspect });
     const text = buildShareText(previewResult, challenge);
-    const url = buildChallengeUrl(previewResult);
     window.open(
-      `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+      `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -346,7 +344,6 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
       aspect === 'x'
         ? buildShareText(previewResult, challenge)
         : buildStoryCaption(previewResult);
-    const url = buildChallengeUrl(previewResult);
     trackEvent('customizer_share_native', {
       share_archetype: previewResult.archetype.code,
       share_aspect: aspect,
@@ -355,8 +352,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
       try {
         const payload: ShareData =
           navigator.canShare?.({ files: [activeAsset.file] })
-            ? { title: 'Z世代検定 2026', text, url, files: [activeAsset.file] }
-            : { title: 'Z世代検定 2026', text, url };
+            ? { title: 'Z世代検定 2026', text, files: [activeAsset.file] }
+            : { title: 'Z世代検定 2026', text };
         await navigator.share(payload);
         return;
       } catch (err) {
@@ -369,7 +366,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     document.body.appendChild(a);
     a.click();
     a.remove();
-    const copied = await copyTextSafely(`${text}\n${url}`);
+    const copied = await copyTextSafely(text);
     onToast(
       copied
         ? '画像を保存＋文面をコピーしました！インスタ・Threads・LINE等に貼れます'
@@ -381,9 +378,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     playTap();
     trackEvent('customizer_share_line', { share_archetype: previewResult.archetype.code });
     const text = buildShareText(previewResult, challenge);
-    const url = buildChallengeUrl(previewResult);
     window.open(
-      `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+      `https://social-plugins.line.me/lineit/share?text=${encodeURIComponent(text)}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -395,8 +391,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
       aspect === 'x'
         ? buildShareText(previewResult, challenge)
         : buildStoryCaption(previewResult);
-    const url = buildChallengeUrl(previewResult);
-    const ok = await copyTextSafely(`${text}\n${url}`);
+    const ok = await copyTextSafely(text);
     if (ok) {
       trackEvent('customizer_copy_text', { share_aspect: aspect });
     }

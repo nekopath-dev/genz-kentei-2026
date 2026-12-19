@@ -123,15 +123,17 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
   const handleShareCardX = (card: TrendCard) => {
     playTap();
+    const url = getSiteBaseUrl();
     const text = [
       `【Z世代トレンド図鑑2026】`,
       `${card.emoji} [${card.rarity}] ${card.item.name}（${card.rankDisplay}）コレクション中！`,
-      `図鑑コンプ ${completePct}%（${ownedSet.size}/${TREND_CARDS.length}）`,
+      `トレカ図鑑コンプ ${completePct}%（${ownedSet.size}/${TREND_CARDS.length}）👇`,
+      url,
+      '',
       `#Z世代検定2026`,
     ].join('\n');
-    const url = getSiteBaseUrl();
     window.open(
-      `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+      `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`,
       '_blank',
       'noopener,noreferrer'
     );

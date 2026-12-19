@@ -94,13 +94,15 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
 
   if (!open || typeof document === 'undefined') return null;
 
+  const shareUrl = getSiteBaseUrl();
   const shareText = [
     `👑 Z世代検定2026のトレカ図鑑、全30種類コンプリートして隠し演出＆限定称号【2026トレンド完全制覇者】を解放した！！`,
     `累計${totalPulls}回開封で完全制覇達成🔥 みんなは何種類集まった？👇`,
+    shareUrl,
+    '',
     `#Z世代検定2026`,
   ].join('\n');
 
-  const shareUrl = getSiteBaseUrl();
   const canFileShare = Boolean(asset && navigator.canShare?.({ files: [asset.file] }));
 
   const handleDownload = () => {
@@ -118,7 +120,7 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
   const handleShareX = () => {
     playTap();
     window.open(
-      `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`,
+      `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -131,7 +133,6 @@ export const CompleteCelebrationModal: React.FC<CompleteCelebrationModalProps> =
       await navigator.share({
         title: 'Z世代検定2026 全30種完全制覇！',
         text: shareText,
-        url: shareUrl,
         files: [asset.file],
       });
     } catch (err) {

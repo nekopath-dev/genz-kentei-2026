@@ -326,7 +326,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
     playTap();
     if (!activeAsset) return;
     const shareText = cardTab === 'story' ? currentStoryCaption : currentXText;
-    const shareUrl = buildChallengeUrl(result);
     trackEvent(
       cardTab === 'vs'
         ? 'share_native_vs'
@@ -343,8 +342,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
       try {
         const payload: ShareData =
           navigator.canShare?.({ files: [activeAsset.file] })
-            ? { title: 'Z世代検定 2026', text: shareText, url: shareUrl, files: [activeAsset.file] }
-            : { title: 'Z世代検定 2026', text: shareText, url: shareUrl };
+            ? { title: 'Z世代検定 2026', text: shareText, files: [activeAsset.file] }
+            : { title: 'Z世代検定 2026', text: shareText };
         await navigator.share(payload);
         return;
       } catch (err) {
@@ -358,7 +357,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
     document.body.appendChild(a);
     a.click();
     a.remove();
-    const copied = await copyTextSafely(`${shareText}\n${shareUrl}`);
+    const copied = await copyTextSafely(shareText);
     onToast(
       copied
         ? '画像を保存＋文面をコピーしました！お好みのSNSにそのまま貼れます'
@@ -372,9 +371,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
       share_mode: result.mode,
       share_archetype: result.archetype.code,
     });
-    const url = buildChallengeUrl(result);
     window.open(
-      `https://x.com/intent/tweet?text=${encodeURIComponent(currentXText)}&url=${encodeURIComponent(url)}`,
+      `https://x.com/intent/tweet?text=${encodeURIComponent(currentXText)}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -386,9 +384,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
       share_mode: result.mode,
       share_archetype: result.archetype.code,
     });
-    const url = buildChallengeUrl(result);
     window.open(
-      `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(currentXText)}`,
+      `https://social-plugins.line.me/lineit/share?text=${encodeURIComponent(currentXText)}`,
       '_blank',
       'noopener,noreferrer'
     );
@@ -408,8 +405,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const handleCopyShareText = async () => {
     playTap();
-    const url = buildChallengeUrl(result);
-    const body = cardTab === 'story' ? `${currentStoryCaption}\n${url}` : `${currentXText}\n${url}`;
+    const body = cardTab === 'story' ? currentStoryCaption : currentXText;
     const ok = await copyTextSafely(body);
     if (ok) {
       trackEvent('share_text_copy', { share_card_tab: cardTab });

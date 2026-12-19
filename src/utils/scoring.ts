@@ -1057,87 +1057,93 @@ export function buildShareText(
   const fallbackMiss = result.receiptItems.find((r) => !r.hit)?.label.replace(/^(Q\d+|#\d+)\s+/, '') ?? null;
   const missedWord = result.highlightMissWord ?? fallbackMiss;
   const typeLabel = `【${result.archetype.name}】`;
+  const shareUrl = buildChallengeUrl(result);
+  const formatPost = (lines: string[]) => [...lines, shareUrl, '', '#Z世代検定2026'].join('\n');
 
   // 1. 友達の挑戦状URLから同モードで遊んだ場合のバトル返信文面
   if (challenge && challenge.mode === result.mode) {
     if (result.mode === 'survival' && typeof challenge.survivalStreak === 'number') {
       const my = result.survivalStreak ?? result.scoreCount;
       const diff = my - challenge.survivalStreak;
-      const vsLine =
-        diff > 0
-          ? `${challenge.name}の${challenge.survivalStreak}問記録、${my}問突破で更新した🔥`
-          : diff === 0
-            ? `${challenge.name}と${my}問突破でまさかの同点！`
-            : `${challenge.name}の${challenge.survivalStreak}問に届かず${my}問で終了…`;
-      return [
-        vsLine,
-        `タイプは${typeLabel}だった。次は誰が超えられる？👇`,
-        `#Z世代検定2026`,
-      ].join('\n');
+      if (diff > 0) {
+        return formatPost([
+          `${challenge.name}の${challenge.survivalStreak}問記録、${my}問突破で更新した🔥`,
+          `タイプは${typeLabel}だった。次は誰が超えられる？👇`,
+        ]);
+      }
+      if (diff === 0) {
+        return formatPost([
+          `${challenge.name}と${my}問突破でまさかの同点（${typeLabel}）⚡`,
+          `誰かこの記録超えてみて👇`,
+        ]);
+      }
+      return formatPost([
+        `${challenge.name}の${challenge.survivalStreak}問に届かず${my}問で終了…タイプは${typeLabel}だった`,
+        `悔しいけどみんなは何問いける？👇`,
+      ]);
     }
 
     const diff = result.purity - challenge.purity;
-    const vsLine =
-      diff > 0
-        ? `${challenge.name}(${challenge.purity}%)からの挑戦状、純度${result.purity}%で勝利して${typeLabel}だった🔥`
-        : diff === 0
-          ? `${challenge.name}(${challenge.purity}%)と純度${result.purity}%で完全ドロー（${typeLabel}）`
-          : `${challenge.name}(${challenge.purity}%)に届かず純度${result.purity}%…${typeLabel}だった`;
-    return [
-      vsLine,
-      `次は誰が受けて立つ？👇`,
-      `#Z世代検定2026`,
-    ].join('\n');
+    if (diff > 0) {
+      return formatPost([
+        `${challenge.name}(${challenge.purity}%)からの挑戦状、純度${result.purity}%で勝利して${typeLabel}だった🔥`,
+        `次は誰が受けて立つ？👇`,
+      ]);
+    }
+    if (diff === 0) {
+      return formatPost([
+        `${challenge.name}(${challenge.purity}%)と純度${result.purity}%でまさかの完全ドロー（${typeLabel}）⚡`,
+        `誰かこの記録超えてみて👇`,
+      ]);
+    }
+    return formatPost([
+      `${challenge.name}(${challenge.purity}%)に届かず純度${result.purity}%…タイプは${typeLabel}だった`,
+      `悔しいけどみんなは何%いける？👇`,
+    ]);
   }
 
   // 2. エンドレスサバイバル専用
   if (result.mode === 'survival') {
     const cleared = result.survivalStreak ?? result.scoreCount;
     if (cleared >= 30) {
-      return [
+      return formatPost([
         `Z世代サバイバル（ライフ3）で【${cleared}問突破】して${typeLabel}認定された👑`,
         `誰かこの記録超えてみて👇`,
-        `#Z世代検定2026`,
-      ].join('\n');
+      ]);
     }
     if (result.retiredEarly) {
-      return [
+      return formatPost([
         `Z世代サバイバル、${cleared}問突破で記録確定！タイプは${typeLabel}だった🪪`,
         `みんなは何問までいける？👇`,
-        `#Z世代検定2026`,
-      ].join('\n');
+      ]);
     }
     if (cleared === 0) {
-      return [
+      return formatPost([
         `Z世代サバイバル挑んだら${missedWord ? `「${missedWord}」などで` : ''}まさかの【0問】だった😇`,
         `逆にみんな何問いけるか試してみて👇`,
-        `#Z世代検定2026`,
-      ].join('\n');
+      ]);
     }
     const cause = missedWord ? `「${missedWord}」でライフ0になり` : '';
-    return [
-      `Z世代サバイバル（ライフ3）、${cause}【${cleared}問突破】で終了！`,
+    return formatPost([
+      `Z世代サバイバル、${cause}【${cleared}問突破】で終了！`,
       `タイプは${typeLabel}だった。みんな何問まで耐えられる？👇`,
-      `#Z世代検定2026`,
-    ].join('\n');
+    ]);
   }
 
-  // 3. 今日の10問（Wordle式絵文字グリッドシェア！）
+  // 3. 今日の10問（日替わり共通問題・絵文字グリッドなし）
   if (result.mode === 'daily') {
     const dk = result.dailyDateKey ?? getTodayDateKey();
     const issueNo = getDailyIssueNumber(dk);
     const md = dk.slice(5).replace('-', '/');
-    const squares = result.receiptItems.map((it) => (it.hit ? '🟩' : '⬛'));
-    const row1 = squares.slice(0, 5).join('');
-    const row2 = squares.slice(5, 10).join('');
-    const practiceTag = result.isDailyPractice ? '（練習）' : '';
-    return [
-      `#Z世代検定2026 今日の10問 ${md} No.${issueNo} ${result.scoreCount}/${result.totalCount}${practiceTag}`,
-      `${row1}`,
-      `${row2}`,
-      `タイプ：${typeLabel}（純度${result.purity}%）`,
-      `みんなのグリッドは？👇`,
-    ].join('\n');
+    const practiceTag = result.isDailyPractice ? '・練習' : '';
+    const dailyTail =
+      result.scoreCount === result.totalCount
+        ? `全問正解で${typeLabel}だった！同じ全問正解だせる人いる？👇`
+        : `タイプは${typeLabel}だった。今日のみんなは何点？👇`;
+    return formatPost([
+      `Z世代検定2026「今日の10問」${md} No.${issueNo}（${result.scoreCount}/${result.totalCount}問正解・純度${result.purity}%${practiceTag}）`,
+      dailyTail,
+    ]);
   }
 
   // 4. 通常10問 ／ 裏・激ムズ ／ 2026ニュース
@@ -1151,43 +1157,40 @@ export function buildShareText(
           : 'Z世代検定2026';
 
   if (result.scoreCount === result.totalCount) {
-    return [
+    return formatPost([
       `${modeName}、全問正解で${typeLabel}だった（純度${result.purity}%）`,
-      `スマホ見すぎ説あるけどこれ超えられる人いる？👇`,
-      `#Z世代検定2026`,
-    ].join('\n');
+      `スマホ見すぎ説あるけど、同じ全問正解だせる人いる？👇`,
+    ]);
   }
 
   if (result.scoreCount === 0) {
-    return [
+    return formatPost([
       `${modeName}、1問も分からず純度0%で${typeLabel}だった🌿`,
-      `普通にむずいんだけどみんな何%？👇`,
-      `#Z世代検定2026`,
-    ].join('\n');
+      `普通にむずいんだけどみんな何%いくの？👇`,
+    ]);
   }
 
   if (result.passed) {
     const missNote = missedWord
-      ? `「${missedWord}」が分からんくて悔しい`
+      ? `「${missedWord}」だけ分からんくて悔しい`
       : `思ったより現役だった`;
-    return [
+    return formatPost([
       `${modeName}やったら${typeLabel}だった（純度${result.purity}%・${result.scoreCount}/${result.totalCount}問正解）`,
       `${missNote}。みんな何タイプ？👇`,
-      `#Z世代検定2026`,
-    ].join('\n');
+    ]);
   }
 
-  const missCause = missedWord ? `「${missedWord}」が分からず` : '';
-  return [
-    `${modeName}、${missCause}純度${result.purity}%で${typeLabel}だった🪪`,
-    `普通にむずいんだけどみんな何%？👇`,
-    `#Z世代検定2026`,
-  ].join('\n');
+  const missLead = missedWord ? `「${missedWord}」とか普通にむずいんだけど` : `普通にむずいんだけど`;
+  return formatPost([
+    `${modeName}、純度${result.purity}%で${typeLabel}だった🪪`,
+    `${missLead}みんな何%？👇`,
+  ]);
 }
 
 export function buildStoryCaption(result: DiagnosisResult): string {
   const fallbackMiss = result.receiptItems.find((r) => !r.hit)?.label.replace(/^(Q\d+|#\d+)\s+/, '') ?? null;
   const missedWord = result.highlightMissWord ?? fallbackMiss;
+  const shareUrl = buildChallengeUrl(result);
 
   if (result.mode === 'survival') {
     const cleared = result.survivalStreak ?? result.scoreCount;
@@ -1196,13 +1199,29 @@ export function buildStoryCaption(result: DiagnosisResult): string {
       : missedWord
         ? `「${missedWord}」でライフ0になった…みんな何問いける？`
         : `ライフ3サバイバルで${cleared}問突破🔥 超えてみて！`;
-    return `Z世代サバイバルやったら【${cleared}問突破】で【${result.archetype.name}】だった🪪\n${hook}\nリンクから挑戦できるよ👇 #Z世代検定2026`;
+    return [
+      `Z世代サバイバルやったら【${cleared}問突破】で【${result.archetype.name}】だった🪪`,
+      hook,
+      `ここから挑戦できるよ👇`,
+      shareUrl,
+      '',
+      '#Z世代検定2026',
+    ].join('\n');
   }
 
   const hook = missedWord
     ? `「${missedWord}」分からんかった…みんな何タイプ？`
-    : result.passed
-      ? `純度${result.purity}%だった！みんなもやってみて`
-      : `伸びしろ多めだった🌿 みんな何%？`;
-  return `Z世代検定2026やったら【${result.archetype.name}】だった🪪\n${hook}\nリンクから1分で診断できるよ👇 #Z世代検定2026`;
+    : result.scoreCount === result.totalCount
+      ? `まさかの全問正解（純度${result.purity}%）だった！並べる人いる？`
+      : result.passed
+        ? `純度${result.purity}%だった！みんなもやってみて`
+        : `伸びしろ多めだった🌿 みんな何%？`;
+  return [
+    `Z世代検定2026やったら【${result.archetype.name}】だった🪪`,
+    hook,
+    `ここから1分で診断できるよ👇`,
+    shareUrl,
+    '',
+    '#Z世代検定2026',
+  ].join('\n');
 }

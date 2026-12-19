@@ -26,6 +26,7 @@ import {
 } from '../data/cards';
 import { getLicenseTheme, LicenseStampId, LicenseThemeId } from '../data/licenseThemes';
 import { getTodayDateKey } from '../data/questions';
+import { getSiteBaseUrl } from '../utils/siteUrl';
 import {
   AvatarStyleMode,
   CollectionState,
@@ -357,15 +358,17 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const handleShareCardX = (card: TrendCard) => {
     playTap();
     trackEvent('gacha_card_share_x', { card_rarity: card.rarity, card_no: card.cardNo });
+    const url = getSiteBaseUrl();
     const text = [
       `【Z世代トレンドガチャ2026】`,
       `${card.emoji} [${card.rarity}] ${card.item.name}（${card.rankDisplay}）を引き当てた！`,
-      `図鑑コンプ ${ownedSet.size}/${TREND_CARDS.length}種`,
+      `トレカ図鑑 ${ownedSet.size}/${TREND_CARDS.length}種 👇`,
+      url,
+      '',
       `#Z世代検定2026`,
     ].join('\n');
-    const url = window.location.origin + window.location.pathname;
     window.open(
-      `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+      `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`,
       '_blank',
       'noopener,noreferrer'
     );
