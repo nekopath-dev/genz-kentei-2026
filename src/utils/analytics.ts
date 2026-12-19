@@ -153,8 +153,10 @@ function injectGaScript(gaId: string) {
   if (typeof document === 'undefined' || !gaId) return;
   if (document.getElementById('ga4-script')) return;
   window.dataLayer = window.dataLayer || [];
-  window.gtag = function (...args: unknown[]) {
-    window.dataLayer!.push(args);
+  // IMPORTANT: Google gtag.js ONLY processes `arguments` objects (IArguments), NOT plain Arrays!
+  window.gtag = function () {
+    // eslint-disable-next-line prefer-rest-params
+    window.dataLayer!.push(arguments);
   };
   window.gtag('js', new Date());
   window.gtag('config', gaId, { send_page_view: false });
@@ -330,6 +332,7 @@ export function trackScreenView(next: AnalyticsScreen) {
   try {
     window.gtag?.('event', 'page_view', {
       page_path: `/${next}`,
+      page_location: `${window.location.origin}/#${next}`,
       page_title: document.title,
     });
   } catch {
