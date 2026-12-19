@@ -25,6 +25,7 @@ import {
 } from './data/questions';
 import { BehaviorAnswer } from './data/behaviorQuestions';
 import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
+import { getLicenseTheme, LicenseThemeId } from './data/licenseThemes';
 import {
   AnswerRecord,
   ChallengeData,
@@ -98,6 +99,7 @@ export const App: React.FC = () => {
   });
   const [selectedHomeMode, setSelectedHomeMode] = useState<PlayMode>('standard');
   const [quizMode, setQuizMode] = useState<PlayMode>('standard');
+  const [timeAttack, setTimeAttack] = useState(false);
   const [activeQuestions, setActiveQuestions] = useState<QuizQuestion[]>(() =>
     pickRandomQuestions('standard', 10, loadQuestionHistory())
   );
@@ -261,6 +263,35 @@ export const App: React.FC = () => {
     });
   }, []);
 
+  const handleSelectTheme = useCallback(
+    (themeId: LicenseThemeId) => {
+      const spec = getLicenseTheme(themeId);
+      setCollection((prev) => {
+        const unlocked = prev.unlockedThemes.includes(themeId);
+        if (unlocked) {
+          const next = { ...prev, equippedThemeId: themeId };
+          saveCollection(next);
+          showToast(`🎨 免許証デザインを「${spec.name}」に変更しました！`);
+          return next;
+        }
+        if (prev.zPoints < spec.costPts) {
+          showToast(`Z-PTが足りません（あと ${spec.costPts - prev.zPoints} Z-PT）`);
+          return prev;
+        }
+        const next: CollectionState = {
+          ...prev,
+          zPoints: prev.zPoints - spec.costPts,
+          unlockedThemes: [...prev.unlockedThemes, themeId],
+          equippedThemeId: themeId,
+        };
+        saveCollection(next);
+        showToast(`✨「${spec.name}」を解放＆免許証に装着しました！（-${spec.costPts} Z-PT）`);
+        return next;
+      });
+    },
+    [showToast]
+  );
+
   const toggleSound = () => {
     const next = !muted;
     setMuted(next);
@@ -325,16 +356,21 @@ export const App: React.FC = () => {
       setSessionId((s) => s + 1);
       const history = loadQuestionHistory();
       setQuizMode(mode);
-      setActiveQuestions(
+      const rawQuestions =
         mode === 'survival'
           ? pickSurvivalDeck(history)
           : mode === 'daily'
             ? pickDailyQuestions(getTodayDateKey(), 10)
-            : pickRandomQuestions(mode, 10, history)
+            : pickRandomQuestions(mode, 10, history);
+      const useTa = timeAttack && (mode === 'standard' || mode === 'hard' || mode === 'news');
+      setActiveQuestions(
+        useTa
+          ? rawQuestions.map((q) => ({ ...q, timeLimitSec: q.timeLimitSec ?? 10 }))
+          : rawQuestions
       );
       navigateTo('quiz');
     },
-    [navigateTo]
+    [navigateTo, timeAttack]
   );
 
   /**
@@ -353,11 +389,17 @@ export const App: React.FC = () => {
 
   const handleFinishQuiz = useCallback(
     (records: AnswerRecord[], retiredEarly = false, behaviorAnswers: BehaviorAnswer[] = []) => {
+      const today = getTodayDateKey();
+      const alreadyDaily = quizMode === 'daily' && collection.dailyQuizCompletedDate === today;
+      const useTa = timeAttack && (quizMode === 'standard' || quizMode === 'hard' || quizMode === 'news');
       const diagnosed =
         quizMode === 'survival'
           ? evaluateSurvival(records, collection.bestSurvivalStreak ?? 0, nickname, retiredEarly)
-          : evaluateQuiz(records, quizMode, nickname, behaviorAnswers);
-      // Record ALL played questions across every mode (standard / hard / daily / survival) so questions don't repeat!
+          : evaluateQuiz(records, quizMode, nickname, behaviorAnswers, {
+              isDailyPractice: alreadyDaily,
+              timeAttack: useTa,
+            });
+      // Record ALL played questions across every mode so questions don't repeat!
       recordQuestionHistory(records.map((r) => r.question.id));
 
       const typeDiscovery = recordDiscoveredArchetype(diagnosed.archetype.id, resultHistory);
@@ -370,9 +412,8 @@ export const App: React.FC = () => {
       setActiveHistoryId(savedHist.entryId);
       setMastery(recordModeClear(diagnosed));
 
-      const today = getTodayDateKey();
-      const alreadyDaily = quizMode === 'daily' && collection.dailyQuizCompletedDate === today;
-      // Score-proportional Z-PT awards (retiring early never pays more than fighting to 3 misses!)
+      // Score-proportional Z-PT awards (+15 Z-PT bonus for Time Attack!)
+      const taBonus = useTa ? 15 : 0;
       const earnedPts =
         quizMode === 'survival'
           ? Math.min(160, diagnosed.scoreCount * 4 + (retiredEarly ? 0 : 10))
@@ -381,8 +422,8 @@ export const App: React.FC = () => {
               ? 0
               : 10 + diagnosed.scoreCount * 5
             : quizMode === 'hard'
-              ? 10 + diagnosed.scoreCount * 5
-              : 5 + diagnosed.scoreCount * 4;
+              ? 10 + diagnosed.scoreCount * 5 + taBonus
+              : 5 + diagnosed.scoreCount * 4 + taBonus;
 
       const nextOwned = new Set(collection.ownedIds);
       const nextCounts = { ...collection.cardCounts };
@@ -580,6 +621,11 @@ export const App: React.FC = () => {
               theme={theme}
               challenge={challenge}
               onDismissChallenge={dismissChallenge}
+              timeAttack={timeAttack}
+              onToggleTimeAttack={() => {
+                playTap();
+                setTimeAttack((v) => !v);
+              }}
               mastery={mastery}
               collection={collection}
               latestHistory={resultHistory[0] ?? null}
@@ -602,6 +648,7 @@ export const App: React.FC = () => {
               questions={activeQuestions}
               mode={quizMode}
               relaxedMode={false}
+              timeAttack={timeAttack && (quizMode === 'standard' || quizMode === 'hard' || quizMode === 'news')}
               bestSurvivalStreak={collection.bestSurvivalStreak ?? 0}
               onProgressChange={setInProgress}
               onFinish={handleFinishQuiz}
@@ -618,6 +665,7 @@ export const App: React.FC = () => {
                 customAvatarUrl={customAvatarUrl}
                 onUpdateCollection={updateCollection}
                 onEquipCard={handleEquipCard}
+                onSelectTheme={handleSelectTheme}
                 onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
                 onGoToQuizHome={() => goToHomeWithMode('standard')}
                 onToast={showToast}

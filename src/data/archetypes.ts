@@ -44,6 +44,7 @@ export interface ResolveArchetypeContext {
   totalCount?: number;
   survivalStreak?: number;
   retiredEarly?: boolean;
+  isDailyPractice?: boolean;
   maxSpeedRemaining?: number;
   behaviorVibe?: 'dopa' | 'active' | 'chill';
 }
@@ -472,8 +473,8 @@ export function resolveArchetype(
     if (streak <= 2 && !ctx.retiredEarly) return GENZ_ARCHETYPES.find((a) => a.id === 'surv-instant')!;
   }
 
-  // 3. 今日の10問パーフェクト限定タイプ（1種）
-  if (ctx?.mode === 'daily' && ctx.totalCount && scoreCount >= ctx.totalCount) {
+  // 3. 今日の10問パーフェクト限定タイプ（1種・1日1回本番のみ解放！練習2周目では不可）
+  if (ctx?.mode === 'daily' && !ctx.isDailyPractice && ctx.totalCount && scoreCount >= ctx.totalCount) {
     return GENZ_ARCHETYPES.find((a) => a.id === 'daily-prophet')!;
   }
 

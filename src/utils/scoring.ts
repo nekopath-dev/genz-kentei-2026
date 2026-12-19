@@ -1,5 +1,5 @@
 import { AXES, AxisKey } from '../data/rankings';
-import { QuizQuestion } from '../data/questions';
+import { getDailyIssueNumber, getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BehaviorAnswer } from '../data/behaviorQuestions';
 import { GenZArchetype, resolveArchetype } from '../data/archetypes';
 import { PlayMode } from './storage';
@@ -38,6 +38,9 @@ export interface DiagnosisResult {
   viralHook: string;
   highlightMissWord?: string;
   retiredEarly?: boolean;
+  isDailyPractice?: boolean;
+  dailyDateKey?: string;
+  timeAttack?: boolean;
   speedBonusPct: number;
   grade: string;
   gradeColor: string;
@@ -279,7 +282,8 @@ export function evaluateQuiz(
   records: AnswerRecord[],
   mode: 'standard' | 'hard' | 'daily' | 'news',
   nickname: string,
-  behaviorAnswers: BehaviorAnswer[] = []
+  behaviorAnswers: BehaviorAnswer[] = [],
+  options?: { isDailyPractice?: boolean; timeAttack?: boolean }
 ): DiagnosisResult {
   const totalCount = records.length;
   const scoreCount = records.filter((r) => r.isCorrect).length;
@@ -389,6 +393,7 @@ export function evaluateQuiz(
     totalCount,
     maxSpeedRemaining,
     behaviorVibe,
+    isDailyPractice: options?.isDailyPractice,
   });
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 
@@ -418,6 +423,9 @@ export function evaluateQuiz(
     passed,
     viralHook,
     highlightMissWord,
+    isDailyPractice: options?.isDailyPractice,
+    dailyDateKey: mode === 'daily' ? getTodayDateKey() : undefined,
+    timeAttack: options?.timeAttack,
     speedBonusPct,
     ...profile,
     title: archetype.name,
@@ -796,14 +804,32 @@ export function buildShareText(
     ].join('\n');
   }
 
-  // 3. 通常10問 ／ 裏・激ムズ ／ 今日の10問 ／ 2026ニュース
+  // 3. 今日の10問（Wordle式絵文字グリッドシェア！）
+  if (result.mode === 'daily') {
+    const dk = result.dailyDateKey ?? getTodayDateKey();
+    const issueNo = getDailyIssueNumber(dk);
+    const md = dk.slice(5).replace('-', '/');
+    const squares = result.receiptItems.map((it) => (it.hit ? '🟩' : '⬛'));
+    const row1 = squares.slice(0, 5).join('');
+    const row2 = squares.slice(5, 10).join('');
+    const practiceTag = result.isDailyPractice ? '（練習）' : '';
+    return [
+      `#Z世代検定2026 今日の10問 ${md} No.${issueNo} ${result.scoreCount}/${result.totalCount}${practiceTag}`,
+      `${row1}`,
+      `${row2}`,
+      `タイプ：${typeLabel}（純度${result.purity}%）`,
+      `みんなのグリッドは？👇`,
+    ].join('\n');
+  }
+
+  // 4. 通常10問 ／ 裏・激ムズ ／ 2026ニュース
   const modeName =
     result.mode === 'hard'
       ? 'Z世代検定2026【裏・激ムズ】'
-      : result.mode === 'daily'
-        ? '今日のZ世代検定2026'
-        : result.mode === 'news'
-          ? '2026ニュース検定'
+      : result.mode === 'news'
+        ? '2026ニュース検定'
+        : result.timeAttack
+          ? 'Z世代検定2026【10秒タイムアタック】'
           : 'Z世代検定2026';
 
   if (result.scoreCount === result.totalCount) {

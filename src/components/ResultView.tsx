@@ -29,6 +29,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { AXES } from '../data/rankings';
+import { getDailyIssueNumber, getTimeUntilNextJstMidnight, getTodayDateKey } from '../data/questions';
 import {
   buildChallengeUrl,
   buildShareText,
@@ -150,6 +151,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const [expandedLogIdx, setExpandedLogIdx] = useState<number | null>(null);
   const [equipAnim, setEquipAnim] = useState<{ key: number; label: string; isFullFrame: boolean } | null>(null);
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
+  const [dailyCountdown, setDailyCountdown] = useState(() => getTimeUntilNextJstMidnight());
+
+  useEffect(() => {
+    if (result.mode !== 'daily') return;
+    const id = window.setInterval(() => setDailyCountdown(getTimeUntilNextJstMidnight()), 1000);
+    return () => window.clearInterval(id);
+  }, [result.mode]);
 
   const celebratedRef = useRef(false);
   const nameDebounceRef = useRef<number | null>(null);
@@ -229,8 +237,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
     setRendering(true);
     Promise.all([
-      renderLicenseCardAsset(result, allMastered, equippedCard, challenge, customAvatarUrl),
-      renderStoryCardAsset(result, equippedCard, challenge, customAvatarUrl),
+      renderLicenseCardAsset(result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId),
+      renderStoryCardAsset(result, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId),
     ])
       .then(([lic, story]) => {
         if (cancelled) {
@@ -251,7 +259,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
       cancelled = true;
       created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
     };
-  }, [result, allMastered, equippedCard, challenge, customAvatarUrl]);
+  }, [result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId]);
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -567,6 +575,30 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Wordle-Style Emoji Grid + JST 0:00 Countdown for Daily 10! */}
+          {result.mode === 'daily' && (
+            <div
+              className="soft-panel"
+              style={{ textAlign: 'center', padding: '10px 12px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}
+            >
+              <div style={{ fontSize: 12, fontWeight: 900, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <span>今日の10問 No.{getDailyIssueNumber(result.dailyDateKey ?? getTodayDateKey())}</span>
+                {result.isDailyPractice && (
+                  <span style={{ background: '#475569', color: '#FFFFFF', padding: '1px 7px', borderRadius: 999, fontSize: 10.5 }}>
+                    練習プレイ
+                  </span>
+                )}
+              </div>
+              <div style={{ fontSize: 20, letterSpacing: '0.12em', lineHeight: 1.4 }} aria-label="今日の10問 正誤グリッド">
+                <div>{result.receiptItems.slice(0, 5).map((it) => (it.hit ? '🟩' : '⬛')).join('')}</div>
+                <div>{result.receiptItems.slice(5, 10).map((it) => (it.hit ? '🟩' : '⬛')).join('')}</div>
+              </div>
+              <div className="mono-font" style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                次の問題まであと {dailyCountdown}（JST 0時更新）
+              </div>
+            </div>
+          )}
 
           {(rewardPts > 0 || unlockedCardsCount > 0 || (result.mode !== 'survival' && result.mode !== 'news')) && (
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>

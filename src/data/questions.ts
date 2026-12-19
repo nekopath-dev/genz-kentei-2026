@@ -3414,15 +3414,32 @@ export function getModePoolCount(mode: QuestionDifficulty): number {
 }
 
 /**
- * Wordle式の「今日の10問」：日付(YYYY-MM-DD)シードで全ユーザー共通のZ世代10問を決定論的抽出
- * - ニュース枠(news)を除いた純粋Z世代プールから出題し、Q1〜Q3はスラング/TikTok優先
+ * Wordle式の「今日の10問」：日本時間(JST / UTC+9) 0時リセットの日付キー
  */
 export function getTodayDateKey(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const jstMs = Date.now() + 9 * 60 * 60 * 1000;
+  const d = new Date(jstMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+export function getDailyIssueNumber(dateKey = getTodayDateKey()): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const curUtc = Date.UTC(y, (m || 1) - 1, d || 1);
+  const baseUtc = Date.UTC(2026, 0, 1);
+  return Math.max(1, Math.floor((curUtc - baseUtc) / 86400000) + 1);
+}
+
+export function getTimeUntilNextJstMidnight(): string {
+  const jstMs = Date.now() + 9 * 60 * 60 * 1000;
+  const msInDay = 86400000;
+  const rem = msInDay - (jstMs % msInDay);
+  const hrs = Math.floor(rem / 3600000);
+  const mins = Math.floor((rem % 3600000) / 60000);
+  const secs = Math.floor((rem % 60000) / 1000);
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function pickDailyQuestions(dateKey = getTodayDateKey(), count = 10): QuizQuestion[] {

@@ -3359,6 +3359,92 @@ html[data-theme='dark'] .equipped-banner {
   display: none;
 }
 
+/* Phase 4: Gacha / License Custom Theme Exchange Shop & Dupe Holo */
+.gacha-subtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.gacha-subtabs .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 13px;
+}
+
+.theme-shop-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 11px;
+}
+
+@media (min-width: 560px) {
+  .theme-shop-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.theme-shop-card {
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--card-bg);
+  box-shadow: 3px 3px 0 var(--ink);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.theme-shop-card.is-equipped {
+  border-color: var(--green-text);
+  box-shadow: 3px 3px 0 var(--green-text);
+}
+
+.theme-shop-swatch {
+  height: 54px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  border-bottom: 2px solid var(--ink);
+}
+
+.tcg-card.is-holo-dupe {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px #fde68a, 4px 4px 0 #d61f6e;
+}
+
+.tcg-card.is-holo-dupe::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    120deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.45) 46%,
+    rgba(74, 222, 170, 0.28) 54%,
+    transparent 74%
+  );
+  pointer-events: none;
+  animation: holo-sweep 3.2s linear infinite;
+}
+
+.holo-dupe-pill {
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #ff3b8d, #fde68a, #4adeaa);
+  color: #121a18;
+  border: 1px solid #121a18;
+  letter-spacing: 0.02em;
+}
+
 /* Source Footer */
 .source-footer {
   margin-top: 26px;

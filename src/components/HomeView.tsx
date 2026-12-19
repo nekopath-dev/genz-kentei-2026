@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRight,
@@ -14,11 +14,12 @@ import {
   Skull,
   Sparkle,
   Sword,
+  Timer,
   Trophy,
   X,
 } from '@phosphor-icons/react';
 import { GAP_TOP10 } from '../data/rankings';
-import { getTodayDateKey } from '../data/questions';
+import { getTimeUntilNextJstMidnight, getTodayDateKey } from '../data/questions';
 import { ChallengeData, MODE_LABELS } from '../utils/scoring';
 import { MODE_ORDER, MODE_THEMES } from '../utils/modeThemes';
 import {
@@ -36,6 +37,8 @@ interface HomeViewProps {
   theme: ThemeMode;
   challenge: ChallengeData | null;
   onDismissChallenge: () => void;
+  timeAttack: boolean;
+  onToggleTimeAttack: () => void;
   mastery: MasteryBook;
   collection: CollectionState;
   latestHistory: ResultHistoryEntry | null;
@@ -108,6 +111,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   theme,
   challenge,
   onDismissChallenge,
+  timeAttack,
+  onToggleTimeAttack,
   mastery,
   collection,
   latestHistory,
@@ -119,6 +124,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const allMastered = isAllModesMastered(mastery);
   const clearedCount = [mastery.standard, mastery.hard, mastery.survival].filter(Boolean).length;
   const dailyDone = collection.dailyQuizCompletedDate === getTodayDateKey();
+  const [countdown, setCountdown] = useState(() => getTimeUntilNextJstMidnight());
+  useEffect(() => {
+    if (selectedMode !== 'daily') return;
+    const id = window.setInterval(() => setCountdown(getTimeUntilNextJstMidnight()), 1000);
+    return () => window.clearInterval(id);
+  }, [selectedMode]);
+
   const activeTheme = MODE_THEMES[selectedMode];
   const isDark = theme === 'dark';
 
@@ -127,15 +139,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const eyebrowLabel =
     selectedMode === 'survival' && collection.bestSurvivalStreak > 0
-      ? `ライフ3・全200問（自己ベスト ${collection.bestSurvivalStreak}問）`
+      ? `ライフ3・自己ベスト ${collection.bestSurvivalStreak}問`
       : selectedMode === 'daily' && dailyDone
-        ? `本日分クリア済✓（${getTodayDateKey().replace(/-/g, '/')}）`
+        ? `本日分クリア済✓（次回更新まで ${countdown}）`
         : activeTheme.eyebrow;
+
+  const ctaButtonLabel =
+    selectedMode === 'daily' && dailyDone
+      ? '練習モードで再挑戦！'
+      : activeTheme.ctaLabel;
 
   const ctaNoteLabel =
     selectedMode === 'daily' && dailyDone
-      ? '本日分クリア済・練習モードで再挑戦できます'
+      ? `毎日0時（日本時間）リセット・練習回は報酬＆限定タイプ対象外`
       : activeTheme.ctaNote;
+
+  const canTimeAttack =
+    selectedMode === 'standard' || selectedMode === 'hard' || selectedMode === 'news';
 
   return (
     <div className="pop-in home-layout" style={{ position: 'relative' }}>
@@ -332,11 +352,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => onStartMode(selectedMode)}
           >
             <Play size={24} weight="fill" aria-hidden="true" />
-            <span className="home-primary-cta-label">{activeTheme.ctaLabel}</span>
+            <span className="home-primary-cta-label">{ctaButtonLabel}</span>
             <ArrowRight size={24} weight="bold" className="cta-arrow" aria-hidden="true" />
           </button>
 
           <p className="home-cta-note">{ctaNoteLabel}</p>
+
+          {canTimeAttack && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={timeAttack}
+              onClick={onToggleTimeAttack}
+              style={{
+                marginTop: 8,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '5px 12px',
+                borderRadius: 999,
+                border: `2px solid ${timeAttack ? 'var(--pink-btn)' : 'var(--ink-muted)'}`,
+                background: timeAttack ? (isDark ? '#331526' : '#FDF2F8') : 'transparent',
+                color: timeAttack ? 'var(--pink-text)' : 'var(--ink-muted)',
+                fontSize: 11.5,
+                fontWeight: 900,
+                cursor: 'pointer',
+              }}
+            >
+              <Timer size={14} weight={timeAttack ? 'fill' : 'regular'} aria-hidden="true" />
+              <span>全問10秒タイムアタック：{timeAttack ? 'ON（報酬+15 Z-PT）' : 'OFF'}</span>
+            </button>
+          )}
         </section>
 
         {/* Quick return to latest Result & History (visible only after playing at least once!) */}

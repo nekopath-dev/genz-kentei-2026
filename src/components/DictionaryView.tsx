@@ -611,12 +611,13 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
             {filteredCards.map((card) => {
               const owned = ownedSet.has(card.id);
               const count = collection.cardCounts[card.id] ?? (owned ? 1 : 0);
+              const isHoloDupe = owned && count >= 3;
               const meta = RARITY_META[card.rarity];
               return (
                 <button
                   key={card.id}
                   type="button"
-                  className={`tcg-card ${owned ? '' : 'locked'}`}
+                  className={`tcg-card ${owned ? '' : 'locked'} ${isHoloDupe ? 'is-holo-dupe' : ''}`}
                   style={owned ? { background: meta.frameBg } : undefined}
                   onClick={() => {
                     playTap();
@@ -625,20 +626,27 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                   }}
                 >
                   <div className="tcg-card-inner">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span
-                        className="mono-font"
-                        style={{
-                          background: owned ? meta.badgeBg : '#666',
-                          color: owned ? meta.badgeText : '#fff',
-                          fontSize: 10.5,
-                          fontWeight: 900,
-                          padding: '2px 7px',
-                          borderRadius: 6,
-                        }}
-                      >
-                        {card.rarity}
-                      </span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        <span
+                          className="mono-font"
+                          style={{
+                            background: owned ? meta.badgeBg : '#666',
+                            color: owned ? meta.badgeText : '#fff',
+                            fontSize: 10.5,
+                            fontWeight: 900,
+                            padding: '2px 7px',
+                            borderRadius: 6,
+                          }}
+                        >
+                          {card.rarity}
+                        </span>
+                        {isHoloDupe && (
+                          <span className="mono-font holo-dupe-pill" title="3枚以上ダブりでホロ仕様に進化！">
+                            ✨HOLO
+                          </span>
+                        )}
+                      </div>
                       <span className="mono-font" style={{ fontSize: 10.5, fontWeight: 800, color: equippedCard?.id === card.id ? 'var(--pink-text)' : 'var(--ink-muted)' }}>
                         {equippedCard?.id === card.id ? '★装着中' : card.serial}
                       </span>

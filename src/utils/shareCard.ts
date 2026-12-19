@@ -4,6 +4,7 @@ import { GenZArchetype } from '../data/archetypes';
 import { TrendCard } from '../data/cards';
 import { buildArchetypeSvgDataUrl } from './archetypeSvg';
 import { getSiteBaseUrl, getSiteDisplayUrl } from './siteUrl';
+import { getLicenseTheme } from '../data/licenseThemes';
 import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier } from './scoring';
 
 export interface RenderedCardAsset {
@@ -518,7 +519,8 @@ export async function renderLicenseCardAsset(
   allMastered = false,
   equippedCard: TrendCard | null = null,
   challenge: ChallengeData | null = null,
-  customAvatarUrl: string | null = null
+  customAvatarUrl: string | null = null,
+  themeId = 'classic'
 ): Promise<RenderedCardAsset> {
   const [customImg, archetypeImg] = await Promise.all([
     customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
@@ -539,8 +541,10 @@ export async function renderLicenseCardAsset(
   const fontSans = '"Zen Maru Gothic", "Hiragino Maru Gothic ProN", sans-serif';
   const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
   const fontMono = '"JetBrains Mono", monospace';
+  const theme = getLicenseTheme(themeId);
+  const useCustomTheme = theme.id !== 'classic';
 
-  // Outer backdrop (Plan 2 Mint-Core x Cherry Pink! Upgrades to rainbow foil if LR, gold foil if UR!)
+  // Outer backdrop (Plan 2 Mint-Core x Cherry Pink! Upgrades to rainbow foil if LR, gold foil if UR, or custom shop theme!)
   if (equippedCard?.rarity === 'LR') {
     const holo = ctx.createLinearGradient(0, 0, W, H);
     holo.addColorStop(0, '#FF3B8D');
@@ -556,6 +560,17 @@ export async function renderLicenseCardAsset(
     gold.addColorStop(1, '#FEF3C7');
     ctx.fillStyle = gold;
     ctx.fillRect(0, 0, W, H);
+  } else if (useCustomTheme) {
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, theme.headerStops[0]);
+    bgGrad.addColorStop(0.5, theme.headerStops[1]);
+    bgGrad.addColorStop(1, theme.headerStops[2]);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    for (let x = 0; x < W; x += 48) {
+      ctx.fillRect(x, 0, 1, H);
+    }
   } else {
     ctx.fillStyle = '#E8FAF3';
     ctx.fillRect(0, 0, W, H);
@@ -584,11 +599,11 @@ export async function renderLicenseCardAsset(
   roundRect(ctx, pad + 10, pad + 10, cardW, cardH, 28);
   ctx.fill();
 
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = useCustomTheme ? theme.cardBg : '#FFFFFF';
   roundRect(ctx, pad, pad, cardW, cardH, 28);
   ctx.fill();
   ctx.lineWidth = 5;
-  ctx.strokeStyle = '#121A18';
+  ctx.strokeStyle = useCustomTheme ? theme.borderHex : '#121A18';
   ctx.stroke();
 
   // Header band strictly clipped inside card corners
@@ -596,7 +611,15 @@ export async function renderLicenseCardAsset(
   ctx.save();
   roundRect(ctx, pad, pad, cardW, cardH, 28);
   ctx.clip();
-  ctx.fillStyle = getLicenseBandGradient(ctx, result.licenseTier, pad, pad, W - pad, pad + bandH);
+  if (useCustomTheme) {
+    const customBand = ctx.createLinearGradient(pad, pad, W - pad, pad + bandH);
+    customBand.addColorStop(0, theme.headerStops[0]);
+    customBand.addColorStop(0.5, theme.headerStops[1]);
+    customBand.addColorStop(1, theme.headerStops[2]);
+    ctx.fillStyle = customBand;
+  } else {
+    ctx.fillStyle = getLicenseBandGradient(ctx, result.licenseTier, pad, pad, W - pad, pad + bandH);
+  }
   ctx.fillRect(pad, pad, cardW, bandH);
   // Subtle diagonal gleam in background layer only
   ctx.fillStyle = 'rgba(255,255,255,0.22)';
@@ -613,11 +636,11 @@ export async function renderLicenseCardAsset(
   ctx.moveTo(pad, pad + bandH);
   ctx.lineTo(W - pad, pad + bandH);
   ctx.lineWidth = 4;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = useCustomTheme ? theme.borderHex : '#141414';
   ctx.stroke();
 
   // Header Title
-  const headerDark = result.licenseTier !== 'fossil';
+  const headerDark = useCustomTheme ? theme.headerTextDark : result.licenseTier !== 'fossil';
   ctx.fillStyle = headerDark ? '#141414' : '#FFFFFF';
   ctx.font = `400 34px ${fontDisplay}`;
   ctx.fillText('Z世代認定免許証', pad + 28, pad + 59);
@@ -1654,7 +1677,8 @@ export async function renderStoryCardAsset(
   result: DiagnosisResult,
   equippedCard: TrendCard | null = null,
   challenge: ChallengeData | null = null,
-  customAvatarUrl: string | null = null
+  customAvatarUrl: string | null = null,
+  themeId = 'classic'
 ): Promise<RenderedCardAsset> {
   const [customImg, archetypeImg] = await Promise.all([
     customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
@@ -1678,6 +1702,8 @@ export async function renderStoryCardAsset(
   const arch = result.archetype;
   const isSurvival = result.mode === 'survival';
   const cx = W / 2;
+  const theme = getLicenseTheme(themeId);
+  const useCustomTheme = theme.id !== 'classic';
 
   // 1. Vibrant Backdrop
   const foil = ctx.createLinearGradient(0, 0, W, H);
@@ -1690,6 +1716,10 @@ export async function renderStoryCardAsset(
     foil.addColorStop(0, '#FDE68A');
     foil.addColorStop(0.5, '#FBBF24');
     foil.addColorStop(1, '#FF5EA8');
+  } else if (useCustomTheme) {
+    foil.addColorStop(0, theme.headerStops[0]);
+    foil.addColorStop(0.5, theme.headerStops[1]);
+    foil.addColorStop(1, theme.headerStops[2]);
   } else if (isSurvival) {
     foil.addColorStop(0, '#121A18');
     foil.addColorStop(0.5, '#D61F6E');
@@ -1723,11 +1753,11 @@ export async function renderStoryCardAsset(
   roundRect(ctx, cardX + 14, cardY + 14, cardW, cardH, 36);
   ctx.fill();
 
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = useCustomTheme ? theme.cardBg : '#FFFFFF';
   roundRect(ctx, cardX, cardY, cardW, cardH, 36);
   ctx.fill();
   ctx.lineWidth = 6;
-  ctx.strokeStyle = '#121A18';
+  ctx.strokeStyle = useCustomTheme ? theme.borderHex : '#121A18';
   ctx.stroke();
 
   // Header Band
@@ -1735,7 +1765,15 @@ export async function renderStoryCardAsset(
   ctx.save();
   roundRect(ctx, cardX, cardY, cardW, cardH, 36);
   ctx.clip();
-  ctx.fillStyle = getLicenseBandGradient(ctx, result.licenseTier, cardX, cardY, cardX + cardW, cardY + bandH);
+  if (useCustomTheme) {
+    const customBand = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + bandH);
+    customBand.addColorStop(0, theme.headerStops[0]);
+    customBand.addColorStop(0.5, theme.headerStops[1]);
+    customBand.addColorStop(1, theme.headerStops[2]);
+    ctx.fillStyle = customBand;
+  } else {
+    ctx.fillStyle = getLicenseBandGradient(ctx, result.licenseTier, cardX, cardY, cardX + cardW, cardY + bandH);
+  }
   ctx.fillRect(cardX, cardY, cardW, bandH);
   ctx.restore();
 
@@ -1743,10 +1781,10 @@ export async function renderStoryCardAsset(
   ctx.moveTo(cardX, cardY + bandH);
   ctx.lineTo(cardX + cardW, cardY + bandH);
   ctx.lineWidth = 4.5;
-  ctx.strokeStyle = '#121A18';
+  ctx.strokeStyle = useCustomTheme ? theme.borderHex : '#121A18';
   ctx.stroke();
 
-  const headerDark = result.licenseTier !== 'fossil';
+  const headerDark = useCustomTheme ? theme.headerTextDark : result.licenseTier !== 'fossil';
   ctx.fillStyle = headerDark ? '#121A18' : '#FFFFFF';
   ctx.font = `400 34px ${fontDisplay}`;
   ctx.textAlign = 'left';

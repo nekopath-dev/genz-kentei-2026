@@ -21,6 +21,8 @@ export interface CollectionState {
   zPoints: number;
   totalPulls: number;
   equippedCardId: string | null;
+  unlockedThemes: string[];
+  equippedThemeId: string;
   dailyFreeDate: string;
   dailyFreeUsed: number;
   lastLoginDate: string;
@@ -151,6 +153,8 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
     zPoints: 60, // Enough for 1 multi-pull right after clearing a quiz!
     totalPulls: 0,
     equippedCardId: null,
+    unlockedThemes: ['classic'],
+    equippedThemeId: 'classic',
     dailyFreeDate: today,
     dailyFreeUsed: 0,
     lastLoginDate: '',
@@ -171,12 +175,19 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
               return acc;
             }, {});
 
+      const parsedThemes: string[] = Array.isArray(parsed?.unlockedThemes)
+        ? parsed.unlockedThemes.filter((x: unknown): x is string => typeof x === 'string')
+        : ['classic'];
+      if (!parsedThemes.includes('classic')) parsedThemes.unshift('classic');
+
       base = {
         ownedIds,
         cardCounts,
         zPoints: typeof parsed?.zPoints === 'number' ? parsed.zPoints : 60,
         totalPulls: typeof parsed?.totalPulls === 'number' ? parsed.totalPulls : 0,
         equippedCardId: typeof parsed?.equippedCardId === 'string' ? parsed.equippedCardId : null,
+        unlockedThemes: parsedThemes,
+        equippedThemeId: typeof parsed?.equippedThemeId === 'string' ? parsed.equippedThemeId : 'classic',
         dailyFreeDate: typeof parsed?.dailyFreeDate === 'string' ? parsed.dailyFreeDate : today,
         dailyFreeUsed: typeof parsed?.dailyFreeUsed === 'number' ? parsed.dailyFreeUsed : 0,
         lastLoginDate: typeof parsed?.lastLoginDate === 'string' ? parsed.lastLoginDate : '',

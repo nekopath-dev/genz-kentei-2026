@@ -31,6 +31,7 @@ interface QuizViewProps {
   questions: QuizQuestion[];
   mode: 'standard' | 'hard' | 'daily' | 'survival' | 'news';
   relaxedMode: boolean;
+  timeAttack?: boolean;
   bestSurvivalStreak?: number;
   onProgressChange?: (inProgress: boolean) => void;
   onFinish: (records: AnswerRecord[], retiredEarly?: boolean, behaviorAnswers?: BehaviorAnswer[]) => void;
@@ -57,6 +58,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
   questions,
   mode,
   relaxedMode,
+  timeAttack = false,
   bestSurvivalStreak = 0,
   onProgressChange,
   onFinish,
@@ -74,7 +76,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const isSurvival = mode === 'survival';
 
-  const [speedStarted, setSpeedStarted] = useState(false);
+  const [speedStarted, setSpeedStarted] = useState(Boolean(timeAttack));
   const [skipSpeedTimer, setSkipSpeedTimer] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [answeredRemaining, setAnsweredRemaining] = useState<number | null>(null);
@@ -245,7 +247,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     }
     setSelectedOrigIdx(null);
     setTimedOut(false);
-    setSpeedStarted(false);
+    setSpeedStarted(Boolean(timeAttack));
     setSkipSpeedTimer(false);
     setTimeLeft(null);
     setAnsweredRemaining(null);
@@ -255,7 +257,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
       document.activeElement.blur();
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [answered, survivalEnded, currentIdx, questions.length, mode, behaviorStep, onFinish, records, behaviorAnswers]);
+  }, [answered, survivalEnded, currentIdx, questions.length, mode, behaviorStep, onFinish, records, behaviorAnswers, timeAttack]);
 
   const handleBehaviorPick = useCallback(
     (opt: { axisBoost?: import('../data/rankings').AxisKey; vibe: 'dopa' | 'active' | 'chill' }) => {
@@ -304,6 +306,16 @@ export const QuizView: React.FC<QuizViewProps> = ({
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       // Do NOT fire quiz shortcuts while any confirmation / dialog modal is open!
       if (document.querySelector('[role="dialog"]')) return;
+      if (behaviorStep !== null) {
+        const bq = BEHAVIOR_QUESTIONS[behaviorStep];
+        const bKeyMap: Record<string, number> = { '1': 0, '2': 1, '3': 2, '4': 3 };
+        const bIdx = bKeyMap[e.key];
+        if (bIdx !== undefined && bq?.options[bIdx]) {
+          e.preventDefault();
+          handleBehaviorPick(bq.options[bIdx]);
+        }
+        return;
+      }
       if (hasSpeedLimit && !speedStarted && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         playTap();
@@ -333,7 +345,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [answered, currentIdx, handleNext, handleSelect, hasSpeedLimit, shuffledMap, speedStarted]);
+  }, [answered, behaviorStep, currentIdx, handleBehaviorPick, handleNext, handleSelect, hasSpeedLimit, shuffledMap, speedStarted]);
 
   if (!q) return null;
 
@@ -412,7 +424,9 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const displayPrompt = useRelaxedCopy && q.relaxedPrompt ? q.relaxedPrompt : q.prompt;
   const axisMeta = AXES.find((a) => a.key === q.axis);
   const categoryBadgeLabel = hasSpeedLimit
-    ? `${q.timeLimitSec}秒早押しボーナス`
+    ? timeAttack
+      ? `タイムアタック ${q.timeLimitSec}秒`
+      : `${q.timeLimitSec}秒早押しボーナス`
     : mode === 'hard'
       ? `【裏】${axisMeta?.shortLabel ?? '深層トレンド'}`
       : axisMeta
