@@ -569,6 +569,67 @@ export const HomeView: React.FC<HomeViewProps> = ({
             ))}
           </div>
         </section>
+        {/* Bonus Mode: 2026 General News & Current Events (kept neatly below the fold!) */}
+        <section
+          className="home-preview-card"
+          style={{
+            padding: '14px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0, flex: 1 }}>
+            <span
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 12,
+                background: isDark ? '#2E210C' : '#FEF3C7',
+                border: '2px solid #D97706',
+                color: isDark ? '#FDE68A' : '#B45309',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+              aria-hidden="true"
+            >
+              <Newspaper size={20} />
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 900,
+                    background: '#D97706',
+                    color: '#FFFFFF',
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                  }}
+                >
+                  おまけモード
+                </span>
+                <span style={{ fontSize: 14, fontWeight: 900 }}>2026年ニュース＆時事検定</span>
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginTop: 2 }}>
+                今年の漢字・日経トレンディ・五輪・話題作など一般ニュース49問から10問出題！
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            style={{ width: 'auto', minWidth: 116 }}
+            onClick={() => onStartMode('news')}
+          >
+            <span>挑戦する</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </section>
       </div>
     </div>
   );

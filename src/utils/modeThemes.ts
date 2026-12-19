@@ -100,4 +100,4 @@ export const MODE_THEMES: Record<PlayMode, ModeThemeMeta> = {
   },
 };
 
-export const MODE_ORDER: PlayMode[] = ['standard', 'survival', 'hard', 'daily', 'news'];
+export const MODE_ORDER: PlayMode[] = ['standard', 'survival', 'hard', 'daily'];
