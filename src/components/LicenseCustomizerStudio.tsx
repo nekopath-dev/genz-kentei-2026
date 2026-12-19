@@ -22,7 +22,14 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
-import { getLicenseTheme, LICENSE_THEMES, LicenseThemeId } from '../data/licenseThemes';
+import {
+  getLicenseStamp,
+  getLicenseTheme,
+  LICENSE_STAMPS,
+  LICENSE_THEMES,
+  LicenseStampId,
+  LicenseThemeId,
+} from '../data/licenseThemes';
 import { compressAvatarFile } from '../utils/avatarHelper';
 import {
   buildChallengeUrl,
@@ -66,6 +73,7 @@ interface LicenseCustomizerStudioProps {
   onCustomAvatarChange: (nextDataUrl: string | null) => void;
   onEquipCard: (cardId: string | null) => void;
   onSelectTheme: (themeId: LicenseThemeId) => void;
+  onSelectStamp: (stampId: LicenseStampId) => void;
   onOpenGacha: () => void;
   onGoToQuizHome: () => void;
   onBack?: () => void;
@@ -86,6 +94,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   onCustomAvatarChange,
   onEquipCard,
   onSelectTheme,
+  onSelectStamp,
   onOpenGacha,
   onGoToQuizHome,
   onBack,
@@ -152,6 +161,11 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     () => new Set(collection.unlockedThemes ?? ['classic']),
     [collection.unlockedThemes]
   );
+  const equippedStamp = getLicenseStamp(collection.equippedStampId);
+  const unlockedStampSet = useMemo(
+    () => new Set(collection.unlockedStamps ?? ['default']),
+    [collection.unlockedStamps]
+  );
 
   // Render live 16:9 & 9:16 assets cleanly whenever any customization changes
   useEffect(() => {
@@ -165,7 +179,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
         equippedCard,
         challenge,
         customAvatarUrl,
-        collection.equippedThemeId
+        collection.equippedThemeId,
+        collection.equippedStampId
       ),
       renderStoryCardAsset(
         previewResult,
@@ -201,6 +216,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     challenge,
     customAvatarUrl,
     collection.equippedThemeId,
+    collection.equippedStampId,
   ]);
 
   const triggerFx = (label: string, area: HighlightFx['area'], fullFrame: boolean) => {
@@ -216,6 +232,16 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     onSelectTheme(themeId);
     if (alreadyUnlocked || canAfford) {
       triggerFx(`🎨 ${spec.name} に変更！`, 'frame', true);
+    }
+  };
+
+  const handlePickStamp = (stampId: LicenseStampId) => {
+    const spec = getLicenseStamp(stampId);
+    const alreadyUnlocked = unlockedStampSet.has(stampId) || spec.costPts === 0;
+    const canAfford = collection.zPoints >= spec.costPts;
+    onSelectStamp(stampId);
+    if (alreadyUnlocked || canAfford) {
+      triggerFx(`💮 ${spec.name} を押印！`, 'profile', false);
     }
   };
 
@@ -647,6 +673,46 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     </button>
                   );
                 })}
+              </div>
+              {/* Bonus Z-PT Sink: Custom Red Stamp Seal Exchange! */}
+              <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 11px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 900 }}>💮 免許証スタンプ印（余ったZ-PTで解放！）</span>
+                  <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--green-text)' }}>
+                    現在：{equippedStamp.name}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {LICENSE_STAMPS.map((st) => {
+                    const unlocked = unlockedStampSet.has(st.id) || st.costPts === 0;
+                    const isEq = equippedStamp.id === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => handlePickStamp(st.id)}
+                        style={{
+                          minHeight: 36,
+                          padding: '5px 10px',
+                          borderRadius: 999,
+                          border: `2px solid ${isEq ? st.color : 'var(--ink)'}`,
+                          background: isEq ? '#121A18' : 'var(--card-bg)',
+                          color: isEq ? '#4ADEAA' : 'var(--ink)',
+                          fontSize: 11.5,
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        <span style={{ color: isEq ? '#FDE68A' : st.color }}>●</span>
+                        <span>{st.name}</span>
+                        {!unlocked && <span className="mono-font" style={{ fontSize: 10.5, opacity: 0.85 }}>({st.costPts}PT)</span>}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
               {equippedCard && (equippedCard.rarity === 'LR' || equippedCard.rarity === 'UR') && (
                 <div className="soft-panel" style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--pink-text)', padding: '8px 10px' }}>

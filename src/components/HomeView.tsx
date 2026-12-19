@@ -26,6 +26,7 @@ import { trackEvent } from '../utils/analytics';
 import {
   CollectionState,
   isAllModesMastered,
+  isDailyQuizDoneForDate,
   MasteryBook,
   PlayMode,
   ResultHistoryEntry,
@@ -124,7 +125,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 }) => {
   const allMastered = isAllModesMastered(mastery);
   const clearedCount = [mastery.standard, mastery.hard, mastery.survival].filter(Boolean).length;
-  const dailyDone = collection.dailyQuizCompletedDate === getTodayDateKey();
+  const dailyDone = isDailyQuizDoneForDate(collection, getTodayDateKey());
   const [countdown, setCountdown] = useState(() => getTimeUntilNextJstMidnight());
   useEffect(() => {
     if (selectedMode !== 'daily') return;

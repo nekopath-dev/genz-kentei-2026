@@ -22,7 +22,7 @@ import {
   XCircle,
 } from '@phosphor-icons/react';
 import { AXES, TREND_DICTIONARY } from '../data/rankings';
-import { getTodayDateKey, QuizQuestion } from '../data/questions';
+import { getCorrectOptionIndex, getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BEHAVIOR_QUESTIONS, BehaviorAnswer } from '../data/behaviorQuestions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
@@ -200,7 +200,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
       setSelectedOrigIdx(origIdx);
       setAnsweredRemaining(rem ?? null);
-      const isCorrect = origIdx === q.correctIndex;
+      const isCorrect = origIdx === getCorrectOptionIndex(q);
 
       if (isCorrect) {
         playCorrect();
@@ -475,7 +475,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
 
   const currentOptions = shuffledMap[currentIdx];
   const progressPct = ((currentIdx + (answered ? 1 : 0)) / questions.length) * 100;
-  const isCorrectNow = selectedOrigIdx === q.correctIndex;
+  const isCorrectNow = selectedOrigIdx === getCorrectOptionIndex(q);
   const urgent = hasSpeedLimit && speedStarted && !answered && timeLeft !== null && timeLeft <= 2.2;
 
   const displayPrompt = useRelaxedCopy && q.relaxedPrompt ? q.relaxedPrompt : q.prompt;
@@ -852,7 +852,7 @@ export const QuizView: React.FC<QuizViewProps> = ({
                 style={{ marginTop: 12 }}
               >
                 {currentOptions.map((opt, idx) => {
-                  const isThisCorrect = opt.originalIndex === q.correctIndex;
+                  const isThisCorrect = opt.originalIndex === getCorrectOptionIndex(q);
                   const isThisSelected = opt.originalIndex === selectedOrigIdx;
 
                   let cls = 'option-btn';

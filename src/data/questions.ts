@@ -3316,6 +3316,23 @@ function cleanCorporateTone(text: string): string {
     .replace(/万バズ/g, '大ヒット');
 }
 
+// モジュール非公開のMap（q.idキー）で正解インデックスを保持（スプレッド複製後も安全＆props平文露出を抑止）
+const ANSWER_INDEX_MAP = new Map<string, number>();
+
+function hashIdSeed(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function getCorrectOptionIndex(q: QuizQuestion): number {
+  const hidden = ANSWER_INDEX_MAP.get(q.id);
+  return typeof hidden === 'number' ? hidden : q.correctIndex;
+}
+
 function normalizeQuestion(q: QuizQuestion): QuizQuestion {
   const nextMode: QuestionDifficulty = NEWS_QUESTION_IDS.has(q.id)
     ? 'news'
@@ -3323,13 +3340,28 @@ function normalizeQuestion(q: QuizQuestion): QuizQuestion {
       ? 'standard'
       : q.mode;
   const nextAxis: AxisKey = AXIS_OVERRIDES[q.id] ?? q.axis;
-  return {
+
+  // IDベースの決定論的シャッフルで「常にoptions[0]が正解」パターンをメモリ上から排除
+  const tagged = q.options.map((text, idx) => ({ text, isAns: idx === q.correctIndex }));
+  let seed = hashIdSeed(q.id);
+  for (let i = tagged.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [tagged[i], tagged[j]] = [tagged[j], tagged[i]];
+  }
+  const newCorrectIdx = Math.max(0, tagged.findIndex((x) => x.isAns));
+
+  const normalized: QuizQuestion = {
     ...q,
     mode: nextMode,
     axis: nextAxis,
+    options: tagged.map((x) => x.text),
+    correctIndex: -1,
     roastCorrect: cleanCorporateTone(q.roastCorrect),
     roastWrong: cleanCorporateTone(q.roastWrong),
   };
+  ANSWER_INDEX_MAP.set(q.id, newCorrectIdx);
+  return normalized;
 }
 
 export const QUIZ_QUESTIONS: QuizQuestion[] = [

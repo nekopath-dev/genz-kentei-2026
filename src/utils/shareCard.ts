@@ -4,7 +4,7 @@ import { GenZArchetype } from '../data/archetypes';
 import { TrendCard } from '../data/cards';
 import { buildArchetypeSvgDataUrl } from './archetypeSvg';
 import { getSiteBaseUrl, getSiteDisplayUrl } from './siteUrl';
-import { getLicenseTheme } from '../data/licenseThemes';
+import { getLicenseStamp, getLicenseTheme } from '../data/licenseThemes';
 import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier } from './scoring';
 
 export interface RenderedCardAsset {
@@ -520,7 +520,8 @@ export async function renderLicenseCardAsset(
   equippedCard: TrendCard | null = null,
   challenge: ChallengeData | null = null,
   customAvatarUrl: string | null = null,
-  themeId = 'classic'
+  themeId = 'classic',
+  stampId = 'default'
 ): Promise<RenderedCardAsset> {
   const [customImg, archetypeImg] = await Promise.all([
     customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
@@ -729,26 +730,30 @@ export async function renderLicenseCardAsset(
     customImg ?? archetypeImg
   );
 
-  // Red Stamp at Top-Right of photo frame
+  // Red Stamp at Top-Right of photo frame (supports custom unlocked stamps!)
+  const customStamp = getLicenseStamp(stampId);
+  const stampColor = customStamp.id !== 'default' ? customStamp.color : '#C80064';
+  const stampL1 = customStamp.id !== 'default' ? customStamp.line1 : allMastered ? '3冠' : result.passed ? '検定' : '健康脳';
+  const stampL2 = customStamp.id !== 'default' ? customStamp.line2 : allMastered ? '制覇' : result.passed ? '合格' : '認定';
   ctx.save();
   ctx.translate(leftX + photoW - 38, contentY + 38);
   ctx.rotate(0.14);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
   ctx.beginPath();
   ctx.arc(0, 0, 34, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = 'rgba(200, 0, 100, 0.12)';
+  ctx.fillStyle = `${stampColor}20`;
   ctx.beginPath();
   ctx.arc(0, 0, 34, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineWidth = 3;
-  ctx.strokeStyle = '#C80064';
+  ctx.strokeStyle = stampColor;
   ctx.stroke();
-  ctx.fillStyle = '#C80064';
+  ctx.fillStyle = stampColor;
   ctx.font = `900 14px ${fontSans}`;
   ctx.textAlign = 'center';
-  ctx.fillText(allMastered ? '3冠' : result.passed ? '検定' : '健康脳', 0, -2);
-  ctx.fillText(allMastered ? '制覇' : result.passed ? '合格' : '認定', 0, 15);
+  ctx.fillText(stampL1, 0, -2);
+  ctx.fillText(stampL2, 0, 15);
   ctx.restore();
 
   // Equipped Gacha Card visual sticker badge (2-line wrap — NEVER hides long titles!)

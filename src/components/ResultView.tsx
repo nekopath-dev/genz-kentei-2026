@@ -184,7 +184,15 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
     setRendering(true);
     Promise.all([
-      renderLicenseCardAsset(result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId),
+      renderLicenseCardAsset(
+        result,
+        allMastered,
+        equippedCard,
+        challenge,
+        customAvatarUrl,
+        collection.equippedThemeId,
+        collection.equippedStampId
+      ),
       renderStoryCardAsset(result, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId),
     ])
       .then(([lic, story]) => {
@@ -206,7 +214,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
       cancelled = true;
       created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
     };
-  }, [result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId]);
+  }, [result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId]);
 
   useEffect(() => {
     if (!zoomOpen) return;
@@ -519,7 +527,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
               {rewardPts > 0 && (
                 <span className="soft-panel" style={{ padding: '3px 9px', fontSize: 11.5, fontWeight: 900, color: 'var(--green-text)' }}>
-                  報酬 +{rewardPts} Z-PT
+                  報酬 +{rewardPts} Z-PT{result.timeAttack ? '（タイムアタック+15含）' : ''}
                 </span>
               )}
               {unlockedCardsCount > 0 && (

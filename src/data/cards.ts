@@ -179,40 +179,92 @@ export function findCardIdByTrendName(name: string): string | null {
 }
 
 const RARITY_ORDER: Rarity[] = ['LR', 'UR', 'SSR', 'SR', 'R'];
+const SR_PLUS: Rarity[] = ['LR', 'UR', 'SSR', 'SR'];
+const SSR_PLUS: Rarity[] = ['LR', 'UR', 'SSR'];
 
-function rollRarity(): Rarity {
-  const r = Math.random() * 100;
+function rollRarity(minPool?: Rarity[]): Rarity {
+  const candidates = minPool ?? RARITY_ORDER;
+  const totalWeight = candidates.reduce((acc, k) => acc + RARITY_META[k].ratePct, 0);
+  const r = Math.random() * totalWeight;
   let acc = 0;
-  for (const key of RARITY_ORDER) {
+  for (const key of candidates) {
     acc += RARITY_META[key].ratePct;
     if (r < acc) return key;
   }
-  return 'R';
+  return candidates[candidates.length - 1];
 }
 
-export function drawRandomCards(count: number, guaranteedNewFrom?: Set<string>): TrendCard[] {
+export interface DrawOptions {
+  guaranteedNewFrom?: Set<string>;
+  guaranteeSrPlus?: boolean;
+  pityCounter?: number;
+  pityLimit?: number;
+}
+
+export function drawRandomCards(
+  count: number,
+  options?: Set<string> | DrawOptions
+): TrendCard[] {
+  const opts: DrawOptions =
+    options instanceof Set ? { guaranteedNewFrom: options } : (options ?? {});
   const results: TrendCard[] = [];
-  const tempOwned = new Set(guaranteedNewFrom ?? []);
+  const tempOwned = new Set(opts.guaranteedNewFrom ?? []);
+  const pityLimit = opts.pityLimit ?? 20;
+  let pity = opts.pityCounter ?? 0;
 
   for (let i = 0; i < count; i++) {
-    if (guaranteedNewFrom && i === 0) {
+    pity += 1;
+
+    // 1. 未所持確定枠：未所持にSR以上が残っていればSR以上を優先抽選！
+    if (opts.guaranteedNewFrom && i === 0) {
       const unowned = TREND_CARDS.filter((c) => !tempOwned.has(c.id));
       if (unowned.length > 0) {
-        const pick = unowned[Math.floor(Math.random() * unowned.length)];
+        const unownedSrPlus = unowned.filter((c) => SR_PLUS.includes(c.rarity));
+        const targetPool = unownedSrPlus.length > 0 ? unownedSrPlus : unowned;
+        const pick = targetPool[Math.floor(Math.random() * targetPool.length)];
         tempOwned.add(pick.id);
         results.push(pick);
+        if (SSR_PLUS.includes(pick.rarity)) pity = 0;
         continue;
       }
     }
 
-    const rarity = rollRarity();
+    // 2. 20連天井：SSR以上確定！
+    let rarity: Rarity;
+    if (pity >= pityLimit) {
+      rarity = rollRarity(SSR_PLUS);
+      pity = 0;
+    } else {
+      rarity = rollRarity();
+      if (SSR_PLUS.includes(rarity)) pity = 0;
+    }
+
     const pool = TREND_CARDS.filter((c) => c.rarity === rarity);
     const pick = pool[Math.floor(Math.random() * pool.length)] ?? TREND_CARDS[0];
     tempOwned.add(pick.id);
     results.push(pick);
   }
 
+  // 3. 5連以上なら必ずSR以上を1枚保証！
+  if (opts.guaranteeSrPlus && results.length > 0 && !results.some((c) => SR_PLUS.includes(c.rarity))) {
+    const upgradedRarity = rollRarity(SR_PLUS);
+    const pool = TREND_CARDS.filter((c) => c.rarity === upgradedRarity);
+    const pick = pool[Math.floor(Math.random() * pool.length)] ?? TREND_CARDS[0];
+    results[results.length - 1] = pick;
+  }
+
   return results;
+}
+
+export function calcNextPityCounter(prevPity: number, cards: TrendCard[], pityLimit = 20): number {
+  let pity = prevPity;
+  for (const c of cards) {
+    pity += 1;
+    if (SSR_PLUS.includes(c.rarity) || pity >= pityLimit) {
+      pity = 0;
+    }
+  }
+  return pity;
 }
 
 export function getHighestRarity(cards: TrendCard[]): Rarity {

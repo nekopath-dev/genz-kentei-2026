@@ -25,7 +25,7 @@ import {
 } from './data/questions';
 import { BehaviorAnswer } from './data/behaviorQuestions';
 import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
-import { getLicenseTheme, LicenseThemeId } from './data/licenseThemes';
+import { getLicenseStamp, getLicenseTheme, LicenseStampId, LicenseThemeId } from './data/licenseThemes';
 import {
   AnswerRecord,
   ChallengeData,
@@ -47,8 +47,11 @@ import {
 import {
   appendResultHistory,
   CollectionState,
+  DAILY_SURVIVAL_PT_CAP,
+  getRemainingSurvivalPtsToday,
   hasSoundPreferenceSaved,
   isAllModesMastered,
+  isDailyQuizDoneForDate,
   loadCollection,
   loadCustomAvatar,
   loadDiscoveredArchetypes,
@@ -60,7 +63,9 @@ import {
   loadSoundMuted,
   loadThemeMode,
   MasteryBook,
+  mutateCollection,
   PlayMode,
+  readLatestCollection,
   recordDiscoveredArchetype,
   recordModeClear,
   recordQuestionHistory,
@@ -97,6 +102,13 @@ function parseHashScreen(): Screen {
   if (h === 'gacha' || h === 'dict' || h === 'dictionary') return h === 'gacha' ? 'gacha' : 'dictionary';
   if (h === 'customizer') return 'customizer';
   if (h === 'result') return 'result';
+  if (h === 'quiz') {
+    try {
+      window.history.replaceState({ screen: 'home' }, '', '#home');
+    } catch {
+      // Ignore
+    }
+  }
   return 'home';
 }
 
@@ -228,7 +240,49 @@ export const App: React.FC = () => {
       );
       toastTimerRef.current = window.setTimeout(() => setToast(null), 3400);
     }
+    // Normalize stale #quiz hash after reload cleanly back to #home
+    if (window.location.hash.startsWith('#quiz')) {
+      try {
+        window.history.replaceState({ screen: 'home' }, '', '#home');
+      } catch {
+        // Ignore
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Multi-tab real-time sync (prevents cross-tab Z-PT/card rollback & stale headers!)
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (!e.key || !e.key.startsWith('genz2026_')) return;
+      setCollection(readLatestCollection());
+      setMastery(loadMasteryBook());
+      const nextHist = loadResultHistory();
+      setResultHistory(nextHist);
+      setDiscoveredTypeIds(loadDiscoveredArchetypes(nextHist));
+      setTheme(loadThemeMode());
+      setNickname(loadNickname());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Mid-quiz reload/tab-close confirmation guard
+  useEffect(() => {
+    if (!(screen === 'quiz' && inProgress)) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [screen, inProgress]);
+
+  const closeAllInfoModals = useCallback(() => {
+    setAboutOpen(false);
+    setCreditsOpen(false);
+    setGlossaryOpen(false);
+    setWalletOpen(false);
   }, []);
 
   useEffect(() => {
@@ -240,12 +294,12 @@ export const App: React.FC = () => {
     const onPopState = () => {
       const target = parseHashScreen();
       if (screenRef.current === 'quiz' && inProgressRef.current && target !== screenRef.current) {
-        // Re-push current hash and open confirmation modal instead of silently erasing progress!
         try {
           window.history.pushState({ screen: screenRef.current }, '', `#${screenRef.current}`);
         } catch {
           // Ignore
         }
+        closeAllInfoModals();
         setPendingNav(target);
         return;
       }
@@ -255,7 +309,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [result]);
+  }, [result, closeAllInfoModals]);
 
   useEffect(() => {
     return () => {
@@ -298,41 +352,67 @@ export const App: React.FC = () => {
   }, []);
 
   const handleEquipCard = useCallback((cardId: string | null) => {
-    setCollection((prev) => {
-      const next = { ...prev, equippedCardId: cardId };
-      saveCollection(next);
-      return next;
-    });
+    const updated = mutateCollection((latest) => ({ ...latest, equippedCardId: cardId }));
+    setCollection(updated);
   }, []);
 
   const handleSelectTheme = useCallback(
     (themeId: LicenseThemeId) => {
       const spec = getLicenseTheme(themeId);
-      setCollection((prev) => {
-        const unlocked = prev.unlockedThemes.includes(themeId);
+      let toastMsg = '';
+      const updated = mutateCollection((latest) => {
+        const unlocked = latest.unlockedThemes.includes(themeId) || spec.costPts === 0;
         if (unlocked) {
-          const next = { ...prev, equippedThemeId: themeId };
-          saveCollection(next);
           trackEvent('customizer_theme_equip', { equipped_theme: themeId });
-          showToast(`🎨 免許証デザインを「${spec.name}」に変更しました！`);
-          return next;
+          toastMsg = `🎨 免許証デザインを「${spec.name}」に変更しました！`;
+          return { ...latest, equippedThemeId: themeId };
         }
-        if (prev.zPoints < spec.costPts) {
+        if (latest.zPoints < spec.costPts) {
           trackEvent('customizer_theme_shortage', { target_theme: themeId });
-          showToast(`Z-PTが足りません（あと ${spec.costPts - prev.zPoints} Z-PT）`);
-          return prev;
+          toastMsg = `Z-PTが足りません（あと ${spec.costPts - latest.zPoints} Z-PT）`;
+          return latest;
         }
-        const next: CollectionState = {
-          ...prev,
-          zPoints: prev.zPoints - spec.costPts,
-          unlockedThemes: [...prev.unlockedThemes, themeId],
+        trackEvent('customizer_theme_unlock', { equipped_theme: themeId, theme_cost: spec.costPts });
+        toastMsg = `✨「${spec.name}」を解放＆免許証に装着しました！（-${spec.costPts} Z-PT）`;
+        return {
+          ...latest,
+          zPoints: latest.zPoints - spec.costPts,
+          unlockedThemes: [...latest.unlockedThemes, themeId],
           equippedThemeId: themeId,
         };
-        saveCollection(next);
-        trackEvent('customizer_theme_unlock', { equipped_theme: themeId, theme_cost: spec.costPts });
-        showToast(`✨「${spec.name}」を解放＆免許証に装着しました！（-${spec.costPts} Z-PT）`);
-        return next;
       });
+      setCollection(updated);
+      if (toastMsg) showToast(toastMsg);
+    },
+    [showToast]
+  );
+
+  const handleSelectStamp = useCallback(
+    (stampId: LicenseStampId) => {
+      const spec = getLicenseStamp(stampId);
+      let toastMsg = '';
+      const updated = mutateCollection((latest) => {
+        const unlocked = latest.unlockedStamps.includes(stampId) || spec.costPts === 0;
+        if (unlocked) {
+          trackEvent('customizer_stamp_equip', { equipped_stamp: stampId });
+          toastMsg = `💮 免許証スタンプを「${spec.name}」に変更しました！`;
+          return { ...latest, equippedStampId: stampId };
+        }
+        if (latest.zPoints < spec.costPts) {
+          toastMsg = `Z-PTが足りません（あと ${spec.costPts - latest.zPoints} Z-PT）`;
+          return latest;
+        }
+        trackEvent('customizer_stamp_unlock', { equipped_stamp: stampId, stamp_cost: spec.costPts });
+        toastMsg = `✨「${spec.name}」を解放＆押印しました！（-${spec.costPts} Z-PT）`;
+        return {
+          ...latest,
+          zPoints: latest.zPoints - spec.costPts,
+          unlockedStamps: [...latest.unlockedStamps, stampId],
+          equippedStampId: stampId,
+        };
+      });
+      setCollection(updated);
+      if (toastMsg) showToast(toastMsg);
     },
     [showToast]
   );
@@ -384,6 +464,7 @@ export const App: React.FC = () => {
       playTap();
       if (screen === 'quiz' && inProgress && target !== screen) {
         trackEvent('quiz_abandon_dialog_open', { abandon_target: target });
+        closeAllInfoModals();
         setPendingNav(target);
         if (dictTab) setDictInitialTab(dictTab);
         return;
@@ -446,11 +527,12 @@ export const App: React.FC = () => {
   const handleFinishQuiz = useCallback(
     (records: AnswerRecord[], retiredEarly = false, behaviorAnswers: BehaviorAnswer[] = []) => {
       const today = getTodayDateKey();
-      const alreadyDaily = quizMode === 'daily' && collection.dailyQuizCompletedDate === today;
+      const latestCol = readLatestCollection();
+      const alreadyDaily = quizMode === 'daily' && isDailyQuizDoneForDate(latestCol, today);
       const useTa = timeAttack && (quizMode === 'standard' || quizMode === 'hard' || quizMode === 'news');
       const diagnosed =
         quizMode === 'survival'
-          ? evaluateSurvival(records, collection.bestSurvivalStreak ?? 0, nickname, retiredEarly)
+          ? evaluateSurvival(records, latestCol.bestSurvivalStreak ?? 0, nickname, retiredEarly)
           : evaluateQuiz(records, quizMode, nickname, behaviorAnswers, {
               isDailyPractice: alreadyDaily,
               timeAttack: useTa,
@@ -468,45 +550,74 @@ export const App: React.FC = () => {
       setActiveHistoryId(savedHist.entryId);
       setMastery(recordModeClear(diagnosed));
 
-      // Score-proportional Z-PT awards (+15 Z-PT bonus for Time Attack!)
+      // Score-proportional Z-PT awards (+15 Z-PT bonus for Time Attack; Survival daily cap 200 Z-PT!)
       const taBonus = useTa ? 15 : 0;
-      const earnedPts =
-        quizMode === 'survival'
-          ? Math.min(160, diagnosed.scoreCount * 4 + (retiredEarly ? 0 : 10))
-          : quizMode === 'daily'
-            ? alreadyDaily
-              ? 0
-              : 10 + diagnosed.scoreCount * 5
-            : quizMode === 'hard'
-              ? 10 + diagnosed.scoreCount * 5 + taBonus
-              : 5 + diagnosed.scoreCount * 4 + taBonus;
-
-      const nextOwned = new Set(collection.ownedIds);
-      const nextCounts = { ...collection.cardCounts };
+      let earnedPts = 0;
       let newlyUnlocked = 0;
-      records.forEach((r) => {
-        if (!r.isCorrect) return;
-        const cid = findCardIdByTrendName(r.question.trendName);
-        if (cid && !nextOwned.has(cid)) {
-          nextOwned.add(cid);
-          nextCounts[cid] = (nextCounts[cid] ?? 0) + 1;
-          newlyUnlocked += 1;
-        }
+      let hitSurvivalCap = false;
+
+      const updatedCol = mutateCollection((cur) => {
+        const rawSurv = Math.min(160, diagnosed.scoreCount * 4 + (retiredEarly ? 0 : 10));
+        const survCapLeft = getRemainingSurvivalPtsToday(cur, today);
+        earnedPts =
+          quizMode === 'survival'
+            ? Math.min(rawSurv, survCapLeft)
+            : quizMode === 'daily'
+              ? alreadyDaily
+                ? 0
+                : 10 + diagnosed.scoreCount * 5
+              : quizMode === 'hard'
+                ? 10 + diagnosed.scoreCount * 5 + taBonus
+                : 5 + diagnosed.scoreCount * 4 + taBonus;
+        hitSurvivalCap = quizMode === 'survival' && rawSurv > survCapLeft;
+
+        const nextOwned = new Set(cur.ownedIds);
+        const nextCounts = { ...cur.cardCounts };
+        newlyUnlocked = 0;
+        records.forEach((r) => {
+          if (!r.isCorrect) return;
+          const cid = findCardIdByTrendName(r.question.trendName);
+          if (cid && !nextOwned.has(cid)) {
+            nextOwned.add(cid);
+            nextCounts[cid] = (nextCounts[cid] ?? 0) + 1;
+            newlyUnlocked += 1;
+          }
+        });
+
+        const nextDailyDates =
+          quizMode === 'daily' && !cur.dailyQuizCompletedDates.includes(today)
+            ? [...cur.dailyQuizCompletedDates, today].slice(-60)
+            : cur.dailyQuizCompletedDates;
+        const nextMaxDaily =
+          quizMode === 'daily' && (!cur.maxDailyQuizDate || today > cur.maxDailyQuizDate)
+            ? today
+            : cur.maxDailyQuizDate;
+
+        const prevSurvToday = cur.survivalEarnedDate === today ? cur.survivalEarnedToday : 0;
+        return {
+          ...cur,
+          ownedIds: Array.from(nextOwned),
+          cardCounts: nextCounts,
+          zPoints: cur.zPoints + earnedPts,
+          dailyQuizCompletedDate: quizMode === 'daily' ? today : cur.dailyQuizCompletedDate,
+          dailyQuizCompletedDates: nextDailyDates,
+          maxDailyQuizDate: nextMaxDaily,
+          survivalEarnedDate: today,
+          survivalEarnedToday:
+            quizMode === 'survival' ? prevSurvToday + earnedPts : prevSurvToday,
+          bestSurvivalStreak:
+            quizMode === 'survival'
+              ? Math.max(cur.bestSurvivalStreak ?? 0, diagnosed.scoreCount)
+              : cur.bestSurvivalStreak ?? 0,
+        };
       });
 
+      setCollection(updatedCol);
       setLastRewardPts(earnedPts);
       setUnlockedCardsCount(newlyUnlocked);
-      updateCollection({
-        ...collection,
-        ownedIds: Array.from(nextOwned),
-        cardCounts: nextCounts,
-        zPoints: collection.zPoints + earnedPts,
-        dailyQuizCompletedDate: quizMode === 'daily' ? today : collection.dailyQuizCompletedDate,
-        bestSurvivalStreak:
-          quizMode === 'survival'
-            ? Math.max(collection.bestSurvivalStreak ?? 0, diagnosed.scoreCount)
-            : collection.bestSurvivalStreak ?? 0,
-      });
+      if (hitSurvivalCap) {
+        showToast(`サバイバルの本日獲得上限（${DAILY_SURVIVAL_PT_CAP} Z-PT）に達しました（明日0時リセット）`);
+      }
 
       const durSec = clearActiveQuizProgress();
       trackEvent('quiz_complete', {
@@ -525,7 +636,7 @@ export const App: React.FC = () => {
       setInProgress(false);
       navigateTo('result');
     },
-    [quizMode, nickname, collection, resultHistory, updateCollection, navigateTo, timeAttack]
+    [quizMode, nickname, resultHistory, navigateTo, timeAttack, showToast]
   );
 
   const handleResultNicknameChange = useCallback(
@@ -744,6 +855,7 @@ export const App: React.FC = () => {
                 onCustomAvatarChange={handleCustomAvatarChange}
                 onEquipCard={handleEquipCard}
                 onSelectTheme={handleSelectTheme}
+                onSelectStamp={handleSelectStamp}
                 onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
                 onGoToQuizHome={() => goToHomeWithMode('standard')}
                 onToast={showToast}
@@ -764,6 +876,7 @@ export const App: React.FC = () => {
                 onCustomAvatarChange={handleCustomAvatarChange}
                 onEquipCard={handleEquipCard}
                 onSelectTheme={handleSelectTheme}
+                onSelectStamp={handleSelectStamp}
                 onOpenGacha={() => requestNavigate('gacha')}
                 onGoToQuizHome={() => goToHomeWithMode('standard')}
                 onBack={() =>
@@ -1005,6 +1118,10 @@ export const App: React.FC = () => {
             </div>
           </div>
 
+          <div className="soft-panel" style={{ fontSize: 12, fontWeight: 700, lineHeight: 1.55, padding: '9px 11px' }}>
+            <strong style={{ color: 'var(--green-text)' }}>Z-PTとは？</strong> 検定やログボでもらえる無料ポイント。トレンドガチャや「免許証カスタム」の限定枠・スタンプ印の解放に使えます！
+          </div>
+
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             <button
               type="button"
@@ -1017,7 +1134,7 @@ export const App: React.FC = () => {
               <Lightning size={18} aria-hidden="true" />
               <div style={{ textAlign: 'left', flex: 1 }}>
                 <div style={{ fontSize: 14, fontWeight: 900 }}>検定で貯める</div>
-                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>正答数に応じて最大 +60 Z-PT ／ ログボ +30 Z-PT</div>
+                <div style={{ fontSize: 11, fontWeight: 800, opacity: 0.85 }}>通常5〜45PT・裏10〜60PT・タイムアタック+15PT（サバイバル1日上限{DAILY_SURVIVAL_PT_CAP}PT）</div>
               </div>
             </button>
 

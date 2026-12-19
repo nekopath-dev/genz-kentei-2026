@@ -1,5 +1,5 @@
 import { AXES, AxisKey } from '../data/rankings';
-import { getDailyIssueNumber, getTodayDateKey, QuizQuestion } from '../data/questions';
+import { getCorrectOptionIndex, getDailyIssueNumber, getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BehaviorAnswer } from '../data/behaviorQuestions';
 import { GenZArchetype, resolveArchetype } from '../data/archetypes';
 import { PlayMode } from './storage';
@@ -450,7 +450,7 @@ export function evaluateQuiz(
         r.selectedIndex >= 0 && r.question.options[r.selectedIndex]
           ? r.question.options[r.selectedIndex]
           : '時間切れ';
-      const correctAnswerText = r.question.options[r.question.correctIndex] ?? '';
+      const correctAnswerText = r.question.options[getCorrectOptionIndex(r.question)] ?? '';
       return {
         label: `Q${String(i + 1).padStart(2, '0')} ${r.question.trendName}`,
         rightText: r.isCorrect ? `○ ${gapStr}` : '× 不正解',
@@ -599,7 +599,7 @@ export function evaluateSurvival(
         r.selectedIndex >= 0 && r.question.options[r.selectedIndex]
           ? r.question.options[r.selectedIndex]
           : '時間切れ';
-      const correctAnswerText = r.question.options[r.question.correctIndex] ?? '';
+      const correctAnswerText = r.question.options[getCorrectOptionIndex(r.question)] ?? '';
       return {
         label: `Q${String(i + 1).padStart(2, '0')} ${r.question.trendName}`,
         rightText: r.isCorrect ? `○ ${gapStr}` : '💔 ライフ-1',

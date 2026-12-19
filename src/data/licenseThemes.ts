@@ -97,3 +97,26 @@ export const LICENSE_THEMES: LicenseThemeSpec[] = [
 export function getLicenseTheme(id?: string | null): LicenseThemeSpec {
   return LICENSE_THEMES.find((t) => t.id === id) ?? LICENSE_THEMES[0];
 }
+
+export type LicenseStampId = 'default' | 'stamp-king' | 'stamp-god' | 'stamp-dopa' | 'stamp-master';
+
+export interface LicenseStampSpec {
+  id: LicenseStampId;
+  name: string;
+  line1: string;
+  line2: string;
+  color: string;
+  costPts: number;
+}
+
+export const LICENSE_STAMPS: LicenseStampSpec[] = [
+  { id: 'default', name: '標準スタンプ', line1: '', line2: '', color: '#C80064', costPts: 0 },
+  { id: 'stamp-king', name: 'Z世代王印', line1: 'Z世代', line2: '王者', color: '#D97706', costPts: 100 },
+  { id: 'stamp-god', name: '神速認定印', line1: '神速', line2: '認定', color: '#059669', costPts: 120 },
+  { id: 'stamp-dopa', name: '倍速常習印', line1: '倍速', line2: '常習', color: '#7C3AED', costPts: 120 },
+  { id: 'stamp-master', name: '完全制覇印', line1: '完全', line2: '制覇', color: '#BE185D', costPts: 180 },
+];
+
+export function getLicenseStamp(id?: string | null): LicenseStampSpec {
+  return LICENSE_STAMPS.find((s) => s.id === id) ?? LICENSE_STAMPS[0];
+}

@@ -16,6 +16,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import {
+  calcNextPityCounter,
   drawRandomCards,
   getHighestRarity,
   RARITY_META,
@@ -23,12 +24,16 @@ import {
   TREND_CARDS,
   TrendCard,
 } from '../data/cards';
-import { getLicenseTheme, LicenseThemeId } from '../data/licenseThemes';
+import { getLicenseTheme, LicenseStampId, LicenseThemeId } from '../data/licenseThemes';
 import { getTodayDateKey } from '../data/questions';
 import {
   CollectionState,
   DAILY_FREE_PULL_LIMIT,
+  DAILY_SURVIVAL_PT_CAP,
+  GACHA_PITY_LIMIT,
   getRemainingFreePulls,
+  mutateCollection,
+  readLatestCollection,
 } from '../utils/storage';
 import { ChallengeData, createProvisionalSampleResult, DiagnosisResult } from '../utils/scoring';
 import {
@@ -60,6 +65,7 @@ interface GachaViewProps {
   onCustomAvatarChange: (nextDataUrl: string | null) => void;
   onEquipCard: (cardId: string | null) => void;
   onSelectTheme: (themeId: LicenseThemeId) => void;
+  onSelectStamp: (stampId: LicenseStampId) => void;
   onOpenAlbum: () => void;
   onGoToQuizHome: () => void;
   onToast: (msg: string) => void;
@@ -77,6 +83,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
   onCustomAvatarChange,
   onEquipCard,
   onSelectTheme,
+  onSelectStamp,
   onOpenAlbum,
   onGoToQuizHome,
   onToast,
@@ -124,7 +131,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
       equippedCard,
       null,
       customAvatarUrl,
-      collection.equippedThemeId
+      collection.equippedThemeId,
+      collection.equippedStampId
     )
       .then((asset) => {
         if (cancelled) {
@@ -139,7 +147,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       cancelled = true;
       if (builtUrl) URL.revokeObjectURL(builtUrl);
     };
-  }, [subTab, previewResult, allMastered, equippedCard, customAvatarUrl, collection.equippedThemeId]);
+  }, [subTab, previewResult, allMastered, equippedCard, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId]);
 
   useEffect(() => {
     return () => {
@@ -175,54 +183,92 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
   const runPull = (count: number, costPts: number, isDailyFree: boolean, guaranteedNew = false) => {
     if (opening) return;
-    if (!isDailyFree && collection.zPoints < costPts) {
-      onToast('Z-PTが足りません！検定クリア（+40〜60 Z-PT）や毎日のログボで貯めよう！');
+    // Always read latest localStorage BEFORE checking cost/free pulls (prevents cross-tab & reload exploits!)
+    const latest = readLatestCollection();
+    const latestFreeLeft = getRemainingFreePulls(latest);
+    const effectiveFree = isDailyFree && latestFreeLeft > 0;
+    const effectiveCost = effectiveFree ? 0 : costPts;
+
+    if (!effectiveFree && latest.zPoints < effectiveCost) {
+      onUpdateCollection(latest);
+      onToast('Z-PTが足りません！検定クリアや毎日のログボで貯めよう！');
       return;
     }
 
     playTap();
-    const wasAlreadyComplete = ownedSet.size >= TREND_CARDS.length;
-    const cards = drawRandomCards(count, guaranteedNew ? ownedSet : undefined);
+    const latestOwned = new Set(latest.ownedIds);
+    const wasAlreadyComplete = latestOwned.size >= TREND_CARDS.length;
+    const cards = drawRandomCards(count, {
+      guaranteedNewFrom: guaranteedNew ? latestOwned : undefined,
+      guaranteeSrPlus: count >= 5,
+      pityCounter: latest.pityCounter ?? 0,
+      pityLimit: GACHA_PITY_LIMIT,
+    });
     const highest = getHighestRarity(cards);
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const today = getTodayDateKey();
 
-    const commit = () => {
-      const nextOwned = new Set(collection.ownedIds);
-      const nextCounts = { ...collection.cardCounts };
-      let dupeRefundTotal = 0;
+    // COMMIT SYNCHRONOUSLY BEFORE ANIMATION STARTS so reloading mid-animation CANNOT re-roll!
+    let detailed: Array<{ card: TrendCard; isNew: boolean; refundPts: number }> = [];
+    let dupeRefundTotal = 0;
+    let newlyCompleted30 = false;
 
-      const detailed = cards.map((card) => {
+    const committedState = mutateCollection((cur) => {
+      const nextOwned = new Set(cur.ownedIds);
+      const nextCounts = { ...cur.cardCounts };
+      dupeRefundTotal = 0;
+
+      detailed = cards.map((card) => {
         const isNew = !nextOwned.has(card.id);
         nextOwned.add(card.id);
         nextCounts[card.id] = (nextCounts[card.id] ?? 0) + 1;
-        // Economy fix: ONLY duplicates refund small Z-PT
         const refundPts = isNew ? 0 : RARITY_META[card.rarity].dupeRefundPts;
         dupeRefundTotal += refundPts;
         return { card, isNew, refundPts };
       });
 
-      const nextState: CollectionState = {
-        ...collection,
+      newlyCompleted30 = !wasAlreadyComplete && nextOwned.size >= TREND_CARDS.length;
+      const nextPity = calcNextPityCounter(cur.pityCounter ?? 0, cards, GACHA_PITY_LIMIT);
+
+      return {
+        ...cur,
         ownedIds: Array.from(nextOwned),
         cardCounts: nextCounts,
-        zPoints: Math.max(0, collection.zPoints - costPts + dupeRefundTotal),
-        totalPulls: collection.totalPulls + count,
+        zPoints: Math.max(0, cur.zPoints - effectiveCost + dupeRefundTotal),
+        totalPulls: cur.totalPulls + count,
+        pityCounter: nextPity,
         dailyFreeDate: today,
-        dailyFreeUsed: isDailyFree
-          ? (collection.dailyFreeDate === today ? collection.dailyFreeUsed : 0) + 1
-          : collection.dailyFreeDate === today
-            ? collection.dailyFreeUsed
+        dailyFreeUsed: effectiveFree
+          ? (cur.dailyFreeDate === today ? cur.dailyFreeUsed : 0) + 1
+          : cur.dailyFreeDate === today
+            ? cur.dailyFreeUsed
             : 0,
       };
-      onUpdateCollection(nextState);
+    });
+
+    const pullKind = effectiveFree
+      ? 'gacha_pull_free'
+      : guaranteedNew
+        ? 'gacha_pull_guaranteed'
+        : count >= 5
+          ? 'gacha_pull_5x'
+          : 'gacha_pull_pt_single';
+    trackEvent(pullKind, {
+      gacha_highest_rarity: highest,
+      gacha_owned_count: committedState.ownedIds.length,
+    });
+
+    const reveal = () => {
+      onUpdateCollection(committedState);
       setPulled(detailed);
       setOpening(false);
       setCutinPhase('none');
-      setBurstKey((k) => k + 1);
+      if (!reduced) {
+        setBurstKey((k) => k + 1);
+      }
 
       const parts: string[] = [];
-      if (costPts > 0) parts.push(`-${costPts} Z-PT`);
+      if (effectiveCost > 0) parts.push(`-${effectiveCost} Z-PT`);
       else parts.push('本日無料枠');
       if (dupeRefundTotal > 0) parts.push(`還元 +${dupeRefundTotal} Z-PT`);
       setLastDeltaLabel(parts.join(' ／ '));
@@ -248,20 +294,8 @@ export const GachaView: React.FC<GachaViewProps> = ({
           .catch(() => {});
       }
 
-      // Secret 30/30 Completion Celebration!
-      const pullKind = isDailyFree
-        ? 'gacha_pull_free'
-        : guaranteedNew
-          ? 'gacha_pull_guaranteed'
-          : count >= 5
-            ? 'gacha_pull_5x'
-            : 'gacha_pull_pt_single';
-      trackEvent(pullKind, {
-        gacha_highest_rarity: highest,
-        gacha_owned_count: nextOwned.size,
-      });
-      if (!wasAlreadyComplete && nextOwned.size >= TREND_CARDS.length) {
-        trackEvent('gacha_complete_30_achieved', { total_pulls: nextState.totalPulls });
+      if (newlyCompleted30) {
+        trackEvent('gacha_complete_30_achieved', { total_pulls: committedState.totalPulls });
         window.setTimeout(() => {
           setCompleteModalOpen(true);
         }, 700);
@@ -270,40 +304,41 @@ export const GachaView: React.FC<GachaViewProps> = ({
 
     if (reduced) {
       setPackGlow(highest);
-      commit();
+      reveal();
       return;
     }
 
+    // Update header Z-PT immediately so state matches committed localStorage right away
+    onUpdateCollection(committedState);
     setOpening(true);
     setPackGlow(highest);
     playScanBeep(0);
 
-    // YouTuberガチャ / ポケポケ inspired Rarity-Differentiated Cut-In Timing!
+    // Rarity-Differentiated Cut-In Timing (results already locked in storage!)
     if (highest === 'LR') {
-      // 偽演出(SR風) → 虹昇格カットイン!!
       setCutinPhase('lr-fake');
       window.setTimeout(() => {
         playScanBeep(2);
         setCutinPhase('lr-upgrade');
       }, 480);
-      window.setTimeout(() => commit(), 1450);
+      window.setTimeout(() => reveal(), 1450);
     } else if (highest === 'UR') {
       window.setTimeout(() => {
         playScanBeep(1);
         setCutinPhase('ur');
       }, 260);
-      window.setTimeout(() => commit(), 1100);
+      window.setTimeout(() => reveal(), 1100);
     } else if (highest === 'SSR') {
       window.setTimeout(() => {
         playScanBeep(1);
         setCutinPhase('ssr');
       }, 220);
-      window.setTimeout(() => commit(), 820);
+      window.setTimeout(() => reveal(), 820);
     } else if (highest === 'SR') {
       window.setTimeout(() => playScanBeep(1), 220);
-      window.setTimeout(() => commit(), 560);
+      window.setTimeout(() => reveal(), 560);
     } else {
-      window.setTimeout(() => commit(), 420);
+      window.setTimeout(() => reveal(), 420);
     }
   };
 
@@ -391,6 +426,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             onCustomAvatarChange={onCustomAvatarChange}
             onEquipCard={onEquipCard}
             onSelectTheme={onSelectTheme}
+            onSelectStamp={onSelectStamp}
             onOpenGacha={() => {
               playTap();
               setSubTab('gacha');
@@ -719,7 +755,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Lightning size={15} aria-hidden="true" />
-                5連開封
+                5連開封（SR+1枚確定）
               </span>
               <span className="mono-font" style={{ fontSize: 11.5, opacity: 0.85 }}>50 Z-PT</span>
             </button>
@@ -733,12 +769,15 @@ export const GachaView: React.FC<GachaViewProps> = ({
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Star size={14} aria-hidden="true" />
-                {allCollected ? '全30種コンプ済' : '未所持確定'}
+                {allCollected ? '全30種コンプ済' : '未所持確定（SR+優先）'}
               </span>
               <span className="mono-font" style={{ fontSize: 11.5, opacity: 0.92 }}>
                 {allCollected ? '30 / 30' : '80 Z-PT'}
               </span>
             </button>
+          </div>
+          <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)', textAlign: 'center' }}>
+            ✨ 天井システム：SSR以上確定まであと <strong className="mono-font" style={{ color: 'var(--pink-text)' }}>{Math.max(1, GACHA_PITY_LIMIT - (collection.pityCounter ?? 0))}</strong> 回
           </div>
         </div>
       </section>
@@ -756,7 +795,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
             <div className="bar-fill" style={{ width: `${completePct}%`, background: '#10B981' }} />
           </div>
           <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-            Z-PTは「検定クリア (+40〜60 Z-PT)」や「毎日ログボ (+30 Z-PT)」で貯まります！
+            Z-PT獲得：ガチ10問(5〜45)／裏・今日(10〜60)／タイムアタック(+15)／サバイバル(1日上限{DAILY_SURVIVAL_PT_CAP})／ログボ(+30)
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 2 }}>
             <button type="button" className="neo-btn neo-btn-white neo-btn-sm" onClick={onOpenAlbum}>

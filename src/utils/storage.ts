@@ -5,6 +5,8 @@ export type PlayMode = 'standard' | 'hard' | 'daily' | 'survival' | 'news';
 export type ThemeMode = 'light' | 'dark';
 
 export const DAILY_FREE_PULL_LIMIT = 3;
+export const DAILY_SURVIVAL_PT_CAP = 200;
+export const GACHA_PITY_LIMIT = 20;
 
 export interface ModeRecord {
   bestPurity: number;
@@ -20,14 +22,21 @@ export interface CollectionState {
   cardCounts: Record<string, number>;
   zPoints: number;
   totalPulls: number;
+  pityCounter: number;
   equippedCardId: string | null;
   unlockedThemes: string[];
   equippedThemeId: string;
+  unlockedStamps: string[];
+  equippedStampId: string;
   dailyFreeDate: string;
   dailyFreeUsed: number;
   lastLoginDate: string;
   loginStreak: number;
   dailyQuizCompletedDate: string;
+  dailyQuizCompletedDates: string[];
+  maxDailyQuizDate: string;
+  survivalEarnedDate: string;
+  survivalEarnedToday: number;
   bestSurvivalStreak: number;
 }
 
@@ -35,8 +44,8 @@ const KEY_NICKNAME = 'genz2026_nickname';
 const KEY_MUTED = 'genz2026_sound_muted';
 const KEY_RELAXED = 'genz2026_relaxed_mode';
 const KEY_THEME = 'genz2026_theme_mode';
-const KEY_MASTERY = 'genz2026_mastery_v2';
-const KEY_COLLECTION = 'genz2026_collection_v2';
+export const KEY_MASTERY = 'genz2026_mastery_v2';
+export const KEY_COLLECTION = 'genz2026_collection_v2';
 const KEY_LAST_RESULT = 'genz2026_last_result_v2';
 const KEY_REVEAL_SEEN = 'genz2026_reveal_seen';
 
@@ -137,84 +146,153 @@ export function isAllModesMastered(book: MasteryBook): boolean {
 }
 
 function getYesterdayKey(): string {
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const jstYesterdayMs = Date.now() + 9 * 60 * 60 * 1000 - 86400000;
+  const d = new Date(jstYesterdayMs);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+export function isDailyQuizDoneForDate(
+  state: CollectionState,
+  dateKey = getTodayDateKey()
+): boolean {
+  if (state.dailyQuizCompletedDate === dateKey) return true;
+  if (state.dailyQuizCompletedDates?.includes(dateKey)) return true;
+  // Clock-rollback guard: if user already cleared a newer date, turning clock backward cannot farm rewards!
+  if (state.maxDailyQuizDate && dateKey <= state.maxDailyQuizDate) return true;
+  return false;
+}
+
+export function getRemainingSurvivalPtsToday(
+  state: CollectionState,
+  dateKey = getTodayDateKey()
+): number {
+  const used = state.survivalEarnedDate === dateKey ? state.survivalEarnedToday : 0;
+  return Math.max(0, DAILY_SURVIVAL_PT_CAP - used);
+}
+
+function parseCollectionRaw(raw: string | null, today: string): CollectionState {
+  const base: CollectionState = {
+    ownedIds: [],
+    cardCounts: {},
+    zPoints: 60,
+    totalPulls: 0,
+    pityCounter: 0,
+    equippedCardId: null,
+    unlockedThemes: ['classic'],
+    equippedThemeId: 'classic',
+    unlockedStamps: ['default'],
+    equippedStampId: 'default',
+    dailyFreeDate: today,
+    dailyFreeUsed: 0,
+    lastLoginDate: '',
+    loginStreak: 0,
+    dailyQuizCompletedDate: '',
+    dailyQuizCompletedDates: [],
+    maxDailyQuizDate: '',
+    survivalEarnedDate: today,
+    survivalEarnedToday: 0,
+    bestSurvivalStreak: 0,
+  };
+  if (!raw) return base;
+  try {
+    const parsed = JSON.parse(raw);
+    const ownedIds: string[] = Array.isArray(parsed?.ownedIds) ? parsed.ownedIds : [];
+    const cardCounts: Record<string, number> =
+      parsed?.cardCounts && typeof parsed.cardCounts === 'object'
+        ? parsed.cardCounts
+        : ownedIds.reduce<Record<string, number>>((acc, id) => {
+            acc[id] = 1;
+            return acc;
+          }, {});
+
+    const parsedThemes: string[] = Array.isArray(parsed?.unlockedThemes)
+      ? parsed.unlockedThemes.filter((x: unknown): x is string => typeof x === 'string')
+      : ['classic'];
+    if (!parsedThemes.includes('classic')) parsedThemes.unshift('classic');
+
+    const parsedStamps: string[] = Array.isArray(parsed?.unlockedStamps)
+      ? parsed.unlockedStamps.filter((x: unknown): x is string => typeof x === 'string')
+      : ['default'];
+    if (!parsedStamps.includes('default')) parsedStamps.unshift('default');
+
+    const completedDate =
+      typeof parsed?.dailyQuizCompletedDate === 'string' ? parsed.dailyQuizCompletedDate : '';
+    const parsedDates: string[] = Array.isArray(parsed?.dailyQuizCompletedDates)
+      ? parsed.dailyQuizCompletedDates.filter((x: unknown): x is string => typeof x === 'string')
+      : completedDate
+        ? [completedDate]
+        : [];
+    if (completedDate && !parsedDates.includes(completedDate)) {
+      parsedDates.push(completedDate);
+    }
+    const maxDaily =
+      typeof parsed?.maxDailyQuizDate === 'string' && parsed.maxDailyQuizDate
+        ? parsed.maxDailyQuizDate
+        : parsedDates.reduce((max, cur) => (cur > max ? cur : max), '');
+
+    return {
+      ownedIds,
+      cardCounts,
+      zPoints: typeof parsed?.zPoints === 'number' && Number.isFinite(parsed.zPoints) ? Math.max(0, parsed.zPoints) : 60,
+      totalPulls: typeof parsed?.totalPulls === 'number' ? Math.max(0, parsed.totalPulls) : 0,
+      pityCounter: typeof parsed?.pityCounter === 'number' ? Math.max(0, parsed.pityCounter) : 0,
+      equippedCardId: typeof parsed?.equippedCardId === 'string' ? parsed.equippedCardId : null,
+      unlockedThemes: parsedThemes,
+      equippedThemeId: typeof parsed?.equippedThemeId === 'string' ? parsed.equippedThemeId : 'classic',
+      unlockedStamps: parsedStamps,
+      equippedStampId: typeof parsed?.equippedStampId === 'string' ? parsed.equippedStampId : 'default',
+      dailyFreeDate: typeof parsed?.dailyFreeDate === 'string' ? parsed.dailyFreeDate : today,
+      dailyFreeUsed: typeof parsed?.dailyFreeUsed === 'number' ? Math.max(0, parsed.dailyFreeUsed) : 0,
+      lastLoginDate: typeof parsed?.lastLoginDate === 'string' ? parsed.lastLoginDate : '',
+      loginStreak: typeof parsed?.loginStreak === 'number' ? Math.max(0, parsed.loginStreak) : 0,
+      dailyQuizCompletedDate: completedDate,
+      dailyQuizCompletedDates: parsedDates.slice(-60),
+      maxDailyQuizDate: maxDaily,
+      survivalEarnedDate: typeof parsed?.survivalEarnedDate === 'string' ? parsed.survivalEarnedDate : today,
+      survivalEarnedToday: typeof parsed?.survivalEarnedToday === 'number' ? Math.max(0, parsed.survivalEarnedToday) : 0,
+      bestSurvivalStreak: typeof parsed?.bestSurvivalStreak === 'number' ? Math.max(0, parsed.bestSurvivalStreak) : 0,
+    };
+  } catch {
+    return base;
+  }
+}
+
+export function readLatestCollection(): CollectionState {
+  const today = getTodayDateKey();
+  const raw = safeLocalGet(KEY_COLLECTION) ?? safeLocalGet('genz2026_collection_v1');
+  const parsed = parseCollectionRaw(raw, today);
+  if (parsed.dailyFreeDate !== today) {
+    parsed.dailyFreeDate = today;
+    parsed.dailyFreeUsed = 0;
+  }
+  if (parsed.survivalEarnedDate !== today) {
+    parsed.survivalEarnedDate = today;
+    parsed.survivalEarnedToday = 0;
+  }
+  return parsed;
 }
 
 export function loadCollection(): { state: CollectionState; loginBonusAwarded: number } {
   const today = getTodayDateKey();
   const yesterday = getYesterdayKey();
   const raw = safeLocalGet(KEY_COLLECTION) ?? safeLocalGet('genz2026_collection_v1');
+  const base = parseCollectionRaw(raw, today);
 
-  let base: CollectionState = {
-    ownedIds: [],
-    cardCounts: {},
-    zPoints: 60, // Enough for 1 multi-pull right after clearing a quiz!
-    totalPulls: 0,
-    equippedCardId: null,
-    unlockedThemes: ['classic'],
-    equippedThemeId: 'classic',
-    dailyFreeDate: today,
-    dailyFreeUsed: 0,
-    lastLoginDate: '',
-    loginStreak: 0,
-    dailyQuizCompletedDate: '',
-    bestSurvivalStreak: 0,
-  };
-
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw);
-      const ownedIds: string[] = Array.isArray(parsed?.ownedIds) ? parsed.ownedIds : [];
-      const cardCounts: Record<string, number> =
-        parsed?.cardCounts && typeof parsed.cardCounts === 'object'
-          ? parsed.cardCounts
-          : ownedIds.reduce<Record<string, number>>((acc, id) => {
-              acc[id] = 1;
-              return acc;
-            }, {});
-
-      const parsedThemes: string[] = Array.isArray(parsed?.unlockedThemes)
-        ? parsed.unlockedThemes.filter((x: unknown): x is string => typeof x === 'string')
-        : ['classic'];
-      if (!parsedThemes.includes('classic')) parsedThemes.unshift('classic');
-
-      base = {
-        ownedIds,
-        cardCounts,
-        zPoints: typeof parsed?.zPoints === 'number' ? parsed.zPoints : 60,
-        totalPulls: typeof parsed?.totalPulls === 'number' ? parsed.totalPulls : 0,
-        equippedCardId: typeof parsed?.equippedCardId === 'string' ? parsed.equippedCardId : null,
-        unlockedThemes: parsedThemes,
-        equippedThemeId: typeof parsed?.equippedThemeId === 'string' ? parsed.equippedThemeId : 'classic',
-        dailyFreeDate: typeof parsed?.dailyFreeDate === 'string' ? parsed.dailyFreeDate : today,
-        dailyFreeUsed: typeof parsed?.dailyFreeUsed === 'number' ? parsed.dailyFreeUsed : 0,
-        lastLoginDate: typeof parsed?.lastLoginDate === 'string' ? parsed.lastLoginDate : '',
-        loginStreak: typeof parsed?.loginStreak === 'number' ? parsed.loginStreak : 0,
-        dailyQuizCompletedDate:
-          typeof parsed?.dailyQuizCompletedDate === 'string' ? parsed.dailyQuizCompletedDate : '',
-        bestSurvivalStreak:
-          typeof parsed?.bestSurvivalStreak === 'number' ? parsed.bestSurvivalStreak : 0,
-      };
-    } catch {
-      // Keep default base
-    }
-  }
-
-  // Reset daily free counter on new day
   if (base.dailyFreeDate !== today) {
     base.dailyFreeDate = today;
     base.dailyFreeUsed = 0;
   }
+  if (base.survivalEarnedDate !== today) {
+    base.survivalEarnedDate = today;
+    base.survivalEarnedToday = 0;
+  }
 
-  // Daily Login Bonus (+30 Z-PT once per day, streak tracking!)
+  // Daily Login Bonus (+30 Z-PT once per day, clock-rollback resistant!)
   let loginBonusAwarded = 0;
-  if (base.lastLoginDate !== today) {
+  if (base.lastLoginDate !== today && (!base.lastLoginDate || today > base.lastLoginDate)) {
     base.loginStreak = base.lastLoginDate === yesterday ? base.loginStreak + 1 : 1;
     base.lastLoginDate = today;
     if (raw) {
-      // Award login bonus on returning days (first visit already starts with 60 PT)
       loginBonusAwarded = 30;
       base.zPoints += loginBonusAwarded;
     }
@@ -226,6 +304,18 @@ export function loadCollection(): { state: CollectionState; loginBonusAwarded: n
 
 export function saveCollection(state: CollectionState): void {
   safeLocalSet(KEY_COLLECTION, JSON.stringify(state));
+}
+
+/**
+ * 複数タブ同時操作での巻き戻り防止：保存直前に必ず最新のlocalStorageを読み直してから差分適用する
+ */
+export function mutateCollection(
+  updater: (latest: CollectionState) => CollectionState
+): CollectionState {
+  const latest = readLatestCollection();
+  const next = updater(latest);
+  saveCollection(next);
+  return next;
 }
 
 export function getRemainingFreePulls(state: CollectionState): number {
