@@ -365,7 +365,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   const handleShareX = () => {
     playTap();
     trackEvent('customizer_share_x', { share_archetype: previewResult.archetype.code, share_aspect: aspect });
-    const text = buildShareText(previewResult, challenge);
+    const text = buildShareText(previewResult, challenge, avatarStyle);
     window.open(
       `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`,
       '_blank',
@@ -378,9 +378,9 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     if (!activeAsset) return;
     const text =
       aspect === 'x'
-        ? buildShareText(previewResult, challenge)
-        : buildStoryCaption(previewResult);
-    const challengeUrl = buildChallengeUrl(previewResult);
+        ? buildShareText(previewResult, challenge, avatarStyle)
+        : buildStoryCaption(previewResult, avatarStyle);
+    const challengeUrl = buildChallengeUrl(previewResult, avatarStyle);
     const canShareFiles =
       typeof navigator !== 'undefined' &&
       Boolean(navigator.canShare?.({ files: [activeAsset.file] }));
@@ -439,8 +439,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
   const handleShareLine = () => {
     playTap();
     trackEvent('customizer_share_line', { share_archetype: previewResult.archetype.code });
-    const text = buildShareText(previewResult, challenge);
-    const lineUrl = buildLineShareUrl(text, buildChallengeUrl(previewResult));
+    const text = buildShareText(previewResult, challenge, avatarStyle);
+    const lineUrl = buildLineShareUrl(text, buildChallengeUrl(previewResult, avatarStyle));
     window.open(lineUrl, '_blank', 'noopener,noreferrer');
   };
 
@@ -448,8 +448,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     playTap();
     const text =
       aspect === 'x'
-        ? buildShareText(previewResult, challenge)
-        : buildStoryCaption(previewResult);
+        ? buildShareText(previewResult, challenge, avatarStyle)
+        : buildStoryCaption(previewResult, avatarStyle);
     const ok = await copyTextSafely(text);
     if (ok) {
       trackEvent('customizer_copy_text', { share_aspect: aspect });
@@ -1126,7 +1126,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 </div>
                 <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
                   <Sparkle size={13} color="var(--green-text)" aria-hidden="true" />
-                  <span>画像は端末内だけで処理され、外部サーバーへは送信されません。</span>
+                  <span>画像は端末内だけで処理され、外部サーバーへは送信されません（保存した免許証画像に反映され、挑戦状リンク先では上のキャラ絵テイストが表示されます）。</span>
                 </div>
               </div>
             </div>

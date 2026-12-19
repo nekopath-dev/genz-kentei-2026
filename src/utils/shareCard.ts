@@ -965,7 +965,7 @@ export async function renderLicenseCardAsset(
   });
 
   // Scannable QR linking to Challenge URL!
-  drawQrCode(ctx, buildChallengeUrl(result), rightX + condW + 16, condY, qrSize);
+  drawQrCode(ctx, buildChallengeUrl(result, avatarStyle), rightX + condW + 16, condY, qrSize);
 
   // Footer (Clean ID bar — NO survey citation text on the share card!)
   const footerY = H - pad - 18;
@@ -1493,7 +1493,9 @@ export async function renderChallengeVsCardAsset(
   const [myCustomImg, myArchImg, oppArchImg] = await Promise.all([
     customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
     loadImageElement(buildArchetypeSvgDataUrl(result.archetype, avatarStyle)),
-    challengerArch ? loadImageElement(buildArchetypeSvgDataUrl(challengerArch, 'auto')) : Promise.resolve(null),
+    challengerArch
+      ? loadImageElement(buildArchetypeSvgDataUrl(challengerArch, challenge.avatarStyle ?? 'auto'))
+      : Promise.resolve(null),
     ensureCanvasFonts(
       `${result.nickname}${challenge.name}${result.archetype.name}${challengerArch?.name ?? challenge.grade}${modeLabel}勝利敗北完全ドロー`
     ),
@@ -1731,7 +1733,7 @@ export async function renderChallengeVsCardAsset(
   const qrX = W - 62 - qrSize;
   const qrY = H - 52 - qrSize;
   try {
-    const qrUrl = await QRCode.toDataURL(buildChallengeUrl(result), {
+    const qrUrl = await QRCode.toDataURL(buildChallengeUrl(result, avatarStyle), {
       width: qrSize,
       margin: 1,
       color: { dark: '#121A18', light: '#FFFFFF' },
@@ -2123,7 +2125,7 @@ export async function renderStoryCardAsset(
   // 8. CLEAN FOOTER WITH NICKNAME + REAL QR
   const footY = cardY + cardH - 160;
   const qrSize = 122;
-  drawQrCode(ctx, buildChallengeUrl(result), innerX + innerW - qrSize, footY, qrSize);
+  drawQrCode(ctx, buildChallengeUrl(result, avatarStyle), innerX + innerW - qrSize, footY, qrSize);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#121A18';

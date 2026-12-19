@@ -102,7 +102,7 @@ const LicenseCustomizerStudio = lazy(() =>
 
 type Screen = 'home' | 'quiz' | 'gacha' | 'result' | 'dictionary' | 'customizer';
 
-const CHALLENGE_QUERY_KEYS = ['ch', 'p', 'm', 's', 't', 'k'];
+const CHALLENGE_QUERY_KEYS = ['ch', 'p', 'm', 's', 't', 'a', 'k'];
 
 /**
  * 挑戦状URLのクエリパラメータ（?ch=ニックネーム等）をGA4/PostHog初期化前にURLから除去する

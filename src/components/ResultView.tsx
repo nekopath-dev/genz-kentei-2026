@@ -290,8 +290,14 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const activeAsset =
     cardTab === 'vs' ? (vsAsset ?? licenseAsset) : cardTab === 'x' ? licenseAsset : storyAsset;
-  const currentXText = useMemo(() => buildShareText(result, challenge), [result, challenge]);
-  const currentStoryCaption = useMemo(() => buildStoryCaption(result), [result]);
+  const currentXText = useMemo(
+    () => buildShareText(result, challenge, avatarStyle),
+    [result, challenge, avatarStyle]
+  );
+  const currentStoryCaption = useMemo(
+    () => buildStoryCaption(result, avatarStyle),
+    [result, avatarStyle]
+  );
 
   const canNativeFileShare =
     typeof navigator !== 'undefined' &&
@@ -327,7 +333,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
     playTap();
     if (!activeAsset) return;
     const shareText = cardTab === 'story' ? currentStoryCaption : currentXText;
-    const challengeUrl = buildChallengeUrl(result);
+    const challengeUrl = buildChallengeUrl(result, avatarStyle);
     const canShareFiles =
       typeof navigator !== 'undefined' &&
       Boolean(navigator.canShare?.({ files: [activeAsset.file] }));
@@ -412,13 +418,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
       share_mode: result.mode,
       share_archetype: result.archetype.code,
     });
-    const lineUrl = buildLineShareUrl(currentXText, buildChallengeUrl(result));
+    const lineUrl = buildLineShareUrl(currentXText, buildChallengeUrl(result, avatarStyle));
     window.open(lineUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopyChallengeUrl = async () => {
     playTap();
-    const ok = await copyTextSafely(buildChallengeUrl(result));
+    const ok = await copyTextSafely(buildChallengeUrl(result, avatarStyle));
     if (ok) {
       trackEvent('challenge_url_copy', {
         share_mode: result.mode,
@@ -546,7 +552,11 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 </div>
                 <div className="vs-fighter-avatar-wrap">
                   {challengerArch ? (
-                    <ArchetypeAvatar archetype={challengerArch} size={58} />
+                    <ArchetypeAvatar
+                      archetype={challengerArch}
+                      size={58}
+                      avatarStyle={sameModeChallenge.avatarStyle ?? 'auto'}
+                    />
                   ) : (
                     <div className="vs-fighter-fallback" aria-hidden="true">
                       <Sword size={26} color="#FDE68A" />

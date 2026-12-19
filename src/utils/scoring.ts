@@ -2,7 +2,7 @@ import { AXES, AxisKey } from '../data/rankings';
 import { getCorrectOptionIndex, getDailyIssueNumber, getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BehaviorAnswer } from '../data/behaviorQuestions';
 import { findArchetypeByCode, GenZArchetype, resolveArchetype } from '../data/archetypes';
-import { PlayMode, truncateChars } from './storage';
+import { AvatarStyleMode, PlayMode, truncateChars } from './storage';
 import { getSiteBaseUrl } from './siteUrl';
 
 export interface AnswerRecord {
@@ -84,6 +84,7 @@ export interface ChallengeData {
   mode: PlayMode;
   survivalStreak?: number;
   archetypeCode?: string;
+  avatarStyle?: AvatarStyleMode;
 }
 
 export const RANDOM_NICKNAMES = [
@@ -959,7 +960,10 @@ function computeChallengeSig(
   return (h >>> 0).toString(36).slice(0, 6);
 }
 
-export function buildChallengeUrl(result: DiagnosisResult): string {
+export function buildChallengeUrl(
+  result: DiagnosisResult,
+  avatarStyle?: AvatarStyleMode
+): string {
   const base = getSiteBaseUrl();
   const url = new URL(base.endsWith('/') ? base : `${base}/`);
   const cleanName = truncateChars(result.nickname.trim(), 14) || '名無しのZ民';
@@ -977,6 +981,9 @@ export function buildChallengeUrl(result: DiagnosisResult): string {
   if (archCode) {
     url.searchParams.set('t', archCode);
   }
+  if (avatarStyle === 'cute' || avatarStyle === 'cool') {
+    url.searchParams.set('a', avatarStyle);
+  }
   url.searchParams.set(
     'k',
     computeChallengeSig(cleanName, result.purity, result.mode, streak, archCode)
@@ -992,6 +999,7 @@ export function parseChallengeFromUrl(): ChallengeData | null {
     const rawM = params.get('m');
     const rawS = params.get('s');
     const rawT = params.get('t');
+    const rawA = params.get('a');
     const rawK = params.get('k');
     if (!rawName || rawName.trim() === '' || rawP === null || rawP.trim() === '') return null;
     const pNum = Number(rawP);
@@ -1010,6 +1018,8 @@ export function parseChallengeFromUrl(): ChallengeData | null {
 
     const cleanArch = rawT ? findArchetypeByCode(rawT)?.code : undefined;
     if (rawT && !cleanArch) return null;
+    const avatarStyle: AvatarStyleMode =
+      rawA === 'cute' || rawA === 'cool' ? rawA : 'auto';
 
     // 簡易チェックサム：URL途切れ・手入力ミスを検知（クライアント完結型のため暗号学的署名ではない／旧v2後方互換）
     const expectedSig = computeChallengeSig(cleanName, purity, mode, survivalStreak, cleanArch);
@@ -1030,6 +1040,7 @@ export function parseChallengeFromUrl(): ChallengeData | null {
       mode,
       survivalStreak,
       archetypeCode: cleanArch,
+      avatarStyle,
     };
   } catch {
     return null;
@@ -1038,12 +1049,13 @@ export function parseChallengeFromUrl(): ChallengeData | null {
 
 export function buildShareText(
   result: DiagnosisResult,
-  challenge?: ChallengeData | null
+  challenge?: ChallengeData | null,
+  avatarStyle?: AvatarStyleMode
 ): string {
   const fallbackMiss = result.receiptItems.find((r) => !r.hit)?.label.replace(/^(Q\d+|#\d+)\s+/, '') ?? null;
   const missedWord = result.highlightMissWord ?? fallbackMiss;
   const typeLabel = `【${result.archetype.name}】`;
-  const shareUrl = buildChallengeUrl(result);
+  const shareUrl = buildChallengeUrl(result, avatarStyle);
   const formatPost = (lines: string[]) => [...lines, shareUrl, '', '#Z世代検定2026'].join('\n');
 
   // 1. 友達の挑戦状URLから同モードで遊んだ場合のバトル返信文面
@@ -1176,10 +1188,13 @@ export function buildShareText(
   ]);
 }
 
-export function buildStoryCaption(result: DiagnosisResult): string {
+export function buildStoryCaption(
+  result: DiagnosisResult,
+  avatarStyle?: AvatarStyleMode
+): string {
   const fallbackMiss = result.receiptItems.find((r) => !r.hit)?.label.replace(/^(Q\d+|#\d+)\s+/, '') ?? null;
   const missedWord = result.highlightMissWord ?? fallbackMiss;
-  const shareUrl = buildChallengeUrl(result);
+  const shareUrl = buildChallengeUrl(result, avatarStyle);
 
   if (result.mode === 'survival') {
     const cleared = result.survivalStreak ?? result.scoreCount;

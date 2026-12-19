@@ -198,7 +198,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 11, flex: '1 1 230px', minWidth: 0 }}>
                 {challengerArch && (
-                  <ArchetypeAvatar archetype={challengerArch} size={50} />
+                  <ArchetypeAvatar
+                    archetype={challengerArch}
+                    size={50}
+                    avatarStyle={challenge.avatarStyle ?? 'auto'}
+                  />
                 )}
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
