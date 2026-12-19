@@ -1,7 +1,7 @@
 import { AXES, AxisKey } from '../data/rankings';
 import { getCorrectOptionIndex, getDailyIssueNumber, getTodayDateKey, QuizQuestion } from '../data/questions';
 import { BehaviorAnswer } from '../data/behaviorQuestions';
-import { GenZArchetype, resolveArchetype } from '../data/archetypes';
+import { findArchetypeByCode, GenZArchetype, resolveArchetype } from '../data/archetypes';
 import { PlayMode } from './storage';
 import { getSiteBaseUrl } from './siteUrl';
 
@@ -83,6 +83,7 @@ export interface ChallengeData {
   trendEraLabel: string;
   mode: PlayMode;
   survivalStreak?: number;
+  archetypeCode?: string;
 }
 
 export const RANDOM_NICKNAMES = [
@@ -954,8 +955,16 @@ export function createProvisionalSampleResult(nickname = ''): DiagnosisResult {
   };
 }
 
-function computeChallengeSig(name: string, purity: number, mode: PlayMode, streak?: number): string {
-  const raw = `gz26:${name}:${purity}:${mode}:${streak ?? ''}:v2`;
+function computeChallengeSig(
+  name: string,
+  purity: number,
+  mode: PlayMode,
+  streak?: number,
+  archetypeCode?: string
+): string {
+  const raw = archetypeCode
+    ? `gz26:${name}:${purity}:${mode}:${streak ?? ''}:${archetypeCode}:v3`
+    : `gz26:${name}:${purity}:${mode}:${streak ?? ''}:v2`;
   let h = 2166136261;
   for (let i = 0; i < raw.length; i++) {
     h ^= raw.charCodeAt(i);
@@ -968,6 +977,7 @@ export function buildChallengeUrl(result: DiagnosisResult): string {
   const base = getSiteBaseUrl();
   const url = new URL(base.endsWith('/') ? base : `${base}/`);
   const cleanName = result.nickname.slice(0, 14);
+  const archCode = result.archetype?.code?.trim().toUpperCase() || undefined;
   url.searchParams.set('ch', cleanName);
   url.searchParams.set('p', String(result.purity));
   url.searchParams.set('m', result.mode);
@@ -978,7 +988,13 @@ export function buildChallengeUrl(result: DiagnosisResult): string {
   if (typeof streak === 'number') {
     url.searchParams.set('s', String(streak));
   }
-  url.searchParams.set('k', computeChallengeSig(cleanName, result.purity, result.mode, streak));
+  if (archCode) {
+    url.searchParams.set('t', archCode);
+  }
+  url.searchParams.set(
+    'k',
+    computeChallengeSig(cleanName, result.purity, result.mode, streak, archCode)
+  );
   return url.toString();
 }
 
@@ -989,6 +1005,7 @@ export function parseChallengeFromUrl(): ChallengeData | null {
     const rawP = params.get('p');
     const rawM = params.get('m');
     const rawS = params.get('s');
+    const rawT = params.get('t');
     const rawK = params.get('k');
     if (!rawName || rawName.trim() === '' || rawP === null || rawP.trim() === '') return null;
     const pNum = Number(rawP);
@@ -1005,8 +1022,11 @@ export function parseChallengeFromUrl(): ChallengeData | null {
         ? Math.max(0, Math.min(200, Math.round(Number(rawS))))
         : undefined;
 
-    // 簡易改ざん対策：署名キー(k)が一致しない手書き改ざんURLを弾く
-    const expectedSig = computeChallengeSig(cleanName, purity, mode, survivalStreak);
+    const cleanArch = rawT ? findArchetypeByCode(rawT)?.code : undefined;
+    if (rawT && !cleanArch) return null;
+
+    // 簡易改ざん対策：署名キー(k)が一致しない手書き改ざんURLを弾く（旧v2 URLとも後方互換）
+    const expectedSig = computeChallengeSig(cleanName, purity, mode, survivalStreak, cleanArch);
     if (!rawK || rawK !== expectedSig) {
       return null;
     }
@@ -1023,6 +1043,7 @@ export function parseChallengeFromUrl(): ChallengeData | null {
       trendEraLabel: calcTrendEraLabel(purity),
       mode,
       survivalStreak,
+      archetypeCode: cleanArch,
     };
   } catch {
     return null;

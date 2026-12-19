@@ -19,8 +19,10 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { GAP_TOP10 } from '../data/rankings';
+import { findArchetypeByCode } from '../data/archetypes';
 import { getTimeUntilNextJstMidnight, getTodayDateKey } from '../data/questions';
 import { ChallengeData, MODE_LABELS } from '../utils/scoring';
+import { ArchetypeAvatar } from './ArchetypeAvatar';
 import { MODE_ORDER, MODE_THEMES } from '../utils/modeThemes';
 import { trackEvent } from '../utils/analytics';
 import {
@@ -185,35 +187,44 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* FULL-SCREEN FIRST VIEW (Hero + Clear Visible Mode Switcher + Single Focal CTA) */}
       <div className="home-fullscreen-stage">
-        {challenge && (
+        {challenge && (() => {
+          const challengerArch = findArchetypeByCode(challenge.archetypeCode);
+          return (
           <section
             className="challenge-banner pop-in"
             aria-label="友達からの挑戦状"
             style={{ width: '100%', position: 'relative', zIndex: 2 }}
           >
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
-                  <Sword size={18} color="#4ADEAA" aria-hidden="true" />
-                  <span style={{ fontWeight: 900, fontSize: 13.5, color: '#4ADEAA' }}>
-                    {challenge.name} さんからの挑戦状！
-                  </span>
-                </div>
-                <div style={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.55 }}>
-                  {MODE_LABELS[challenge.mode]}：
-                  <strong className="mono-font" style={{ fontSize: 16, marginLeft: 4 }}>
-                    {challenge.mode === 'survival' && typeof challenge.survivalStreak === 'number'
-                      ? `${challenge.survivalStreak}問突破`
-                      : `Z世代純度 ${challenge.purity}%`}
-                  </strong>
-                  （{challenge.grade}）
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 11, flex: '1 1 230px', minWidth: 0 }}>
+                {challengerArch && (
+                  <ArchetypeAvatar archetype={challengerArch} size={50} />
+                )}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
+                    <Sword size={17} color="#4ADEAA" aria-hidden="true" />
+                    <span style={{ fontWeight: 900, fontSize: 13.5, color: '#4ADEAA' }}>
+                      {challenge.name} さんからの挑戦状！
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.5 }}>
+                    {MODE_LABELS[challenge.mode]}：
+                    <strong className="mono-font" style={{ fontSize: 16, marginLeft: 4 }}>
+                      {challenge.mode === 'survival' && typeof challenge.survivalStreak === 'number'
+                        ? `${challenge.survivalStreak}問突破`
+                        : `Z世代純度 ${challenge.purity}%`}
+                    </strong>
+                    <span style={{ opacity: 0.9, marginLeft: 4 }}>
+                      （{challengerArch ? challengerArch.name : challenge.grade}）
+                    </span>
+                  </div>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <button
                   type="button"
                   className="neo-btn neo-btn-yellow neo-btn-sm"
-                  style={{ width: 'auto', minWidth: 200 }}
+                  style={{ width: 'auto', minWidth: 196 }}
                   onClick={() => {
                     trackEvent('challenge_accept', { challenge_mode: challenge.mode });
                     onStartMode(challenge.mode);
@@ -235,7 +246,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             </div>
           </section>
-        )}
+          );
+        })()}
 
         <section
           className="home-hero-card"

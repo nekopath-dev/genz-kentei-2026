@@ -27,6 +27,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { AXES } from '../data/rankings';
+import { findArchetypeByCode } from '../data/archetypes';
 import { getDailyIssueNumber, getTimeUntilNextJstMidnight, getTodayDateKey } from '../data/questions';
 import { BEHAVIOR_QUESTIONS, BehaviorAnswer } from '../data/behaviorQuestions';
 import {
@@ -46,6 +47,7 @@ import {
   markRevealSeen,
 } from '../utils/storage';
 import {
+  renderChallengeVsCardAsset,
   renderLicenseCardAsset,
   renderStoryCardAsset,
   RenderedCardAsset,
@@ -84,7 +86,7 @@ interface ResultViewProps {
   onToast: (msg: string) => void;
 }
 
-type CardTab = 'x' | 'story';
+type CardTab = 'vs' | 'x' | 'story';
 
 export const ResultView: React.FC<ResultViewProps> = ({
   result,
@@ -116,11 +118,15 @@ export const ResultView: React.FC<ResultViewProps> = ({
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+  const sameModeChallenge = challenge && challenge.mode === result.mode ? challenge : null;
+
   const [revealing, setRevealing] = useState(() => !prefersReduced && !hasSeenRevealOnce());
-  const [cardTab, setCardTab] = useState<CardTab>('x');
+  const [cardTab, setCardTab] = useState<CardTab>(() => (sameModeChallenge ? 'vs' : 'x'));
   const [licenseAsset, setLicenseAsset] = useState<RenderedCardAsset | null>(null);
   const [storyAsset, setStoryAsset] = useState<RenderedCardAsset | null>(null);
+  const [vsAsset, setVsAsset] = useState<RenderedCardAsset | null>(null);
   const [rendering, setRendering] = useState(true);
+  const sharePreviewRef = useRef<HTMLDivElement | null>(null);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [precisionOpen, setPrecisionOpen] = useState(false);
   const [precisionStep, setPrecisionStep] = useState(0);
@@ -193,6 +199,17 @@ export const ResultView: React.FC<ResultViewProps> = ({
     return () => cancelAnimationFrame(raf);
   }, [revealing, result.purity, result.passed, prefersReduced]);
 
+  const prevSameChallengeRef = useRef<boolean>(Boolean(sameModeChallenge));
+  useEffect(() => {
+    const hasNow = Boolean(sameModeChallenge);
+    if (hasNow && !prevSameChallengeRef.current) {
+      setCardTab('vs');
+    } else if (!hasNow && cardTab === 'vs') {
+      setCardTab('x');
+    }
+    prevSameChallengeRef.current = hasNow;
+  }, [sameModeChallenge, cardTab]);
+
   useEffect(() => {
     let cancelled = false;
     const created: RenderedCardAsset[] = [];
@@ -217,16 +234,22 @@ export const ResultView: React.FC<ResultViewProps> = ({
         collection.equippedThemeId,
         avatarStyle
       ),
+      sameModeChallenge
+        ? renderChallengeVsCardAsset(result, sameModeChallenge, customAvatarUrl, avatarStyle)
+        : Promise.resolve(null),
     ])
-      .then(([lic, story]) => {
+      .then(([lic, story, vs]) => {
         if (cancelled) {
           URL.revokeObjectURL(lic.objectUrl);
           URL.revokeObjectURL(story.objectUrl);
+          if (vs) URL.revokeObjectURL(vs.objectUrl);
           return;
         }
         created.push(lic, story);
+        if (vs) created.push(vs);
         setLicenseAsset(lic);
         setStoryAsset(story);
+        setVsAsset(vs);
         setRendering(false);
       })
       .catch(() => {
@@ -237,7 +260,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
       cancelled = true;
       created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
     };
-  }, [result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId, avatarStyle]);
+  }, [result, allMastered, equippedCard, challenge, sameModeChallenge, customAvatarUrl, collection.equippedThemeId, collection.equippedStampId, avatarStyle]);
 
   const openPrecisionModal = () => {
     playTap();
@@ -264,7 +287,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
     }
   };
 
-  const activeAsset = cardTab === 'x' ? licenseAsset : storyAsset;
+  const activeAsset =
+    cardTab === 'vs' ? (vsAsset ?? licenseAsset) : cardTab === 'x' ? licenseAsset : storyAsset;
   const currentXText = useMemo(() => buildShareText(result, challenge), [result, challenge]);
   const currentStoryCaption = useMemo(() => buildStoryCaption(result), [result]);
 
@@ -274,12 +298,15 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
   const handleDownload = (tab: CardTab = cardTab) => {
     playTap();
-    const asset = tab === 'x' ? licenseAsset : storyAsset;
+    const asset = tab === 'vs' ? vsAsset : tab === 'x' ? licenseAsset : storyAsset;
     if (!asset) return;
-    trackEvent(tab === 'x' ? 'download_card_x' : 'download_card_story', {
-      share_mode: result.mode,
-      share_archetype: result.archetype.code,
-    });
+    trackEvent(
+      tab === 'vs' ? 'download_card_vs' : tab === 'x' ? 'download_card_x' : 'download_card_story',
+      {
+        share_mode: result.mode,
+        share_archetype: result.archetype.code,
+      }
+    );
     const a = document.createElement('a');
     a.href = asset.objectUrl;
     a.download = asset.file.name;
@@ -287,22 +314,31 @@ export const ResultView: React.FC<ResultViewProps> = ({
     a.click();
     a.remove();
     onToast(
-      tab === 'x'
-        ? '免許証カード（PNG）を保存しました！'
-        : 'ストーリー用9:16画像（PNG）を保存しました！'
+      tab === 'vs'
+        ? 'VS勝敗カード（PNG）を保存しました！'
+        : tab === 'x'
+          ? '免許証カード（PNG）を保存しました！'
+          : 'ストーリー用9:16画像（PNG）を保存しました！'
     );
   };
 
   const handleNativeShareImage = async () => {
     playTap();
     if (!activeAsset) return;
-    const shareText = cardTab === 'x' ? currentXText : currentStoryCaption;
+    const shareText = cardTab === 'story' ? currentStoryCaption : currentXText;
     const shareUrl = buildChallengeUrl(result);
-    trackEvent(cardTab === 'x' ? 'share_native_license' : 'share_story_native', {
-      share_mode: result.mode,
-      share_archetype: result.archetype.code,
-      share_card_tab: cardTab,
-    });
+    trackEvent(
+      cardTab === 'vs'
+        ? 'share_native_vs'
+        : cardTab === 'x'
+          ? 'share_native_license'
+          : 'share_story_native',
+      {
+        share_mode: result.mode,
+        share_archetype: result.archetype.code,
+        share_card_tab: cardTab,
+      }
+    );
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         const payload: ShareData =
@@ -373,7 +409,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const handleCopyShareText = async () => {
     playTap();
     const url = buildChallengeUrl(result);
-    const body = cardTab === 'x' ? `${currentXText}\n${url}` : `${currentStoryCaption}\n${url}`;
+    const body = cardTab === 'story' ? `${currentStoryCaption}\n${url}` : `${currentXText}\n${url}`;
     const ok = await copyTextSafely(body);
     if (ok) {
       trackEvent('share_text_copy', { share_card_tab: cardTab });
@@ -395,68 +431,180 @@ export const ResultView: React.FC<ResultViewProps> = ({
     );
   }
 
-  const sameModeChallenge = challenge && challenge.mode === result.mode ? challenge : null;
-  const vsDiff = sameModeChallenge
-    ? result.mode === 'survival' && typeof sameModeChallenge.survivalStreak === 'number'
-      ? (result.survivalStreak ?? result.scoreCount) - sameModeChallenge.survivalStreak
-      : result.purity - sameModeChallenge.purity
-    : 0;
+  const isSurvVs = Boolean(
+    sameModeChallenge &&
+      result.mode === 'survival' &&
+      typeof sameModeChallenge.survivalStreak === 'number'
+  );
+  const vsMyScore = isSurvVs ? (result.survivalStreak ?? result.scoreCount) : result.purity;
+  const vsOppScore = isSurvVs
+    ? (sameModeChallenge?.survivalStreak ?? 0)
+    : (sameModeChallenge?.purity ?? 0);
+  const vsUnit = isSurvVs ? '問' : '%';
+  const vsDiff = sameModeChallenge ? vsMyScore - vsOppScore : 0;
+  const vsOutcome: 'win' | 'draw' | 'lose' = vsDiff > 0 ? 'win' : vsDiff === 0 ? 'draw' : 'lose';
+  const challengerArch = sameModeChallenge
+    ? findArchetypeByCode(sameModeChallenge.archetypeCode)
+    : null;
+  const vsTotal = Math.max(1, vsMyScore + vsOppScore);
+  const vsMySharePct =
+    vsMyScore === 0 && vsOppScore === 0 ? 50 : Math.min(88, Math.max(12, Math.round((vsMyScore / vsTotal) * 100)));
 
   return (
     <div className="pop-in result-layout">
-      {/* 1. COMPACT FIRST-SCREEN HERO (Character Illustration + Type Name + 2 Clean Metrics + Primary Share!) */}
+      {/* 1. COMPACT FIRST-SCREEN HERO (Visual VS Battle Panel when accepting a Challenge + Type + Share!) */}
       <div className="result-area-hero" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {challenge && (
-          <section className="challenge-banner" aria-label="挑戦状バトル結果">
+        {sameModeChallenge ? (
+          <section className={`vs-battle-card vs-${vsOutcome}`} aria-label="挑戦状バトル勝敗結果">
+            <div className="vs-battle-header">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                <span className={`vs-outcome-pill vs-${vsOutcome}`}>
+                  {vsOutcome === 'win' ? '👑 WIN!' : vsOutcome === 'draw' ? '⚡ DRAW!' : '🔥 LOSE...'}
+                </span>
+                <span className="vs-battle-mode">{MODE_LABELS[result.mode]}</span>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 32, minWidth: 32, padding: 5, background: 'rgba(255,255,255,0.12)', color: '#FFFFFF', borderColor: 'rgba(255,255,255,0.28)' }}
+                onClick={onDismissChallenge}
+                aria-label="挑戦状バナーを閉じる"
+                title="挑戦状を解除"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="vs-headline display-font">
+              {vsOutcome === 'win'
+                ? `${sameModeChallenge.name}さんに +${vsDiff}${vsUnit}差で勝利！`
+                : vsOutcome === 'draw'
+                  ? `${sameModeChallenge.name}さんと完全ドロー！`
+                  : `${sameModeChallenge.name}さんに ${Math.abs(vsDiff)}${vsUnit}届かず…`}
+            </div>
+
+            {/* Side-by-side Head-to-Head Fighters */}
+            <div className="vs-fighters-row">
+              <div className={`vs-fighter-box ${vsOutcome === 'win' || vsOutcome === 'draw' ? 'is-winner' : ''}`}>
+                <div className="vs-fighter-role">
+                  {vsOutcome === 'win' ? '👑 WINNER' : 'YOU'}
+                </div>
+                <div className="vs-fighter-avatar-wrap">
+                  {customAvatarUrl ? (
+                    <img src={customAvatarUrl} alt={result.nickname} className="vs-fighter-photo" />
+                  ) : (
+                    <ArchetypeAvatar archetype={result.archetype} size={58} avatarStyle={avatarStyle} />
+                  )}
+                </div>
+                <div className="vs-fighter-name">{result.nickname}</div>
+                <div className="vs-fighter-score mono-font">
+                  {vsMyScore}
+                  <span style={{ fontSize: 13 }}>{vsUnit}</span>
+                </div>
+                <div className="vs-fighter-type">{result.archetype.name}</div>
+              </div>
+
+              <div className="vs-center-badge display-font" aria-hidden="true">VS</div>
+
+              <div className={`vs-fighter-box ${vsOutcome === 'lose' ? 'is-winner' : ''}`}>
+                <div className="vs-fighter-role">
+                  {vsOutcome === 'lose' ? '👑 WINNER' : 'CHALLENGER'}
+                </div>
+                <div className="vs-fighter-avatar-wrap">
+                  {challengerArch ? (
+                    <ArchetypeAvatar archetype={challengerArch} size={58} />
+                  ) : (
+                    <div className="vs-fighter-fallback" aria-hidden="true">
+                      <Sword size={26} color="#FDE68A" />
+                    </div>
+                  )}
+                </div>
+                <div className="vs-fighter-name">{sameModeChallenge.name}</div>
+                <div className="vs-fighter-score mono-font">
+                  {vsOppScore}
+                  <span style={{ fontSize: 13 }}>{vsUnit}</span>
+                </div>
+                <div className="vs-fighter-type">
+                  {challengerArch ? challengerArch.name : sameModeChallenge.grade}
+                </div>
+              </div>
+            </div>
+
+            {/* Visual Tug-of-War Comparison Bar */}
+            <div className="vs-gauge-wrap" aria-label={`比較バー：あなた ${vsMyScore}${vsUnit} 対 ${sameModeChallenge.name} ${vsOppScore}${vsUnit}`}>
+              <div className="vs-gauge-track">
+                <div className="vs-gauge-me" style={{ width: `${vsMySharePct}%` }} />
+                <div className="vs-gauge-opp" style={{ width: `${100 - vsMySharePct}%` }} />
+              </div>
+              <div className="vs-gauge-labels mono-font">
+                <span>あなた {vsMyScore}{vsUnit}</span>
+                <span>{vsDiff > 0 ? `+${vsDiff}${vsUnit}` : vsDiff === 0 ? '±0' : `${vsDiff}${vsUnit}`}</span>
+                <span>{sameModeChallenge.name} {vsOppScore}{vsUnit}</span>
+              </div>
+            </div>
+
+            {/* Quick Battle Actions */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button
+                type="button"
+                className="neo-btn neo-btn-yellow neo-btn-sm"
+                style={{ whiteSpace: 'nowrap', padding: '9px 8px', fontSize: 12.5 }}
+                onClick={() => {
+                  playTap();
+                  setCardTab('vs');
+                  sharePreviewRef.current?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'center' });
+                }}
+              >
+                <Trophy size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span>VSカードを見る</span>
+              </button>
+              {vsOutcome === 'win' ? (
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-white neo-btn-sm"
+                  style={{ whiteSpace: 'nowrap', padding: '9px 8px', fontSize: 12.5 }}
+                  onClick={handleCopyChallengeUrl}
+                >
+                  <Sword size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+                  <span>次の友達へ挑戦状</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-white neo-btn-sm"
+                  style={{ whiteSpace: 'nowrap', padding: '9px 8px', fontSize: 12.5 }}
+                  onClick={() => {
+                    trackEvent('challenge_rematch_click', { rematch_mode: result.mode });
+                    onReplaySameMode();
+                  }}
+                >
+                  <ArrowsClockwise size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+                  <span>もう1回リベンジ</span>
+                </button>
+              )}
+            </div>
+          </section>
+        ) : challenge ? (
+          <section className="challenge-banner" aria-label="挑戦状バトル案内">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
               <div style={{ flex: 1, minWidth: 190 }}>
-                {sameModeChallenge ? (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FFE600', fontWeight: 900, fontSize: 15 }}>
-                      <Trophy size={17} aria-hidden="true" />
-                      <span>
-                        {result.mode === 'survival' && typeof sameModeChallenge.survivalStreak === 'number'
-                          ? vsDiff > 0
-                            ? `${sameModeChallenge.name}さんに +${vsDiff}問差で勝利！`
-                            : vsDiff === 0
-                              ? `${sameModeChallenge.name}さんと同点ドロー！`
-                              : `${sameModeChallenge.name}さんに ${Math.abs(vsDiff)}問届かず…`
-                          : vsDiff > 0
-                            ? `${sameModeChallenge.name}さんに +${vsDiff}% 差で勝利！`
-                            : vsDiff === 0
-                              ? `${sameModeChallenge.name}さんと完全ドロー！`
-                              : `${sameModeChallenge.name}さんに ${Math.abs(vsDiff)}% 差で敗北…`}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 3 }}>
-                      {result.mode === 'survival' && typeof sameModeChallenge.survivalStreak === 'number'
-                        ? `あなた：${result.survivalStreak ?? result.scoreCount}問 vs ${sameModeChallenge.name}：${sameModeChallenge.survivalStreak}問`
-                        : `あなた：${result.purity}% vs ${sameModeChallenge.name}：${sameModeChallenge.purity}%`}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4ADEAA', fontWeight: 900, fontSize: 14 }}>
-                      <Sword size={16} aria-hidden="true" />
-                      <span>{challenge.name}さんの挑戦状は「{MODE_LABELS[challenge.mode]}」です</span>
-                    </div>
-                    <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3, opacity: 0.9 }}>
-                      同じモードでプレイすると勝敗判定ができます
-                    </div>
-                  </>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4ADEAA', fontWeight: 900, fontSize: 14 }}>
+                  <Sword size={16} aria-hidden="true" />
+                  <span>{challenge.name}さんの挑戦状は「{MODE_LABELS[challenge.mode]}」です</span>
+                </div>
+                <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3, opacity: 0.9 }}>
+                  同じモードでプレイすると勝敗判定＆VSカードが出ます
+                </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                {!sameModeChallenge && (
-                  <button
-                    type="button"
-                    className="neo-btn neo-btn-yellow neo-btn-sm"
-                    style={{ width: 'auto' }}
-                    onClick={() => onTrySameChallengeMode(challenge.mode)}
-                  >
-                    {MODE_LABELS[challenge.mode]}で勝負
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-yellow neo-btn-sm"
+                  style={{ width: 'auto' }}
+                  onClick={() => onTrySameChallengeMode(challenge.mode)}
+                >
+                  {MODE_LABELS[challenge.mode]}で勝負
+                </button>
                 <button
                   type="button"
                   className="icon-btn"
@@ -470,7 +618,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </div>
             </div>
           </section>
-        )}
+        ) : null}
 
         {/* FOCUSED HERO CARD: Character + Type + 2 Metrics + Card Preview + Single Dominant Share CTA! */}
         <section className="neo-card" style={{ padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -640,37 +788,65 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
           )}
 
-          {/* RIGHT HERE ON SCREEN 1: License / Story 9:16 Card Preview + SINGLE HERO SHARE BUTTON! */}
+          {/* RIGHT HERE ON SCREEN 1: License / Story (and Special VS Card when Challenge settled!) */}
           <div
-            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}
+            ref={sharePreviewRef}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: sameModeChallenge ? 'repeat(3, 1fr)' : '1fr 1fr',
+              gap: 6,
+            }}
             role="tablist"
             aria-label="シェア画像タイプ"
             onKeyDown={(e) => {
+              const order: CardTab[] = sameModeChallenge ? ['vs', 'x', 'story'] : ['x', 'story'];
+              const idx = order.indexOf(cardTab);
               if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                 e.preventDefault();
                 playTap();
-                const next = cardTab === 'x' ? 'story' : 'x';
-                setCardTab(next);
+                const nextIdx =
+                  e.key === 'ArrowRight'
+                    ? (idx + 1) % order.length
+                    : (idx - 1 + order.length) % order.length;
+                setCardTab(order[nextIdx]);
                 const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-                btns[next === 'x' ? 0 : 1]?.focus();
+                btns[nextIdx]?.focus();
               }
             }}
           >
+            {sameModeChallenge && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={cardTab === 'vs'}
+                tabIndex={cardTab === 'vs' ? 0 : -1}
+                className={`tab-btn ${cardTab === 'vs' ? 'active' : ''}`}
+                style={{ fontSize: 12, padding: '8px 5px', whiteSpace: 'nowrap' }}
+                onClick={() => {
+                  playTap();
+                  trackEvent('result_card_tab_vs');
+                  setCardTab('vs');
+                }}
+              >
+                <Sword size={15} aria-hidden="true" />
+                <span>VS勝敗</span>
+              </button>
+            )}
             <button
               type="button"
               role="tab"
               aria-selected={cardTab === 'x'}
               tabIndex={cardTab === 'x' ? 0 : -1}
               className={`tab-btn ${cardTab === 'x' ? 'active' : ''}`}
-              style={{ fontSize: 12.5, padding: '8px 6px' }}
+              style={{ fontSize: sameModeChallenge ? 12 : 12.5, padding: '8px 5px', whiteSpace: 'nowrap' }}
               onClick={() => {
                 playTap();
                 trackEvent('result_card_tab_x');
                 setCardTab('x');
               }}
             >
-              <IdentificationCard size={16} aria-hidden="true" />
-              <span>免許証カード（16:9）</span>
+              <IdentificationCard size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+              <span>{sameModeChallenge ? '免許証' : '免許証カード（16:9）'}</span>
             </button>
             <button
               type="button"
@@ -678,15 +854,15 @@ export const ResultView: React.FC<ResultViewProps> = ({
               aria-selected={cardTab === 'story'}
               tabIndex={cardTab === 'story' ? 0 : -1}
               className={`tab-btn ${cardTab === 'story' ? 'active' : ''}`}
-              style={{ fontSize: 12.5, padding: '8px 6px' }}
+              style={{ fontSize: sameModeChallenge ? 12 : 12.5, padding: '8px 5px', whiteSpace: 'nowrap' }}
               onClick={() => {
                 playTap();
                 trackEvent('result_card_tab_story');
                 setCardTab('story');
               }}
             >
-              <DeviceMobile size={16} aria-hidden="true" />
-              <span>ストーリー（9:16）</span>
+              <DeviceMobile size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
+              <span>{sameModeChallenge ? 'ストーリー' : 'ストーリー（9:16）'}</span>
             </button>
           </div>
 
@@ -717,8 +893,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <div
                 style={{
                   width: '100%',
-                  maxWidth: cardTab === 'x' ? 580 : 250,
-                  aspectRatio: cardTab === 'x' ? '1200 / 675' : '1080 / 1920',
+                  maxWidth: cardTab === 'story' ? 250 : 580,
+                  aspectRatio: cardTab === 'story' ? '1080 / 1920' : '1200 / 675',
                   borderRadius: 10,
                   display: 'flex',
                   alignItems: 'center',
@@ -730,7 +906,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                 {activeAsset && !rendering ? (
                   <img
                     src={activeAsset.objectUrl}
-                    alt={`${result.nickname}の${cardTab === 'x' ? 'Z世代認定免許証' : 'ストーリー用9:16カード'}`}
+                    alt={`${result.nickname}の${cardTab === 'vs' ? '挑戦状VS勝敗カード' : cardTab === 'x' ? 'Z世代認定免許証' : 'ストーリー用9:16カード'}`}
                     style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
                   />
                 ) : (
@@ -765,21 +941,28 @@ export const ResultView: React.FC<ResultViewProps> = ({
 
           {/* SINGLE UNMISTAKABLE HERO SHARE BUTTON + CLEAN SECONDARY ROW */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-            {cardTab === 'x' ? (
-              <button type="button" className="neo-btn" onClick={handleShareX}>
-                <ShareNetwork size={19} aria-hidden="true" />
-                <span>𝕏 で結果をシェアする</span>
-                <ArrowSquareOut size={15} aria-hidden="true" />
-              </button>
-            ) : canNativeFileShare ? (
+            {cardTab === 'story' ? (
+              canNativeFileShare ? (
+                <button type="button" className="neo-btn" onClick={handleNativeShareImage}>
+                  <ShareNetwork size={19} aria-hidden="true" />
+                  <span>9:16画像をストーリーへシェア</span>
+                </button>
+              ) : (
+                <button type="button" className="neo-btn" onClick={() => handleDownload('story')}>
+                  <DownloadSimple size={19} aria-hidden="true" />
+                  <span>ストーリー用9:16画像を保存（PNG）</span>
+                </button>
+              )
+            ) : cardTab === 'vs' && canNativeFileShare ? (
               <button type="button" className="neo-btn" onClick={handleNativeShareImage}>
-                <ShareNetwork size={19} aria-hidden="true" />
-                <span>9:16画像をストーリーへシェア</span>
+                <Export size={19} aria-hidden="true" />
+                <span>VS勝敗カードを友達へ送る</span>
               </button>
             ) : (
-              <button type="button" className="neo-btn" onClick={() => handleDownload('story')}>
-                <DownloadSimple size={19} aria-hidden="true" />
-                <span>ストーリー用9:16画像を保存（PNG）</span>
+              <button type="button" className="neo-btn" onClick={handleShareX}>
+                <ShareNetwork size={19} aria-hidden="true" />
+                <span>{cardTab === 'vs' ? '𝕏 で勝敗結果をシェアする' : '𝕏 で結果をシェアする'}</span>
+                <ArrowSquareOut size={15} aria-hidden="true" />
               </button>
             )}
 

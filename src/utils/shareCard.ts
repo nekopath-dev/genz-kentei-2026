@@ -1,12 +1,12 @@
 import QRCode from 'qrcode';
 import { AXES } from '../data/rankings';
-import { GenZArchetype } from '../data/archetypes';
+import { findArchetypeByCode, GenZArchetype } from '../data/archetypes';
 import { TrendCard } from '../data/cards';
 import { buildArchetypeSvgDataUrl } from './archetypeSvg';
 import { AvatarStyleMode } from './storage';
 import { getSiteBaseUrl, getSiteDisplayUrl } from './siteUrl';
 import { getLicenseStamp, getLicenseTheme } from '../data/licenseThemes';
-import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier } from './scoring';
+import { buildChallengeUrl, ChallengeData, DiagnosisResult, LicenseTier, MODE_LABELS } from './scoring';
 
 export interface RenderedCardAsset {
   blob: Blob;
@@ -652,13 +652,19 @@ export async function renderLicenseCardAsset(
   const isSurvival = result.mode === 'survival';
   const sameModeChallenge = challenge && challenge.mode === result.mode ? challenge : null;
   const isLimitedType = Boolean(result.archetype.isLimited && result.archetype.limitedBadge);
+  const vsIsSurvival = Boolean(
+    sameModeChallenge && isSurvival && typeof sameModeChallenge.survivalStreak === 'number'
+  );
+  const vsMyVal = vsIsSurvival ? (result.survivalStreak ?? result.scoreCount) : result.purity;
+  const vsOppVal = vsIsSurvival ? sameModeChallenge!.survivalStreak! : (sameModeChallenge?.purity ?? 0);
+  const vsUnit = vsIsSurvival ? '問' : '%';
   const tierText =
     sameModeChallenge
-      ? result.purity > sameModeChallenge.purity
-        ? `⚔️ ${sameModeChallenge.name}に+${result.purity - sameModeChallenge.purity}%勝利!`
-        : result.purity === sameModeChallenge.purity
+      ? vsMyVal > vsOppVal
+        ? `⚔️ ${sameModeChallenge.name}に+${vsMyVal - vsOppVal}${vsUnit}勝利!`
+        : vsMyVal === vsOppVal
           ? `⚔️ ${sameModeChallenge.name}と完全ドロー!`
-          : `💀 ${sameModeChallenge.name}に-${sameModeChallenge.purity - result.purity}%敗北`
+          : `🔥 ${sameModeChallenge.name}に-${vsOppVal - vsMyVal}${vsUnit}敗北`
       : result.licenseTierLabel.includes('仮免許')
         ? result.licenseTierLabel
         : isLimitedType
@@ -1470,9 +1476,28 @@ export async function renderArchetypeCardAsset(
  */
 export async function renderChallengeVsCardAsset(
   result: DiagnosisResult,
-  challenge: ChallengeData
+  challenge: ChallengeData,
+  customAvatarUrl: string | null = null,
+  avatarStyle: AvatarStyleMode = 'auto'
 ): Promise<RenderedCardAsset> {
-  await ensureCanvasFonts(`${result.nickname}${challenge.name}${result.archetype.name}勝利敗北完全ドロー`);
+  const challengerArch = findArchetypeByCode(challenge.archetypeCode);
+  const isSurvVs = result.mode === 'survival' && typeof challenge.survivalStreak === 'number';
+  const myVal = isSurvVs ? (result.survivalStreak ?? result.scoreCount) : result.purity;
+  const oppVal = isSurvVs ? challenge.survivalStreak! : challenge.purity;
+  const unit = isSurvVs ? '問' : '%';
+  const diff = myVal - oppVal;
+  const won = diff > 0;
+  const draw = diff === 0;
+  const modeLabel = MODE_LABELS[result.mode] ?? 'ガチZ世代検定';
+
+  const [myCustomImg, myArchImg, oppArchImg] = await Promise.all([
+    customAvatarUrl ? loadImageElement(customAvatarUrl) : Promise.resolve(null),
+    loadImageElement(buildArchetypeSvgDataUrl(result.archetype, avatarStyle)),
+    challengerArch ? loadImageElement(buildArchetypeSvgDataUrl(challengerArch, 'auto')) : Promise.resolve(null),
+    ensureCanvasFonts(
+      `${result.nickname}${challenge.name}${result.archetype.name}${challengerArch?.name ?? challenge.grade}${modeLabel}勝利敗北完全ドロー`
+    ),
+  ]);
 
   const W = 1200;
   const H = 675;
@@ -1486,114 +1511,251 @@ export async function renderChallengeVsCardAsset(
   const fontDisplay = '"Dela Gothic One", "Zen Maru Gothic", sans-serif';
   const fontMono = '"JetBrains Mono", monospace';
 
-  const diff = result.purity - challenge.purity;
-  const won = diff > 0;
-  const draw = diff === 0;
-
-  // Dramatic dark VS backdrop
-  ctx.fillStyle = '#141414';
+  // Crisp Pop-Brutalist Dark VS Arena
+  ctx.fillStyle = '#0F1715';
   ctx.fillRect(0, 0, W, H);
 
   const grad = ctx.createLinearGradient(0, 0, W, H);
   if (won) {
-    grad.addColorStop(0, '#00C853');
-    grad.addColorStop(1, '#00D4FF');
+    grad.addColorStop(0, '#4ADEAA');
+    grad.addColorStop(1, '#0EA5E9');
   } else if (draw) {
-    grad.addColorStop(0, '#FFE600');
-    grad.addColorStop(1, '#FF9F1C');
+    grad.addColorStop(0, '#FDE68A');
+    grad.addColorStop(1, '#F59E0B');
   } else {
-    grad.addColorStop(0, '#7C3AED');
-    grad.addColorStop(1, '#FF2E93');
+    grad.addColorStop(0, '#FF3B8D');
+    grad.addColorStop(1, '#7C3AED');
   }
   ctx.fillStyle = grad;
-  roundRect(ctx, 28, 28, W - 56, H - 56, 30);
+  roundRect(ctx, 20, 20, W - 40, H - 40, 28);
   ctx.fill();
 
   // Inner dark stage
-  ctx.fillStyle = '#141414';
-  roundRect(ctx, 42, 42, W - 84, H - 84, 24);
+  ctx.fillStyle = '#121A18';
+  roundRect(ctx, 32, 32, W - 64, H - 64, 22);
   ctx.fill();
 
-  // Headline banner
+  // Subtle decorative grid dots in background
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let gx = 56; gx < W - 48; gx += 32) {
+    for (let gy = 56; gy < H - 48; gy += 32) {
+      ctx.fillRect(gx, gy, 3, 3);
+    }
+  }
+  ctx.restore();
+
+  // Top mode eyebrow pill
   ctx.textAlign = 'center';
-  ctx.fillStyle = won ? '#C8FF2E' : draw ? '#FFE600' : '#FF5EA8';
-  ctx.font = `800 22px ${fontMono}`;
-  ctx.fillText('Z-GEN KENTEI 2026 // CHALLENGE BATTLE RESULT', W / 2, 100);
-
-  const headline = won
-    ? `🎉 ${challenge.name} に +${diff}% 差で勝利！`
-    : draw
-      ? `⚡ ${challenge.name} と完全ドロー！`
-      : `💀 ${challenge.name} に ${Math.abs(diff)}% 差で敗北…`;
-
+  const eyebrow = `CHALLENGE BATTLE // ${modeLabel}`;
+  ctx.font = `900 17px ${fontSans}`;
+  const ew = Math.min(540, ctx.measureText(eyebrow).width + 44);
+  ctx.fillStyle = won ? '#047857' : draw ? '#B45309' : '#BE185D';
+  roundRect(ctx, W / 2 - ew / 2, 50, ew, 34, 17);
+  ctx.fill();
   ctx.fillStyle = '#FFFFFF';
-  drawFittedText(ctx, headline, W / 2, 174, W - 160, 54, 30, '400', fontDisplay);
+  ctx.fillText(eyebrow, W / 2, 73);
 
-  // Two fighter boxes
-  const boxY = 224;
-  const boxW = 450;
-  const boxH = 290;
-  const leftX = 94;
-  const rightX = W - 94 - boxW;
+  // Main dramatic outcome headline
+  const headline = won
+    ? `🏆 ${challenge.name}に +${diff}${unit}差で勝利！`
+    : draw
+      ? `⚡ ${challenge.name}と完全ドロー！`
+      : `🔥 ${challenge.name}に ${Math.abs(diff)}${unit}差で敗北…`;
+  ctx.fillStyle = '#FFFFFF';
+  drawFittedText(ctx, headline, W / 2, 144, W - 128, 48, 26, '400', fontDisplay);
+
+  // Side-by-side fighter cards with character portraits!
+  const boxY = 176;
+  const boxW = 508;
+  const boxH = 314;
+  const leftX = 62;
+  const rightX = W - 62 - boxW;
 
   const drawFighter = (
     bx: number,
     name: string,
-    purity: number,
-    sub: string,
-    highlight: boolean,
-    tag: string
+    scoreVal: number,
+    typeCode: string | null,
+    typeName: string,
+    avatar: HTMLImageElement | null,
+    accentHex: string,
+    isWinner: boolean,
+    roleTag: string
   ) => {
-    ctx.fillStyle = highlight ? '#FFFDF5' : '#242428';
+    ctx.fillStyle = isWinner ? '#FFFDF8' : '#1D2825';
     roundRect(ctx, bx, boxY, boxW, boxH, 24);
     ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = highlight ? '#C8FF2E' : '#555555';
+    ctx.lineWidth = isWinner ? 5 : 3;
+    ctx.strokeStyle = isWinner ? (won ? '#4ADEAA' : draw ? '#FDE68A' : '#FF3B8D') : '#384A44';
     ctx.stroke();
 
-    ctx.fillStyle = highlight ? '#141414' : '#C8FF2E';
-    ctx.font = `900 18px ${fontSans}`;
-    ctx.fillText(tag, bx + boxW / 2, boxY + 42);
+    // Top role badge
+    const pillW = 216;
+    ctx.fillStyle = isWinner ? '#121A18' : 'rgba(255,255,255,0.1)';
+    roundRect(ctx, bx + 22, boxY + 20, pillW, 32, 16);
+    ctx.fill();
+    ctx.fillStyle = isWinner ? '#FDE68A' : '#CBD5E1';
+    ctx.font = `900 15px ${fontSans}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(roleTag, bx + 22 + pillW / 2, boxY + 41);
 
-    ctx.fillStyle = highlight ? '#141414' : '#FFFFFF';
-    drawFittedText(ctx, name, bx + boxW / 2, boxY + 90, boxW - 44, 32, 20, '900', fontSans);
+    // Portrait (left side inside fighter box)
+    const avX = bx + 24;
+    const avY = boxY + 72;
+    const avSize = 148;
+    if (avatar) {
+      ctx.save();
+      roundRect(ctx, avX, avY, avSize, avSize, 22);
+      ctx.clip();
+      const sRatio = avatar.width / avatar.height;
+      let sx = 0, sy = 0, sw = avatar.width, sh = avatar.height;
+      if (sRatio > 1) {
+        sw = avatar.height;
+        sx = (avatar.width - sw) / 2;
+      } else {
+        sh = avatar.width;
+        sy = (avatar.height - sh) / 2;
+      }
+      ctx.drawImage(avatar, sx, sy, sw, sh, avX, avY, avSize, avSize);
+      ctx.restore();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#121A18';
+      roundRect(ctx, avX, avY, avSize, avSize, 22);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#2A3934';
+      roundRect(ctx, avX, avY, avSize, avSize, 22);
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#4ADEAA';
+      ctx.stroke();
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = `900 54px ${fontSans}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('⚔️', avX + avSize / 2, avY + avSize / 2 + 18);
+    }
 
-    ctx.fillStyle = highlight ? '#C80064' : '#00D4FF';
-    ctx.font = `800 84px ${fontMono}`;
-    ctx.fillText(`${purity}%`, bx + boxW / 2, boxY + 196);
+    // Fighter details (right side inside fighter box)
+    const tx = avX + avSize + 20;
+    const tw = bx + boxW - tx - 20;
+    ctx.textAlign = 'left';
 
-    ctx.fillStyle = highlight ? '#555555' : '#CCCCCC';
-    drawFittedText(ctx, sub, bx + boxW / 2, boxY + 250, boxW - 44, 19, 14, '800', fontSans);
+    ctx.fillStyle = isWinner ? '#121A18' : '#FFFFFF';
+    drawFittedText(ctx, name, tx, boxY + 102, tw, 28, 18, '900', fontSans);
+
+    ctx.fillStyle = isWinner ? '#D61F6E' : '#4ADEAA';
+    const scoreText = `${scoreVal}${unit}`;
+    drawFittedText(ctx, scoreText, tx, boxY + 180, tw, 68, 42, '800', fontMono);
+
+    if (typeCode) {
+      ctx.fillStyle = accentHex;
+      roundRect(ctx, tx, boxY + 198, 72, 24, 8);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `800 13px ${fontMono}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(typeCode, tx + 36, boxY + 215);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = isWinner ? '#334155' : '#CBD5E1';
+    drawFittedText(
+      ctx,
+      typeName,
+      typeCode ? tx + 80 : tx,
+      boxY + 216,
+      typeCode ? tw - 80 : tw,
+      17,
+      12,
+      '900',
+      fontSans
+    );
+
+    // Bottom score progress bar inside fighter card
+    const barX = bx + 24;
+    const barY = boxY + 254;
+    const barW = boxW - 48;
+    const barH = 22;
+    const ratio = isSurvVs
+      ? Math.min(1, scoreVal / Math.max(20, myVal, oppVal, 1))
+      : Math.min(1, Math.max(0, scoreVal / 100));
+    ctx.fillStyle = isWinner ? '#E2E8F0' : 'rgba(255,255,255,0.12)';
+    roundRect(ctx, barX, barY, barW, barH, 11);
+    ctx.fill();
+    if (ratio > 0) {
+      ctx.fillStyle = isWinner ? '#10B981' : '#38BDF8';
+      roundRect(ctx, barX, barY, Math.max(22, Math.round(barW * ratio)), barH, 11);
+      ctx.fill();
+    }
   };
 
-  drawFighter(leftX, result.nickname, result.purity, `[${result.archetype.code}] ${result.archetype.name}`, won || draw, won ? '👑 WINNER（あなた）' : 'YOU（あなた）');
+  drawFighter(
+    leftX,
+    result.nickname,
+    myVal,
+    result.archetype.code,
+    result.archetype.name,
+    myCustomImg ?? myArchImg,
+    result.archetype.primaryColor,
+    won || draw,
+    won ? '👑 WINNER（あなた）' : draw ? '⚡ DRAW（あなた）' : 'YOU（あなた）'
+  );
   drawFighter(
     rightX,
     challenge.name,
-    challenge.purity,
-    challenge.grade || 'Z世代検定 挑戦者',
+    oppVal,
+    challengerArch?.code ?? null,
+    challengerArch?.name ?? challenge.grade,
+    oppArchImg,
+    challengerArch?.primaryColor ?? '#6366F1',
     !won && !draw,
-    !won && !draw ? '👑 WINNER（挑戦者）' : 'CHALLENGER'
+    !won && !draw ? '👑 WINNER（挑戦者）' : draw ? '⚡ DRAW（挑戦者）' : 'CHALLENGER'
   );
 
-  // Center VS badge
-  ctx.fillStyle = '#FFE600';
+  // Center VS medallion
+  const vsCy = boxY + boxH / 2 - 8;
+  ctx.fillStyle = '#FDE68A';
   ctx.beginPath();
-  ctx.arc(W / 2, boxY + boxH / 2, 46, 0, Math.PI * 2);
+  ctx.arc(W / 2, vsCy, 44, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineWidth = 5;
-  ctx.strokeStyle = '#141414';
+  ctx.strokeStyle = '#121A18';
   ctx.stroke();
-  ctx.fillStyle = '#141414';
-  ctx.font = `400 36px ${fontDisplay}`;
-  ctx.fillText('VS', W / 2, boxY + boxH / 2 + 13);
+  ctx.fillStyle = '#121A18';
+  ctx.textAlign = 'center';
+  ctx.font = `400 34px ${fontDisplay}`;
+  ctx.fillText('VS', W / 2, vsCy + 12);
 
-  // Footer
-  ctx.fillStyle = '#CCCCCC';
-  ctx.font = `800 18px ${fontMono}`;
-  ctx.fillText(`${getShortShareDisplayUrl()}   #Z世代検定2026`, W / 2, H - 72);
+  // Bottom bar + QR code for rematch/next friend
+  const qrSize = 86;
+  const qrX = W - 62 - qrSize;
+  const qrY = H - 52 - qrSize;
+  try {
+    const qrUrl = await QRCode.toDataURL(buildChallengeUrl(result), {
+      width: qrSize,
+      margin: 1,
+      color: { dark: '#121A18', light: '#FFFFFF' },
+    });
+    const qrImg = await loadImageElement(qrUrl);
+    if (qrImg) {
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, 12);
+      ctx.fill();
+      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+    }
+  } catch {
+    // Ignore QR errors
+  }
 
-  return canvasToAsset(canvas, `genz-vs-${result.purity}v${challenge.purity}.png`);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#4ADEAA';
+  ctx.font = `900 20px ${fontSans}`;
+  ctx.fillText('次は誰が受けて立つ？ QRから挑戦状を受け取る →', 62, H - 96);
+  ctx.fillStyle = '#CBD5E1';
+  ctx.font = `800 17px ${fontMono}`;
+  ctx.fillText(`${getShortShareDisplayUrl()}   #Z世代検定2026`, 62, H - 64);
+
+  return canvasToAsset(canvas, `genz-vs-${myVal}v${oppVal}.png`);
 }
 
 /**
@@ -1800,10 +1962,15 @@ export async function renderStoryCardAsset(
 
   const sameModeChallenge = challenge && challenge.mode === result.mode ? challenge : null;
   const isLimitedStory = Boolean(arch.isLimited && arch.limitedBadge);
+  const stVsSurv = Boolean(
+    sameModeChallenge && isSurvival && typeof sameModeChallenge.survivalStreak === 'number'
+  );
+  const stMyVal = stVsSurv ? (result.survivalStreak ?? result.scoreCount) : result.purity;
+  const stOppVal = stVsSurv ? sameModeChallenge!.survivalStreak! : (sameModeChallenge?.purity ?? 0);
   const badgeText = sameModeChallenge
-    ? result.purity > sameModeChallenge.purity
+    ? stMyVal > stOppVal
       ? `⚔️ ${sameModeChallenge.name}に勝利`
-      : result.purity === sameModeChallenge.purity
+      : stMyVal === stOppVal
         ? `⚔️ 同点ドロー`
         : `⚔️ ${sameModeChallenge.name}に挑戦`
     : isLimitedStory

@@ -453,6 +453,12 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
   },
 ];
 
+export function findArchetypeByCode(code?: string | null): GenZArchetype | null {
+  if (!code) return null;
+  const clean = code.trim().toUpperCase();
+  return GENZ_ARCHETYPES.find((a) => a.code === clean) ?? null;
+}
+
 export function resolveArchetype(
   purity: number,
   scoreCount: number,
