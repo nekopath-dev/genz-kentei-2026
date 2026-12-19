@@ -425,7 +425,7 @@ export const TREND_DICTIONARY: DictionaryItem[] = [
     genZRate: 15.3,
     olderRate: 1.4,
     gapPt: 13.9,
-    meaning: 'YouTuber・SEIKINが昔ミンティア一気食い動画で放った「ホッキョクグマ出てきそうもうワホーつって」が10年越しにTikTokで再発掘され大流行。',
+    meaning: 'YouTuber・SEIKINが2014年のミンティア一気食い動画で放った「ホッキョクグマ出てきそうもうワホーつって」が約12年越しにTikTokで再発掘され大流行。',
     example: '（TikTokでテンションが上がった瞬間やオチのSEとして）「ワホー！！」',
     axis: 'tiktok',
   },

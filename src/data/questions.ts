@@ -202,10 +202,10 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     badge: '上世代回答 1.4%',
     prompt: '言葉部門6位「ワホー」の元ネタになったのは誰のどんな動画シーン？',
     options: [
-      'SEIKINがホッキョクグマを真似した場面',
-      'HIKAKINが新作麦茶を飲んで叫んだ場面',
-      '人気配信者が激辛ペヤングに悶絶した場面',
-      '人気芸人が激辛ラーメンを食べた場面',
+      'SEIKINがミンティアの清涼感を「北極グマ出てきそう。ワホー」と評した場面',
+      'HIKAKINが新作麦茶を一気飲みして叫んだ場面',
+      '人気配信者が激辛ペヤングの完食後に放った一言',
+      '人気芸人が真冬の雪山ロケで絶叫した場面',
     ],
     correctIndex: 0,
     trendName: 'ワホー',
@@ -214,9 +214,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     genZRate: 15.3,
     olderRate: 1.4,
     gapPt: 13.9,
-    explanation: '2014年のSEIKIN動画「ミンティア一気食い」での「ホッキョクグマ出てきそうもうワホーつって」が10年越しにTikTokで切り抜かれ大流行。上世代で挙げた人は1.4%のみでした。',
+    explanation: '2014年のSEIKIN動画「ミンティア一気食い」で清涼感を「ホッキョクグマ出てきそうもうワホーつって」と表現した場面が、約12年越しにTikTokで切り抜かれ大流行。上世代で挙げた人は1.4%のみでした。',
     roastCorrect: 'ワホー！！上世代1.4%の壁を軽々突破！',
-    roastWrong: '10年前のSEIKIN動画が2026年にワホーダンスとして大復活したんです。',
+    roastWrong: '2014年のSEIKIN動画の清涼感コメントが約12年越しに再発掘されたんです。',
     linkUrl: 'https://www.youtube.com/@SeikinTV',
     linkLabel: 'SeikinTV 公式YouTubeを見る',
     linkKind: 'video',
@@ -743,26 +743,26 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     mode: 'standard',
     kind: 'meaning',
     axis: 'lifestyle',
-    badge: 'SHIBUYA109 グルメ1位',
-    prompt: 'SHIBUYA109 lab.グルメ1位「ドバイチョコもち」や食部門6位クッキーのサクサク正体は？',
+    badge: '韓国発バズスイーツ',
+    prompt: 'SNSで大流行した韓国発スイーツ「ドバイもちクッキー（ドゥチョンク）」のザクザク食感の正体は？',
     options: [
       'ピスタチオと極細麺状の焼き生地「カダイフ」',
-      '砕いたポテトチップスとキャラメルソース',
-      'フリーズドライ苺とパチパチ弾けるキャンディ',
-      'ローストアーモンドと焼きマシュマロの層',
+      '砕いたプレッツェルとビターキャラメル層',
+      'フリーズドライ苺とシュガーコーティング層',
+      'ローストアーモンドと焼きメレンゲの層',
     ],
     correctIndex: 0,
-    trendName: 'ドバイチョコもち / クッキー',
+    trendName: 'ドバイもちクッキー（ドゥチョンク）',
     rankLabel: '食 6位 / SHIBUYA109 1位',
     sourceOrg: CA_2026,
     genZRate: 6.1,
     olderRate: 2.6,
     gapPt: 3.5,
-    explanation: 'ピスタチオクリーム×極細麺状の生地「カダイフ」のザクザク食感を、もち生地やマシュマロクッキーで包んだスイーツが断面映え＆ASMRで大流行しました。',
+    explanation: 'ピスタチオクリーム×極細麺状の生地「カダイフ」のザクザク食感をもちもち生地で包んだ韓国発スイーツ。現地略称「ドゥチョンク」（日本では「ドバイジョンドゥクッキー」「ドバイチョコもち」とも呼ばれる）として断面映え＆ASMRで大流行しました。',
     roastCorrect: 'スイーツ界隈のプロ！カダイフのザクザク音まで聞こえてくる！',
     roastWrong: '中東の極細麺状生地「カダイフ」とピスタチオのザクザク感が決め手でした！',
-    linkUrl: ytSearch('ドバイチョコもち ドバイジョンドゥクッキー'),
-    linkLabel: 'YouTubeでドバイチョコもち動画を見る',
+    linkUrl: ytSearch('ドゥチョンク ドバイもちクッキー'),
+    linkLabel: 'YouTubeで「ドゥチョンク」動画を見る',
     linkKind: 'video',
   },
   {
@@ -2288,7 +2288,7 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     genZRate: 8.3,
     olderRate: 2.8,
     gapPt: 5.5,
-    explanation: 'プレーンヨーグルトにグレープフルーツを混ぜてしっかり水切りするヘルシー時短スイーツ！なお「マシュマロ生地＋ピスタチオ＋カダイフ」は同部門6位の「ドバイジョンドゥクッキー」です。',
+    explanation: 'プレーンヨーグルトにグレープフルーツを混ぜてしっかり水切りするヘルシー時短スイーツ！なお「マシュマロ生地＋ピスタチオ＋カダイフ」は同部門6位の「ドバイもちクッキー（ドゥチョンク）」です。',
     roastCorrect: '深夜のTikTokレシピ沼の住人！ヘルシーなのに美味しいよね。',
     roastWrong: '水切りヨーグルト×グレープフルーツの映え夜食！今夜スーパーで材料揃います。',
     linkUrl: ttSearch('バレリーナの夜食'),
@@ -2306,7 +2306,7 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
       'AIキャラと会話して物語や恋愛を作るアプリ',
       '友達の現在地と充電残量を共有する地図アプリ',
       '歩数でドット絵モンスターを育てる歩数計アプリ',
-      '動画を最大10倍速にできる専用プレイヤー',
+      '推し活の現場予定と出費を自動管理するアプリ',
     ],
     correctIndex: 0,
     trendName: 'zeta',
@@ -2496,9 +2496,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: '美容・ファッション部門10位「くまだまさしコーデ」とはどんな着こなし？',
     options: [
       'Tシャツや長袖の上にタンクトップを重ね着する',
-      '全身真っ赤なスーツに派手な蝶ネクタイを合わせる',
-      'サングラスを2個同時に頭の上へ載せて歩く',
-      'オーバーサイズのパーカを前後逆に着こなす',
+      'シャツの下にフーディーを重ねてフードだけ出す',
+      'ワイドデニムの上にミニスカートをレイヤードする',
+      'ジャージのトラックパンツにパンプスを合わせる',
     ],
     correctIndex: 0,
     trendName: 'くまだまさしコーデ',
@@ -2550,9 +2550,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'TikTok部門10位「#がんばれパンチくん」で世界中から応援された主役は？',
     options: [
       'ぬいぐるみを母代わりに育った子ザル',
-      'ボクシング世界王者を目指す保護犬の柴犬',
+      '動物園でボール遊びが得意なレッサーパンダ',
       '毎朝5時にジョギングを続ける高校生vlog',
-      'ゲームセンターで話題になったクレーン機',
+      '飼い主と海辺を散歩する元保護犬の柴犬',
     ],
     correctIndex: 0,
     trendName: '#がんばれパンチくん',
@@ -3042,9 +3042,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: '2026年美容・ファッション部門4位（差+6.3pt）「Darich デニム」がZ世代女性に支持された特徴は？',
     options: [
       'ビジューやレース・カッティングの甘め美脚設計',
-      '泥汚れ加工を施した超ワイドなミリタリー設計',
-      '裾を3回折り返して履く昭和レトロな学生服風',
-      'ポケットが12個ついたアウトドア多機能カーゴ',
+      '膝下に深めのスリットが入ったハイウエスト設計',
+      '色落ち加工とフリンジ裾を組み合わせた韓国系設計',
+      'ウエスト部分を折り返して履くローライズ設計',
     ],
     correctIndex: 0,
     trendName: 'Darich デニム',
@@ -3069,9 +3069,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: '美容・ファッション部門6位（上世代1.6%）でクロップド丈×デニムMIXで再流行した「ナポレオンジャケット」の特徴は？',
     options: [
       '19世紀軍服ルーツの多数ボタン・飾りひも・立ち襟',
-      '背中一面に龍の刺繍が入った光沢サテンのジャンパー',
-      'フードの先にウサギの耳が付いたもこもこパーカー',
-      'ボタンが一切ない超ロング丈の無地トレンチコート',
+      '襟元にボア素材をあしらったミリタリー調の短丈',
+      '肩パッドとダブルボタンが特徴のレトロテーラード',
+      '袖を取り外してベストにもなる2WAYショートブルゾン',
     ],
     correctIndex: 0,
     trendName: 'ナポレオンジャケット',
@@ -3096,9 +3096,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: '媚びない強めギャル＆濃いめアイメイクが特徴の美容部門7位「上等界隈メイク」の発祥番組は？',
     options: [
       'Netflix恋愛リアリティ番組『ラヴ上等』',
-      '日曜劇場ミステリードラマ『VIVANT』',
-      'TVアニメ『名探偵プリキュア！』',
-      'お笑い頂上決戦『M-1グランプリ』',
+      'ABEMA恋愛リアリティ番組『今日、好きになりました。』',
+      'Prime Video恋愛リアリティ番組『ラブ トランジット』',
+      'ABEMA恋愛リアリティ番組『オオカミちゃんには騙されない』',
     ],
     correctIndex: 0,
     trendName: '上等界隈メイク',
@@ -3123,8 +3123,8 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: '堀大輔(1位)に続き2026年インフルエンサー部門2位（上世代1.9%）に入った「ヨメック」とは誰？',
     options: [
       '人気YouTuberカノックスターの妻',
-      '人気YouTuber・SEIKINの妹',
-      '料理家・長谷川あかりの愛猫',
+      '人気YouTuberはじめしゃちょーの企画担当',
+      '人気YouTuberコムドットやまとの妹',
       'プロゲーマー・ZETA所属の監督',
     ],
     correctIndex: 0,
@@ -3150,9 +3150,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: 'インフルエンサー部門3位の実業家・溝口勇児氏がCOOを務め、SNSで数々の話題を生んだイベントは？',
     options: [
       'BreakingDown（格闘技イベント）',
-      '東京ガールズコレクション（ファッション）',
-      'コミックマーケット（同人誌即売会）',
-      'ROCK IN JAPAN（大型音楽フェス）',
+      'RIZIN（総合格闘技イベント）',
+      '令和の虎（ビジネス系YouTube番組）',
+      'ONE Championship（格闘技イベント）',
     ],
     correctIndex: 0,
     trendName: '溝口勇児',
@@ -3204,9 +3204,9 @@ const BASE_QUIZ_QUESTIONS: QuizQuestion[] = [
     prompt: '2026年TikTok部門3位（差+9.3pt）に入ったネットスラング「ヤリラフィー」は元々どの文脈から広まった言葉？',
     options: [
       '陽気なノリやストリート系コーデをネタにしたダンス・あるある動画',
-      'カフェで黙々と資格勉強をする学生のタイムラプス動画',
-      '映画やアニメを倍速視聴するレビュー系ショート動画',
-      '昭和レトロな純喫茶を巡るVLOGシリーズ',
+      '地雷系・量産型コーデの自撮り比較ショート動画',
+      '平成ギャルのメイクやパラパラを再現する懐古動画',
+      '放課後の教室ルーティンを撮る青春系ショート動画',
     ],
     correctIndex: 0,
     trendName: 'ヤリラフィー',
@@ -3302,11 +3302,55 @@ const NEWS_QUESTION_IDS = new Set<string>([
 const MOVE_TO_STANDARD_IDS = new Set<string>(['h22']);
 const AXIS_OVERRIDES: Record<string, AxisKey> = {
   s3: 'slang',
+  s14: 'subculture', // 別班 / VIVANT（ドラマ発）
+  s96: 'slang', // NISA貧乏（金融・時事語）
+  s100: 'slang', // BBQ（テキサスニキ・X発ネットミーム）
+  s114: 'oshi', // ジャンボたかお（お笑い芸人）
   s127: 'oshi',
   s128: 'oshi',
+  h56: 'oshi', // こたけ正義感（お笑い芸人）
   h57: 'oshi',
   h59: 'oshi',
+  h65: 'lifestyle', // 日常系AIスマートグラス
 };
+
+// 看板スラング・主要2026語（未出題時に優先的に登場させる）
+const FLAGSHIP_SLANG_IDS = new Set<string>([
+  's1', 's2', 's3', 's6', 's81', 'sl1', 'sl2', 'sl3', 'sl5', 'sl11', 'sl17',
+]);
+
+/**
+ * 同一セッション内で同じネタ・解説ネタバレ連鎖を完全に防ぐためのトピックキー抽出
+ */
+function getTopicKey(q: QuizQuestion): string {
+  const hay = `${q.trendName} ${q.prompt}`;
+  if (/ドパ×セロ|ドパガキ/.test(hay)) return 'topic:dopa';
+  if (/フレネミー/.test(hay)) return 'topic:frenemy';
+  if (/冷笑|熱笑/.test(hay)) return 'topic:reisho';
+  if (/メロい/.test(hay)) return 'topic:meroi';
+  if (/うま確/.test(hay)) return 'topic:umakaku';
+  if (/ドバイ|ドゥチョンク|カダイフ/.test(hay)) return 'topic:dubai';
+  if (/もっちゅりん/.test(hay)) return 'topic:mocchurin';
+  if (/M!LK|好きすぎて滅|〇〇すぎて滅|爆裂愛してる|Yes! 東京/.test(hay)) return 'topic:milk';
+  if (/ちいかわ|モモンガ|セイレーン|ボンボンドロップ/.test(hay)) return 'topic:chiikawa';
+  if (/VIVANT|別班/.test(hay)) return 'topic:vivant';
+  if (/ぽこ あ ポケモン/.test(hay)) return 'topic:pokoa';
+  if (/モナキ|ほんまやで/.test(hay)) return 'topic:monaki';
+  if (/ワホー/.test(hay)) return 'topic:waho';
+  if (/夜の踊り子/.test(hay)) return 'topic:yoru';
+  if (/クイヤ|堀大輔/.test(hay)) return 'topic:kuiya';
+  if (/ヤニねこ/.test(hay)) return 'topic:yanineko';
+  if (/タゴサク/.test(hay)) return 'topic:tagosaku';
+  if (/ChatGPT構文|それめっちゃ正解/.test(hay)) return 'topic:ai-kobun';
+  if (/あのね|トイレイキタイ/.test(hay)) return 'topic:anone';
+  if (/冬季五輪|りくりゅう|三浦璃来|深田茉莉/.test(hay)) return 'topic:olympic26';
+  if (/ギュられる/.test(hay)) return 'topic:gyurareru';
+  if (/6 7|シックス・セブン/.test(hay)) return 'topic:67';
+  if (/パンチくん/.test(hay)) return 'topic:punch';
+  if (/ラヴ上等|上等界隈/.test(hay)) return 'topic:lovejoto';
+  if (/EBiDAN|恵比寿学園/.test(hay)) return 'topic:ebidan';
+  return `q:${q.id}`;
+}
 
 function cleanCorporateTone(text: string): string {
   return text
@@ -3371,10 +3415,13 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
 ].map(normalizeQuestion);
 
 /**
- * モード別に10問をランダム抽出（全モード横断の出題履歴を参照し、未出題→最も昔に出た順で優先！）
- * - 「ガチ10問 (standard)」では最初の1〜3問を必ず若者言葉・SNSミーム(slang/tiktok)から出題し、
- *   看板通りの「Z世代検定」体験を1問目から約束！
- * - 早押し問題は最終問題（Q10）のラストボーナスとして1問だけ配置
+ * モード別に10問をランダム抽出
+ * - 直近30問の出題履歴を厳格除外（「もう1回」で同じ問題が連続しない）
+ * - 同一セッション内で同じトピック（うま確・ドバイ・M!LK・冷笑等）を絶対重複させない
+ * - 「ガチ10問 (standard)」では：
+ *   1) 最低6問を純スラング＆SNSミーム（slang>=4 + tiktok>=2、看板ワード優先）に固定！
+ *   2) 残り枠で他3軸（oshi / lifestyle / subculture）を各1問カバーし、5角形レーダーの欠けゼロ！
+ *   3) 最終Q10に早押しボーナスを1問配置
  */
 export function pickRandomQuestions(
   mode: QuestionDifficulty,
@@ -3385,6 +3432,7 @@ export function pickRandomQuestions(
   const normal = pool.filter((q) => !q.timeLimitSec);
   const speed = pool.filter((q) => Boolean(q.timeLimitSec));
 
+  const recent30 = new Set(historyIds.slice(-30));
   const recencyIndex = new Map<string, number>();
   historyIds.forEach((id, idx) => recencyIndex.set(id, idx));
 
@@ -3397,47 +3445,93 @@ export function pickRandomQuestions(
     return copy;
   };
 
-  const pickWithPriority = (items: QuizQuestion[], needed: number): QuizQuestion[] => {
+  const usedIds = new Set<string>();
+  const usedTopics = new Set<string>();
+
+  const pickDistinct = (
+    items: QuizQuestion[],
+    needed: number,
+    preferFlagship = false
+  ): QuizQuestion[] => {
     if (needed <= 0 || items.length === 0) return [];
-    const unseen = shuffle(items.filter((q) => !recencyIndex.has(q.id)));
-    if (unseen.length >= needed) return unseen.slice(0, needed);
-    const seenSorted = items
-      .filter((q) => recencyIndex.has(q.id))
+    const avail = items.filter((q) => !usedIds.has(q.id) && !usedTopics.has(getTopicKey(q)));
+    const unseen = avail.filter((q) => !recencyIndex.has(q.id));
+    const older = avail
+      .filter((q) => recencyIndex.has(q.id) && !recent30.has(q.id))
       .sort((a, b) => (recencyIndex.get(a.id) ?? 0) - (recencyIndex.get(b.id) ?? 0));
-    const remainingNeed = needed - unseen.length;
-    const oldestPoolSize = Math.min(
-      seenSorted.length,
-      Math.max(remainingNeed + 6, Math.floor(seenSorted.length * 0.6))
-    );
-    const oldestSlice = shuffle(seenSorted.slice(0, oldestPoolSize));
-    const rest = shuffle(seenSorted.slice(oldestPoolSize));
-    return [...unseen, ...oldestSlice, ...rest].slice(0, needed);
+    const recentFallback = avail
+      .filter((q) => recent30.has(q.id))
+      .sort((a, b) => (recencyIndex.get(a.id) ?? 0) - (recencyIndex.get(b.id) ?? 0));
+
+    let orderedUnseen = shuffle(unseen);
+    if (preferFlagship) {
+      const flags = shuffle(unseen.filter((q) => FLAGSHIP_SLANG_IDS.has(q.id)));
+      const nonFlags = shuffle(unseen.filter((q) => !FLAGSHIP_SLANG_IDS.has(q.id)));
+      orderedUnseen = [...flags, ...nonFlags];
+    }
+
+    const candidates = [...orderedUnseen, ...shuffle(older), ...recentFallback];
+    const picked: QuizQuestion[] = [];
+    for (const q of candidates) {
+      if (picked.length >= needed) break;
+      const tk = getTopicKey(q);
+      if (usedIds.has(q.id) || usedTopics.has(tk)) continue;
+      usedIds.add(q.id);
+      usedTopics.add(tk);
+      picked.push(q);
+    }
+    return picked;
   };
 
-  const pickedSpeed = speed.length > 0 && count >= 2 ? pickWithPriority(speed, 1) : [];
-  const normalNeeded = Math.max(0, count - pickedSpeed.length);
+  if (mode === 'standard' && count === 10) {
+    // 1. 最低6問をスラング＆SNSミーム枠（slang>=4 + tiktok>=2、未出題時は看板ワード優先！）
+    const slangOnly = normal.filter((q) => q.axis === 'slang');
+    const tiktokOnly = normal.filter((q) => q.axis === 'tiktok');
+    const pickedSlang = pickDistinct(slangOnly, 4, true);
+    const pickedTiktok = pickDistinct(tiktokOnly, 2, true);
+    const buzzPool = [...pickedSlang, ...pickedTiktok];
+    if (buzzPool.length < 6) {
+      buzzPool.push(
+        ...pickDistinct(
+          normal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok'),
+          6 - buzzPool.length,
+          true
+        )
+      );
+    }
 
-  // For ガチ10問 (standard): guarantee Q1-Q3 are ALWAYS slang/tiktok buzzwords!
-  if (mode === 'standard' && normalNeeded >= 5) {
-    const slangTiktok = normal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok');
-    const openers = pickWithPriority(slangTiktok, 3);
-    const openerIds = new Set(openers.map((q) => q.id));
-    const remainingNormal = normal.filter((q) => !openerIds.has(q.id));
-    // Also ensure 1 more slang/tiktok in the middle so slang+tiktok is ~40% of every 10-Q session!
-    const midSlang = pickWithPriority(
-      remainingNormal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok'),
-      1
-    );
-    const usedIds = new Set([...openerIds, ...midSlang.map((q) => q.id)]);
-    const otherNormal = pickWithPriority(
-      remainingNormal.filter((q) => !usedIds.has(q.id)),
-      Math.max(0, normalNeeded - openers.length - midSlang.length)
-    );
-    const body = shuffle([...midSlang, ...otherNormal]);
-    return [...openers, ...body, ...pickedSpeed];
+    // 2. 他3軸（oshi / lifestyle / subculture）を必ず各1問確保 → 5軸レーダー欠けゼロ！
+    const pickedOshi = pickDistinct(normal.filter((q) => q.axis === 'oshi'), 1);
+    const pickedLife = pickDistinct(normal.filter((q) => q.axis === 'lifestyle'), 1);
+    const pickedSub = pickDistinct(normal.filter((q) => q.axis === 'subculture'), 1);
+
+    // 3. 最終Q10の早押しボーナス（別トピック）
+    const pickedSpeed = pickDistinct(speed, 1);
+
+    // もし不足があれば通常プールから補完
+    const normalAll = [...buzzPool, ...pickedOshi, ...pickedLife, ...pickedSub];
+    const targetNormal = count - pickedSpeed.length;
+    if (normalAll.length < targetNormal) {
+      normalAll.push(...pickDistinct(normal, targetNormal - normalAll.length));
+    }
+
+    // Q1〜Q4は必ずスラング＆SNSミームで開幕！Q5〜Q9は残り2問のスラング＋他3軸をシャッフル
+    const buzzShuffled = shuffle(buzzPool);
+    const openers = buzzShuffled.slice(0, 4);
+    const midMix = shuffle([
+      ...buzzShuffled.slice(4),
+      ...pickedOshi,
+      ...pickedLife,
+      ...pickedSub,
+      ...normalAll.slice(buzzPool.length + pickedOshi.length + pickedLife.length + pickedSub.length),
+    ]);
+    return [...openers, ...midMix, ...pickedSpeed].slice(0, count);
   }
 
-  const pickedNormal = pickWithPriority(normal, normalNeeded);
+  // hard / news モード：トピック重複なし＋直近30問回避＋Q10早押し
+  const pickedSpeed = speed.length > 0 && count >= 2 ? pickDistinct(speed, 1) : [];
+  const normalNeeded = Math.max(0, count - pickedSpeed.length);
+  const pickedNormal = pickDistinct(normal, normalNeeded);
   return [...pickedNormal, ...pickedSpeed];
 }
 
@@ -3497,15 +3591,36 @@ export function pickDailyQuestions(dateKey = getTodayDateKey(), count = 10): Qui
   const genZPool = QUIZ_QUESTIONS.filter((q) => q.mode !== 'news');
   const normal = genZPool.filter((q) => !q.timeLimitSec);
   const speed = seededShuffle(genZPool.filter((q) => Boolean(q.timeLimitSec)));
-  const pickedSpeed = speed.length > 0 && count >= 2 ? speed.slice(0, 1) : [];
-  const normalNeeded = Math.max(0, count - pickedSpeed.length);
 
-  const slangNormal = seededShuffle(normal.filter((q) => q.axis === 'slang' || q.axis === 'tiktok'));
-  const otherNormal = seededShuffle(normal.filter((q) => q.axis !== 'slang' && q.axis !== 'tiktok'));
-  const openers = slangNormal.slice(0, 3);
-  const restPool = seededShuffle([...slangNormal.slice(3), ...otherNormal]);
-  const pickedNormal = [...openers, ...restPool.slice(0, Math.max(0, normalNeeded - openers.length))];
-  return [...pickedNormal, ...pickedSpeed];
+  const dailyUsedTopics = new Set<string>();
+  const takeUnique = (src: QuizQuestion[], n: number): QuizQuestion[] => {
+    const out: QuizQuestion[] = [];
+    for (const q of src) {
+      if (out.length >= n) break;
+      const tk = getTopicKey(q);
+      if (dailyUsedTopics.has(tk)) continue;
+      dailyUsedTopics.add(tk);
+      out.push(q);
+    }
+    return out;
+  };
+
+  // 今日の10問も最低6問スラング/TikTok＋全5軸カバー＋同ネタ重複ゼロ！
+  const slangNormal = takeUnique(seededShuffle(normal.filter((q) => q.axis === 'slang')), 4);
+  const tiktokNormal = takeUnique(seededShuffle(normal.filter((q) => q.axis === 'tiktok')), 2);
+  const oshiOne = takeUnique(seededShuffle(normal.filter((q) => q.axis === 'oshi')), 1);
+  const lifeOne = takeUnique(seededShuffle(normal.filter((q) => q.axis === 'lifestyle')), 1);
+  const subOne = takeUnique(seededShuffle(normal.filter((q) => q.axis === 'subculture')), 1);
+  const pickedSpeed = count >= 2 ? takeUnique(speed, 1) : [];
+
+  const buzz = seededShuffle([...slangNormal, ...tiktokNormal]);
+  const openers = buzz.slice(0, 4);
+  const mid = seededShuffle([...buzz.slice(4), ...oshiOne, ...lifeOne, ...subOne]);
+  const result = [...openers, ...mid, ...pickedSpeed];
+  if (result.length < count) {
+    result.push(...takeUnique(seededShuffle(normal), count - result.length));
+  }
+  return result.slice(0, count);
 }
 
 /**

@@ -953,7 +953,13 @@ export const QuizView: React.FC<QuizViewProps> = ({
                   marginBottom: 12,
                 }}
               >
-                {isCorrectNow ? q.roastCorrect : q.roastWrong}
+                {isCorrectNow
+                  ? useRelaxedCopy
+                    ? q.roastCorrect
+                        .replace(/(?:7|8|9|10)秒以内に[^！。!]*[！。!]?/g, 'バッチリ正解！')
+                        .replace(/神速回答/g, 'ナイス正解')
+                    : q.roastCorrect
+                  : q.roastWrong}
               </div>
 
               {/* Explanation + Verified Official Site / Video Link Button */}
