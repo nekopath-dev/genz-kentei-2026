@@ -77,12 +77,16 @@ const DictionaryView = lazy(() =>
 const GachaView = lazy(() =>
   import('./components/GachaView').then((m) => ({ default: m.GachaView }))
 );
+const LicenseCustomizerStudio = lazy(() =>
+  import('./components/LicenseCustomizerStudio').then((m) => ({ default: m.LicenseCustomizerStudio }))
+);
 
-type Screen = 'home' | 'quiz' | 'gacha' | 'result' | 'dictionary';
+type Screen = 'home' | 'quiz' | 'gacha' | 'result' | 'dictionary' | 'customizer';
 
 function parseHashScreen(): Screen {
   const h = window.location.hash.replace('#', '').split('?')[0];
   if (h === 'gacha' || h === 'dict' || h === 'dictionary') return h === 'gacha' ? 'gacha' : 'dictionary';
+  if (h === 'customizer') return 'customizer';
   if (h === 'result') return 'result';
   return 'home';
 }
@@ -125,6 +129,7 @@ export const App: React.FC = () => {
   const [unlockedCardsCount, setUnlockedCardsCount] = useState(0);
   const [result, setResult] = useState<DiagnosisResult | null>(() => initialResult);
   const [prevScreenBeforeDict, setPrevScreenBeforeDict] = useState<Screen>('home');
+  const [prevScreenBeforeCustomizer, setPrevScreenBeforeCustomizer] = useState<Screen>('home');
   const [toast, setToast] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<ChallengeData | null>(null);
   const [inProgress, setInProgress] = useState(false);
@@ -170,7 +175,8 @@ export const App: React.FC = () => {
       quiz: '出題中｜Z世代検定 2026',
       result: result ? `${result.archetype.name}（純度${result.purity}%）｜Z世代検定 2026` : '診断結果｜Z世代検定 2026',
       gacha: 'トレンドトレカガチャ｜Z世代検定 2026',
-      dictionary: 'トレンド図鑑・24タイプ図鑑｜Z世代検定 2026',
+      dictionary: 'コレクション＆トレンド辞典｜Z世代検定 2026',
+      customizer: '免許証カスタムスタジオ｜Z世代検定 2026',
     };
     document.title = titleMap[screen];
   }, [screen, result]);
@@ -241,6 +247,12 @@ export const App: React.FC = () => {
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
+
+  const openCustomizer = useCallback(() => {
+    playTap();
+    setPrevScreenBeforeCustomizer(screenRef.current);
+    navigateTo('customizer');
+  }, [navigateTo]);
 
   const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -536,7 +548,7 @@ export const App: React.FC = () => {
           <nav className="pc-nav-tabs" aria-label="メインナビゲーション">
             <button
               type="button"
-              className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'result' ? 'active' : ''}`}
+              className={`pc-nav-tab ${screen === 'home' || screen === 'quiz' || screen === 'result' || screen === 'customizer' ? 'active' : ''}`}
               onClick={() => requestNavigate('home')}
             >
               <Lightning size={16} aria-hidden="true" />
@@ -663,12 +675,38 @@ export const App: React.FC = () => {
                 collection={collection}
                 latestResult={result ?? resultHistory[0]?.result ?? null}
                 allMastered={allMastered}
+                challenge={challenge}
                 customAvatarUrl={customAvatarUrl}
                 onUpdateCollection={updateCollection}
+                onNicknameChange={handleResultNicknameChange}
+                onCustomAvatarChange={handleCustomAvatarChange}
                 onEquipCard={handleEquipCard}
                 onSelectTheme={handleSelectTheme}
                 onOpenAlbum={() => requestNavigate('dictionary', 'binder')}
                 onGoToQuizHome={() => goToHomeWithMode('standard')}
+                onToast={showToast}
+              />
+            </Suspense>
+          )}
+
+          {screen === 'customizer' && (
+            <Suspense fallback={<div className="neo-card" style={{ textAlign: 'center', padding: 36, fontWeight: 900 }}>読み込み中…</div>}>
+              <LicenseCustomizerStudio
+                nickname={nickname}
+                collection={collection}
+                latestResult={result ?? resultHistory[0]?.result ?? null}
+                allMastered={allMastered}
+                challenge={challenge}
+                customAvatarUrl={customAvatarUrl}
+                onNicknameChange={handleResultNicknameChange}
+                onCustomAvatarChange={handleCustomAvatarChange}
+                onEquipCard={handleEquipCard}
+                onSelectTheme={handleSelectTheme}
+                onOpenGacha={() => requestNavigate('gacha')}
+                onGoToQuizHome={() => goToHomeWithMode('standard')}
+                onBack={() =>
+                  navigateTo(prevScreenBeforeCustomizer === 'result' && result ? 'result' : 'home')
+                }
                 onToast={showToast}
               />
             </Suspense>
@@ -687,9 +725,7 @@ export const App: React.FC = () => {
               historyCount={resultHistory.length}
               discoveredTypeCount={discoveredTypeIds.length}
               isNewType={lastTypeIsNew}
-              onNicknameChange={handleResultNicknameChange}
-              onCustomAvatarChange={handleCustomAvatarChange}
-              onEquipCard={handleEquipCard}
+              onOpenCustomizer={openCustomizer}
               onReplaySameMode={() => startMode(result.mode)}
               onRetryHome={() => requestNavigate('home')}
               onTrySurvival={() => startMode('survival')}
@@ -780,7 +816,7 @@ export const App: React.FC = () => {
         <nav className="mobile-bottom-nav" aria-label="モバイルメニュー">
           <button
             type="button"
-            className={`mobile-nav-btn ${screen === 'home' || screen === 'result' ? 'active' : ''}`}
+            className={`mobile-nav-btn ${screen === 'home' || screen === 'result' || screen === 'customizer' ? 'active' : ''}`}
             onClick={() => requestNavigate('home')}
           >
             <Lightning size={20} aria-hidden="true" />

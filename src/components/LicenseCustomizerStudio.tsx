@@ -1,0 +1,891 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowsOutSimple,
+  ArrowSquareOut,
+  Camera,
+  CheckCircle,
+  Coins,
+  DiceFive,
+  DownloadSimple,
+  Gift,
+  IdentificationCard,
+  Lock,
+  Palette,
+  PencilSimple,
+  ShareNetwork,
+  Sparkle,
+  Star,
+  Trash,
+  X,
+} from '@phosphor-icons/react';
+import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
+import { getLicenseTheme, LICENSE_THEMES, LicenseThemeId } from '../data/licenseThemes';
+import { compressAvatarFile } from '../utils/avatarHelper';
+import {
+  buildChallengeUrl,
+  buildShareText,
+  ChallengeData,
+  createProvisionalSampleResult,
+  DiagnosisResult,
+  RANDOM_NICKNAMES,
+} from '../utils/scoring';
+import {
+  LICENSE_STICKER_PCT,
+  renderLicenseCardAsset,
+  renderStoryCardAsset,
+  RenderedCardAsset,
+  STORY_STICKER_PCT,
+} from '../utils/shareCard';
+import { playCorrect, playTap } from '../utils/sound';
+import { CollectionState } from '../utils/storage';
+import { TrendCardArt } from './TrendCardArt';
+
+export type CustomizerTab = 'theme' | 'card' | 'profile';
+type PreviewAspect = 'x' | 'story';
+
+interface HighlightFx {
+  key: number;
+  label: string;
+  area: 'frame' | 'sticker' | 'profile';
+  fullFrame: boolean;
+}
+
+interface LicenseCustomizerStudioProps {
+  nickname: string;
+  collection: CollectionState;
+  latestResult: DiagnosisResult | null;
+  allMastered: boolean;
+  challenge?: ChallengeData | null;
+  customAvatarUrl: string | null;
+  initialTab?: CustomizerTab;
+  onNicknameChange: (nextName: string) => void;
+  onCustomAvatarChange: (nextDataUrl: string | null) => void;
+  onEquipCard: (cardId: string | null) => void;
+  onSelectTheme: (themeId: LicenseThemeId) => void;
+  onOpenGacha: () => void;
+  onGoToQuizHome: () => void;
+  onBack?: () => void;
+  onToast: (msg: string) => void;
+}
+
+const TAB_ORDER: CustomizerTab[] = ['theme', 'card', 'profile'];
+
+export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = ({
+  nickname,
+  collection,
+  latestResult,
+  allMastered,
+  challenge = null,
+  customAvatarUrl,
+  initialTab = 'theme',
+  onNicknameChange,
+  onCustomAvatarChange,
+  onEquipCard,
+  onSelectTheme,
+  onOpenGacha,
+  onGoToQuizHome,
+  onBack,
+  onToast,
+}) => {
+  const [activeTab, setActiveTab] = useState<CustomizerTab>(initialTab);
+  const [aspect, setAspect] = useState<PreviewAspect>('x');
+  const [editName, setEditName] = useState(nickname);
+  const [licenseAsset, setLicenseAsset] = useState<RenderedCardAsset | null>(null);
+  const [storyAsset, setStoryAsset] = useState<RenderedCardAsset | null>(null);
+  const [rendering, setRendering] = useState(true);
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [highlight, setHighlight] = useState<HighlightFx | null>(null);
+
+  const nameDebounceRef = useRef<number | null>(null);
+  const fxTimerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setEditName(nickname);
+  }, [nickname]);
+
+  useEffect(() => {
+    return () => {
+      if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
+      if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!zoomOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setZoomOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomOpen]);
+
+  const isProvisional = !latestResult;
+  const previewResult = useMemo(() => {
+    if (latestResult) {
+      return latestResult.nickname === nickname
+        ? latestResult
+        : { ...latestResult, nickname: nickname.trim() || '名無しのZ民' };
+    }
+    return createProvisionalSampleResult(nickname);
+  }, [latestResult, nickname]);
+
+  const ownedSet = useMemo(() => new Set(collection.ownedIds), [collection.ownedIds]);
+  const ownedCards = useMemo(() => {
+    const order = { LR: 0, UR: 1, SSR: 2, SR: 3, R: 4 } as const;
+    return TREND_CARDS.filter((c) => ownedSet.has(c.id)).sort(
+      (a, b) => order[a.rarity] - order[b.rarity] || a.cardNo - b.cardNo
+    );
+  }, [ownedSet]);
+
+  const equippedCard: TrendCard | null = useMemo(() => {
+    if (!collection.equippedCardId) return null;
+    return TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null;
+  }, [collection.equippedCardId]);
+
+  const equippedTheme = getLicenseTheme(collection.equippedThemeId);
+  const unlockedThemeSet = useMemo(
+    () => new Set(collection.unlockedThemes ?? ['classic']),
+    [collection.unlockedThemes]
+  );
+
+  // Render live 16:9 & 9:16 assets cleanly whenever any customization changes
+  useEffect(() => {
+    let cancelled = false;
+    const created: RenderedCardAsset[] = [];
+    setRendering(true);
+    Promise.all([
+      renderLicenseCardAsset(
+        previewResult,
+        allMastered,
+        equippedCard,
+        challenge,
+        customAvatarUrl,
+        collection.equippedThemeId
+      ),
+      renderStoryCardAsset(
+        previewResult,
+        equippedCard,
+        challenge,
+        customAvatarUrl,
+        collection.equippedThemeId
+      ),
+    ])
+      .then(([lic, story]) => {
+        if (cancelled) {
+          URL.revokeObjectURL(lic.objectUrl);
+          URL.revokeObjectURL(story.objectUrl);
+          return;
+        }
+        created.push(lic, story);
+        setLicenseAsset(lic);
+        setStoryAsset(story);
+        setRendering(false);
+      })
+      .catch(() => {
+        if (!cancelled) setRendering(false);
+      });
+
+    return () => {
+      cancelled = true;
+      created.forEach((a) => URL.revokeObjectURL(a.objectUrl));
+    };
+  }, [
+    previewResult,
+    allMastered,
+    equippedCard,
+    challenge,
+    customAvatarUrl,
+    collection.equippedThemeId,
+  ]);
+
+  const triggerFx = (label: string, area: HighlightFx['area'], fullFrame: boolean) => {
+    if (fxTimerRef.current) window.clearTimeout(fxTimerRef.current);
+    setHighlight({ key: Date.now(), label, area, fullFrame });
+    fxTimerRef.current = window.setTimeout(() => setHighlight(null), 1700);
+  };
+
+  const handlePickTheme = (themeId: LicenseThemeId) => {
+    const spec = getLicenseTheme(themeId);
+    const alreadyUnlocked = unlockedThemeSet.has(themeId) || spec.costPts === 0;
+    const canAfford = collection.zPoints >= spec.costPts;
+    onSelectTheme(themeId);
+    if (alreadyUnlocked || canAfford) {
+      triggerFx(`🎨 ${spec.name} に変更！`, 'frame', true);
+    }
+  };
+
+  const handlePickCard = (card: TrendCard | null) => {
+    if (!card) {
+      playTap();
+      onEquipCard(null);
+      setHighlight(null);
+      onToast('トレカの装着を外しました');
+      return;
+    }
+    const already = collection.equippedCardId === card.id;
+    if (already) {
+      playTap();
+      onEquipCard(null);
+      setHighlight(null);
+      onToast('トレカの装着を外しました');
+      return;
+    }
+    playCorrect();
+    onEquipCard(card.id);
+    const meta = RARITY_META[card.rarity];
+    const isFull = card.rarity === 'LR' || card.rarity === 'UR';
+    triggerFx(`✨ ${meta.equipEffectShort} を反映！`, 'sticker', isFull);
+  };
+
+  const handleNameInput = (val: string) => {
+    setEditName(val);
+    if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
+    nameDebounceRef.current = window.setTimeout(() => {
+      onNicknameChange(val);
+      triggerFx('🪪 名前を更新しました！', 'profile', false);
+    }, 280);
+  };
+
+  const handleRandomName = () => {
+    playTap();
+    const pick = RANDOM_NICKNAMES[Math.floor(Math.random() * RANDOM_NICKNAMES.length)];
+    setEditName(pick);
+    onNicknameChange(pick);
+    triggerFx(`🎲 「${pick}」に変更！`, 'profile', false);
+  };
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      playCorrect();
+      onCustomAvatarChange(dataUrl);
+      triggerFx('📷 顔写真を反映しました！', 'profile', false);
+      onToast('免許証のアイコン画像を変更しました！');
+    } catch {
+      onToast('画像を読み込めませんでした。別の画像をお試しください');
+    }
+  };
+
+  const activeAsset = aspect === 'x' ? licenseAsset : storyAsset;
+
+  const handleDownload = () => {
+    playTap();
+    if (!activeAsset) return;
+    const a = document.createElement('a');
+    a.href = activeAsset.objectUrl;
+    a.download = activeAsset.file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    onToast(
+      aspect === 'x'
+        ? '𝕏ポスト用免許証（PNG）を保存しました！'
+        : 'ストーリー用9:16画像（PNG）を保存しました！'
+    );
+  };
+
+  const handleShareX = () => {
+    playTap();
+    const text = buildShareText(previewResult, challenge);
+    const url = buildChallengeUrl(previewResult);
+    window.open(
+      `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
+  return (
+    <div className="pop-in customizer-studio">
+      {/* Compact Top Bar ONLY when opened standalone from ResultView (avoids double header inside Gacha tab!) */}
+      {onBack && (
+        <div className="neo-card customizer-header-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => {
+                playTap();
+                onBack();
+              }}
+            >
+              <ArrowLeft size={15} aria-hidden="true" />
+              <span>結果へ戻る</span>
+            </button>
+            <h1 className="display-font" style={{ margin: 0, fontSize: 18, lineHeight: 1.25 }}>
+              免許証カスタムスタジオ
+            </h1>
+          </div>
+          <div
+            className="soft-panel mono-font"
+            style={{
+              padding: '5px 11px',
+              fontSize: 13.5,
+              fontWeight: 900,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              flexShrink: 0,
+            }}
+          >
+            <Coins size={15} color="#D97706" aria-hidden="true" />
+            <span>{collection.zPoints} Z-PT</span>
+          </div>
+        </div>
+      )}
+
+      {/* Main Responsive Split: Sticky Preview (Top on Mobile / Left on PC) + 3-Tab Controls */}
+      <div className="customizer-split">
+        {/* LIVE STICKY PREVIEW PANEL */}
+        <section className="neo-card customizer-preview-panel" aria-label="免許証リアルタイムプレビュー">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 13.5 }}>
+              <IdentificationCard size={17} color="var(--green-text)" aria-hidden="true" />
+              <span>{isProvisional ? '仮免許証プレビュー' : 'リアルタイムプレビュー'}</span>
+            </div>
+            <div
+              className="customizer-aspect-toggle"
+              role="group"
+              aria-label="プレビュー比率切替"
+            >
+              <button
+                type="button"
+                aria-pressed={aspect === 'x'}
+                className={aspect === 'x' ? 'active' : ''}
+                onClick={() => {
+                  playTap();
+                  setAspect('x');
+                }}
+              >
+                𝕏 16:9
+              </button>
+              <button
+                type="button"
+                aria-pressed={aspect === 'story'}
+                className={aspect === 'story' ? 'active' : ''}
+                onClick={() => {
+                  playTap();
+                  setAspect('story');
+                }}
+              >
+                📱 9:16
+              </button>
+            </div>
+          </div>
+
+          {/* Live Rendered Image Frame with Targeted Spot Highlights */}
+          <div className="customizer-preview-stage">
+            <button
+              type="button"
+              className="customizer-preview-btn"
+              onClick={() => {
+                if (activeAsset && !rendering) {
+                  playTap();
+                  setZoomOpen(true);
+                }
+              }}
+              aria-label="免許証プレビューを大きく拡大表示"
+              style={{
+                aspectRatio: aspect === 'x' ? '1200 / 675' : '1080 / 1920',
+                maxHeight: aspect === 'story' ? 360 : undefined,
+                maxWidth: aspect === 'story' ? 205 : '100%',
+              }}
+            >
+              {activeAsset ? (
+                <img
+                  src={activeAsset.objectUrl}
+                  alt={aspect === 'x' ? 'カスタム中のZ世代認定免許証' : 'カスタム中のストーリー9:16画像'}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    display: 'block',
+                    opacity: rendering ? 0.58 : 1,
+                    transition: 'opacity 0.16s ease',
+                  }}
+                />
+              ) : (
+                <div style={{ padding: 28, fontSize: 12.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+                  免許証を描画中…
+                </div>
+              )}
+
+              {activeAsset && !rendering && (
+                <span className="customizer-zoom-pill">
+                  <ArrowsOutSimple size={12} aria-hidden="true" /> 拡大
+                </span>
+              )}
+
+              {highlight && (
+                <div key={highlight.key} className="equip-anim-overlay" aria-live="polite">
+                  <div className="equip-anim-sweep" />
+                  {highlight.fullFrame && (
+                    <div className="equip-spot-ring" style={{ inset: '0px', borderRadius: 10 }} />
+                  )}
+                  {highlight.area === 'sticker' && (
+                    <div
+                      className="equip-spot-ring"
+                      style={{
+                        ...(aspect === 'x' ? LICENSE_STICKER_PCT : STORY_STICKER_PCT),
+                        borderRadius: 8,
+                      }}
+                    />
+                  )}
+                  {highlight.area === 'profile' && aspect === 'x' && (
+                    <div
+                      className="equip-spot-ring"
+                      style={{ left: '5.3%', top: '21.5%', width: '24.2%', height: '57.5%', borderRadius: 10 }}
+                    />
+                  )}
+                  <div className="equip-callout-pill" style={{ top: '44%' }}>
+                    {highlight.label}
+                  </div>
+                </div>
+              )}
+            </button>
+          </div>
+
+          {/* Active Setup Status Chips */}
+          <div className="customizer-status-chips">
+            <span className="customizer-chip">🎨 枠：{equippedTheme.name}</span>
+            <span className="customizer-chip">
+              🎴 カード：{equippedCard ? `[${equippedCard.rarity}] ${equippedCard.item.name}` : '未装着'}
+            </span>
+            <span className="customizer-chip">🪪 名前：{previewResult.nickname}</span>
+          </div>
+
+          {/* Desktop Save/Share inside Left Preview Column (shown below controls on mobile so sticky preview stays ultra-compact!) */}
+          <div className="customizer-desktop-actions">
+            {isProvisional ? (
+              <div className="soft-panel" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, padding: '10px 12px' }}>
+                <div style={{ fontSize: 11.5, fontWeight: 800, lineHeight: 1.45 }}>
+                  <strong>仮免許証サンプル表示中</strong>（着せ替えは保存されます！）
+                </div>
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-sm"
+                  style={{ width: 'auto' }}
+                  onClick={onGoToQuizHome}
+                >
+                  <span>検定を受けて本免許を発行</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-sm"
+                  disabled={!activeAsset}
+                  onClick={handleDownload}
+                >
+                  <DownloadSimple size={16} aria-hidden="true" />
+                  <span>画像を保存（PNG）</span>
+                </button>
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-dark neo-btn-sm"
+                  onClick={handleShareX}
+                >
+                  <ShareNetwork size={15} aria-hidden="true" />
+                  <span>𝕏 でシェア</span>
+                  <ArrowSquareOut size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 3-TAB CONTROLS PANEL */}
+        <section className="neo-card customizer-controls-panel">
+          <div
+            role="tablist"
+            aria-label="カスタム項目タブ"
+            className="customizer-3tabs"
+            onKeyDown={(e) => {
+              const curIdx = TAB_ORDER.indexOf(activeTab);
+              let nextIdx = -1;
+              if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % TAB_ORDER.length;
+              else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + TAB_ORDER.length) % TAB_ORDER.length;
+              else if (e.key === 'Home') nextIdx = 0;
+              else if (e.key === 'End') nextIdx = TAB_ORDER.length - 1;
+              if (nextIdx >= 0) {
+                e.preventDefault();
+                playTap();
+                setActiveTab(TAB_ORDER[nextIdx]);
+                const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                btns[nextIdx]?.focus();
+              }
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'theme'}
+              tabIndex={activeTab === 'theme' ? 0 : -1}
+              className={`tab-btn ${activeTab === 'theme' ? 'active' : ''}`}
+              onClick={() => {
+                playTap();
+                setActiveTab('theme');
+              }}
+            >
+              <Palette size={15} aria-hidden="true" />
+              <span>枠テーマ<span className="customizer-tab-count"> ({unlockedThemeSet.size}/{LICENSE_THEMES.length})</span></span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'card'}
+              tabIndex={activeTab === 'card' ? 0 : -1}
+              className={`tab-btn ${activeTab === 'card' ? 'active' : ''}`}
+              onClick={() => {
+                playTap();
+                setActiveTab('card');
+              }}
+            >
+              <Star size={15} aria-hidden="true" />
+              <span>推しトレカ<span className="customizer-tab-count"> ({ownedCards.length})</span></span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'profile'}
+              tabIndex={activeTab === 'profile' ? 0 : -1}
+              className={`tab-btn ${activeTab === 'profile' ? 'active' : ''}`}
+              onClick={() => {
+                playTap();
+                setActiveTab('profile');
+              }}
+            >
+              <PencilSimple size={15} aria-hidden="true" />
+              <span>名前・顔</span>
+            </button>
+          </div>
+
+          {/* TAB 1: FRAME THEMES (Z-PT UNLOCK & EQUIP) */}
+          {activeTab === 'theme' && (
+            <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
+                タップで即着せ替え！未解放テーマは Z-PT で解放できます（一度解放すればずっと自由に変更OK）。
+              </div>
+              <div className="customizer-theme-grid">
+                {LICENSE_THEMES.map((t) => {
+                  const unlocked = unlockedThemeSet.has(t.id) || t.costPts === 0;
+                  const isEquipped = equippedTheme.id === t.id;
+                  const canAfford = collection.zPoints >= t.costPts;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`theme-shop-card customizer-theme-btn ${isEquipped ? 'is-equipped' : ''}`}
+                      onClick={() => handlePickTheme(t.id)}
+                      style={{ opacity: !unlocked && !canAfford ? 0.72 : 1 }}
+                    >
+                      <div className="theme-shop-swatch" style={{ background: t.swatch, height: 42 }}>
+                        <span
+                          style={{
+                            background: isEquipped ? '#121A18' : 'rgba(255,255,255,0.92)',
+                            color: isEquipped ? '#4ADEAA' : '#121A18',
+                            fontSize: 10.5,
+                            fontWeight: 900,
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                            border: '1.5px solid #121A18',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                          }}
+                        >
+                          {isEquipped ? (
+                            <>
+                              <CheckCircle size={12} weight="fill" aria-hidden="true" />
+                              <span>装着中</span>
+                            </>
+                          ) : unlocked ? (
+                            '所持済'
+                          ) : (
+                            <>
+                              <Lock size={11} aria-hidden="true" />
+                              <span>{t.costPts} Z-PT</span>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                      <div style={{ padding: '9px 10px', textAlign: 'left', width: '100%' }}>
+                        <div style={{ fontSize: 13, fontWeight: 900, color: 'var(--ink)' }}>{t.name}</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginTop: 2, lineHeight: 1.4 }}>
+                          {isEquipped
+                            ? '現在プレビューに反映中'
+                            : unlocked
+                              ? 'タップで着せ替え'
+                              : canAfford
+                                ? `タップで ${t.costPts} Z-PT 解放＆装着`
+                                : `あと ${t.costPts - collection.zPoints} Z-PT`}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              {equippedCard && (equippedCard.rarity === 'LR' || equippedCard.rarity === 'UR') && (
+                <div className="soft-panel" style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--pink-text)', padding: '8px 10px' }}>
+                  💡 いま [{equippedCard.rarity}] カード装着中のため、外枠はカードの{equippedCard.rarity === 'LR' ? '虹ホロ枠' : '金箔枠'}が優先表示されます（帯と内側枠にテーマが反映中！）。
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: EQUIP OWNED TRADING CARDS */}
+          {activeTab === 'card' && (
+            <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
+                所持トレカを装着すると写真下にステッカーが追加！<strong>LRは虹ホロ枠・URは金箔枠</strong>へ進化します。
+              </div>
+
+              {ownedCards.length === 0 ? (
+                <div className="soft-panel" style={{ textAlign: 'center', padding: '22px 14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                  <div style={{ fontSize: 14, fontWeight: 900 }}>まだ所持トレカがありません</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>
+                    毎日3回無料のトレンドガチャで推しカードを手に入れよう！
+                  </div>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-yellow neo-btn-sm"
+                    style={{ width: 'auto' }}
+                    onClick={onOpenGacha}
+                  >
+                    <Gift size={16} aria-hidden="true" />
+                    <span>トレンドガチャを引く</span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="customizer-card-grid">
+                    {ownedCards.map((c) => {
+                      const isEq = collection.equippedCardId === c.id;
+                      const meta = RARITY_META[c.rarity];
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`customizer-card-tile ${isEq ? 'is-equipped' : ''}`}
+                          onClick={() => handlePickCard(c)}
+                        >
+                          <TrendCardArt card={c} size={46} />
+                          <div style={{ minWidth: 0, flex: 1, textAlign: 'left' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                              <span
+                                className="mono-font"
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 900,
+                                  padding: '1px 6px',
+                                  borderRadius: 5,
+                                  background: meta.badgeBg,
+                                  color: meta.badgeText,
+                                }}
+                              >
+                                {c.rarity}
+                              </span>
+                              {isEq && (
+                                <span style={{ fontSize: 10.5, fontWeight: 900, color: 'var(--pink-text)' }}>
+                                  ★ 装着中
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: 12.5, fontWeight: 900, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {c.item.name}
+                            </div>
+                            <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--green-text)', marginTop: 1 }}>
+                              {meta.equipEffectShort}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: equippedCard ? '1fr 1fr' : '1fr', gap: 8 }}>
+                    {equippedCard && (
+                      <button
+                        type="button"
+                        className="neo-btn neo-btn-white neo-btn-sm"
+                        onClick={() => handlePickCard(null)}
+                      >
+                        <X size={15} aria-hidden="true" />
+                        <span>カードを外す</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="neo-btn neo-btn-yellow neo-btn-sm"
+                      onClick={onOpenGacha}
+                    >
+                      <Gift size={15} aria-hidden="true" />
+                      <span>ガチャでカードを増やす</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: NICKNAME & FACE PHOTO */}
+          {activeTab === 'profile' && (
+            <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <label htmlFor="customizer-name-input" style={{ fontSize: 12.5, fontWeight: 900 }}>
+                  免許証に印字するニックネーム（すぐ反映）
+                </label>
+                <div style={{ display: 'flex', gap: 7 }}>
+                  <input
+                    id="customizer-name-input"
+                    type="text"
+                    className="neo-input"
+                    maxLength={14}
+                    placeholder="例：みゆ、渋谷のドパガキ"
+                    value={editName}
+                    onChange={(e) => handleNameInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-white neo-btn-sm"
+                    style={{ width: 'auto', padding: '8px 11px', flexShrink: 0 }}
+                    onClick={handleRandomName}
+                  >
+                    <DiceFive size={17} aria-hidden="true" />
+                    <span style={{ fontSize: 11.5 }}>おまかせ</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 900 }}>
+                  顔写真アイコン（スマホ内の画像OK）
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={handleAvatarFileChange}
+                />
+                <div style={{ display: 'grid', gridTemplateColumns: customAvatarUrl ? '1fr 1fr' : '1fr', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-sm"
+                    onClick={() => {
+                      playTap();
+                      fileInputRef.current?.click();
+                    }}
+                  >
+                    <Camera size={16} aria-hidden="true" />
+                    <span>{customAvatarUrl ? '別の写真を選ぶ' : '写真を選ぶ'}</span>
+                  </button>
+                  {customAvatarUrl && (
+                    <button
+                      type="button"
+                      className="neo-btn neo-btn-white neo-btn-sm"
+                      onClick={() => {
+                        playTap();
+                        onCustomAvatarChange(null);
+                        triggerFx('✨ 24タイプキャラ絵に戻しました！', 'profile', false);
+                        onToast('24タイプ公式キャラ絵に戻しました');
+                      }}
+                    >
+                      <Trash size={15} aria-hidden="true" />
+                      <span>キャラ絵に戻す</span>
+                    </button>
+                  )}
+                </div>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <Sparkle size={13} color="var(--green-text)" aria-hidden="true" />
+                  <span>画像は端末内だけで処理され、外部サーバーへは送信されません。</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Mobile Bottom Save / Share / Issue Real License Card */}
+      <div className="neo-card customizer-mobile-actions">
+        {isProvisional ? (
+          <button
+            type="button"
+            className="neo-btn neo-btn-sm"
+            onClick={onGoToQuizHome}
+          >
+            <span>検定を受けて本免許を発行する</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
+            <button
+              type="button"
+              className="neo-btn neo-btn-sm"
+              disabled={!activeAsset}
+              onClick={handleDownload}
+            >
+              <DownloadSimple size={16} aria-hidden="true" />
+              <span>この免許証を保存</span>
+            </button>
+            <button
+              type="button"
+              className="neo-btn neo-btn-dark neo-btn-sm"
+              style={{ width: 'auto', padding: '8px 14px' }}
+              onClick={handleShareX}
+            >
+              <ShareNetwork size={15} aria-hidden="true" />
+              <span>𝕏 シェア</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Fullscreen Zoom Modal */}
+      {zoomOpen &&
+        activeAsset &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="zoom-lightbox-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="免許証プレビュー拡大"
+            onClick={() => setZoomOpen(false)}
+          >
+            <div className="zoom-lightbox-inner" onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 960, gap: 10 }}>
+                <span style={{ color: '#FFFFFF', fontWeight: 900, fontSize: 14 }}>
+                  {aspect === 'x' ? '𝕏 ポスト用免許証（16:9）' : 'ストーリー用カード（9:16）'}
+                </span>
+                <button
+                  type="button"
+                  className="neo-btn neo-btn-white neo-btn-sm"
+                  style={{ width: 'auto', padding: '6px 14px' }}
+                  onClick={() => setZoomOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                  <span>閉じる</span>
+                </button>
+              </div>
+              <img
+                src={activeAsset.objectUrl}
+                alt="拡大表示された免許証"
+                className="zoom-lightbox-img"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};

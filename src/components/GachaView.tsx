@@ -4,13 +4,11 @@ import {
   ArrowRight,
   ArrowSquareOut,
   BookOpen,
-  CheckCircle,
   Coins,
   Crown,
   Gift,
   IdentificationCard,
   Lightning,
-  Lock,
   Palette,
   ShareNetwork,
   Sparkle,
@@ -25,14 +23,14 @@ import {
   TREND_CARDS,
   TrendCard,
 } from '../data/cards';
-import { getLicenseTheme, LICENSE_THEMES, LicenseThemeId } from '../data/licenseThemes';
+import { getLicenseTheme, LicenseThemeId } from '../data/licenseThemes';
 import { getTodayDateKey } from '../data/questions';
 import {
   CollectionState,
   DAILY_FREE_PULL_LIMIT,
   getRemainingFreePulls,
 } from '../utils/storage';
-import { createProvisionalSampleResult, DiagnosisResult } from '../utils/scoring';
+import { ChallengeData, createProvisionalSampleResult, DiagnosisResult } from '../utils/scoring';
 import {
   LICENSE_STICKER_PCT,
   renderLicenseCardAsset,
@@ -47,14 +45,18 @@ import {
 import { Modal } from './Modal';
 import { CompleteCelebrationModal } from './CompleteCelebrationModal';
 import { TrendCardArt } from './TrendCardArt';
+import { LicenseCustomizerStudio } from './LicenseCustomizerStudio';
 
 interface GachaViewProps {
   nickname: string;
   collection: CollectionState;
   latestResult: DiagnosisResult | null;
   allMastered: boolean;
+  challenge: ChallengeData | null;
   customAvatarUrl: string | null;
   onUpdateCollection: (next: CollectionState) => void;
+  onNicknameChange: (nextName: string) => void;
+  onCustomAvatarChange: (nextDataUrl: string | null) => void;
   onEquipCard: (cardId: string | null) => void;
   onSelectTheme: (themeId: LicenseThemeId) => void;
   onOpenAlbum: () => void;
@@ -67,8 +69,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
   collection,
   latestResult,
   allMastered,
+  challenge,
   customAvatarUrl,
   onUpdateCollection,
+  onNicknameChange,
+  onCustomAvatarChange,
   onEquipCard,
   onSelectTheme,
   onOpenAlbum,
@@ -107,12 +112,9 @@ export const GachaView: React.FC<GachaViewProps> = ({
   );
 
   const equippedTheme = getLicenseTheme(collection.equippedThemeId);
-  const unlockedThemeSet = useMemo(
-    () => new Set(collection.unlockedThemes ?? ['classic']),
-    [collection.unlockedThemes]
-  );
 
   useEffect(() => {
+    if (subTab !== 'gacha') return;
     let cancelled = false;
     let builtUrl: string | null = null;
     renderLicenseCardAsset(
@@ -136,7 +138,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
       cancelled = true;
       if (builtUrl) URL.revokeObjectURL(builtUrl);
     };
-  }, [previewResult, allMastered, equippedCard, customAvatarUrl, collection.equippedThemeId]);
+  }, [subTab, previewResult, allMastered, equippedCard, customAvatarUrl, collection.equippedThemeId]);
 
   useEffect(() => {
     return () => {
@@ -317,11 +319,11 @@ export const GachaView: React.FC<GachaViewProps> = ({
   const singleCost = freeLeft > 0 ? 0 : 15;
 
   return (
-    <div className="pop-in gacha-layout">
-      {/* Sub-tab Switcher: Gacha vs License Theme Exchange Shop */}
+    <div className={`pop-in ${subTab === 'shop' ? 'gacha-customizer-wide' : 'gacha-layout'}`}>
+      {/* Sub-tab Switcher: Gacha vs Unified License Customizer Studio */}
       <div
         role="tablist"
-        aria-label="ガチャ・交換所切替"
+        aria-label="ガチャ・免許証カスタム切替"
         className="gacha-subtabs"
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -355,120 +357,31 @@ export const GachaView: React.FC<GachaViewProps> = ({
           }}
         >
           <Palette size={16} aria-hidden="true" />
-          <span>免許カスタム交換所 ({unlockedThemeSet.size}/{LICENSE_THEMES.length})</span>
+          <span>免許証カスタム</span>
         </button>
       </div>
 
       {subTab === 'shop' && (
-        <section role="tabpanel" className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-            <div>
-              <span className="sticker-tag" style={{ background: '#121A18', color: '#FDE68A', fontSize: 11.5 }}>
-                Z-PT 交換ショップ
-              </span>
-              <h1 className="display-font" style={{ margin: '7px 0 2px', fontSize: 22 }}>
-                免許証カスタム交換所
-              </h1>
-              <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-muted)' }}>
-                余った Z-PT で免許証＆ストーリー画像の限定テーマ枠を解放！一度解放すれば何度でも着せ替えできます。
-              </p>
-            </div>
-            <div
-              className="soft-panel mono-font"
-              style={{ padding: '8px 13px', fontSize: 16, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-            >
-              <Coins size={16} color="#D97706" aria-hidden="true" />
-              <span>{collection.zPoints} Z-PT</span>
-            </div>
-          </div>
-
-          <div className="theme-shop-grid">
-            {LICENSE_THEMES.map((t) => {
-              const unlocked = unlockedThemeSet.has(t.id) || t.costPts === 0;
-              const isEquipped = equippedTheme.id === t.id;
-              const canAfford = collection.zPoints >= t.costPts;
-              return (
-                <article
-                  key={t.id}
-                  className={`theme-shop-card ${isEquipped ? 'is-equipped' : ''}`}
-                >
-                  <div
-                    className="theme-shop-swatch"
-                    style={{ background: t.swatch }}
-                    aria-hidden="true"
-                  >
-                    <span
-                      style={{
-                        background: isEquipped ? '#121A18' : 'rgba(255,255,255,0.9)',
-                        color: isEquipped ? '#4ADEAA' : '#121A18',
-                        fontSize: 11,
-                        fontWeight: 900,
-                        padding: '3px 9px',
-                        borderRadius: 999,
-                        border: '2px solid #121A18',
-                      }}
-                    >
-                      {isEquipped ? '★ 装着中' : unlocked ? '解放済' : `${t.costPts} Z-PT`}
-                    </span>
-                  </div>
-                  <div style={{ padding: '11px 12px', display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
-                    <div style={{ fontSize: 14.5, fontWeight: 900 }}>{t.name}</div>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', lineHeight: 1.45, flex: 1 }}>
-                      {t.desc}
-                    </div>
-                    <button
-                      type="button"
-                      className={`neo-btn neo-btn-sm ${
-                        isEquipped
-                          ? 'neo-btn-white'
-                          : unlocked
-                            ? 'neo-btn-dark'
-                            : canAfford
-                              ? ''
-                              : 'neo-btn-white'
-                      }`}
-                      disabled={isEquipped}
-                      style={{ marginTop: 4, opacity: !unlocked && !canAfford ? 0.62 : 1 }}
-                      onClick={() => {
-                        onSelectTheme(t.id);
-                        if (unlocked || canAfford) {
-                          if (equipTimerRef.current) window.clearTimeout(equipTimerRef.current);
-                          setEquipAnim({
-                            key: Date.now(),
-                            label: `🎨 ${t.name} に着せ替え完了！`,
-                            isFullFrame: true,
-                            showStickerSpot: false,
-                          });
-                          equipTimerRef.current = window.setTimeout(() => setEquipAnim(null), 1700);
-                          window.setTimeout(() => {
-                            licensePreviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                          }, 120);
-                        }
-                      }}
-                    >
-                      {isEquipped ? (
-                        <>
-                          <CheckCircle size={15} weight="fill" aria-hidden="true" />
-                          <span>現在のテーマ</span>
-                        </>
-                      ) : unlocked ? (
-                        <>
-                          <Palette size={15} aria-hidden="true" />
-                          <span>このテーマを着せ替え</span>
-                        </>
-                      ) : (
-                        <>
-                          <Lock size={14} aria-hidden="true" />
-                          <span>{t.costPts} Z-PT で解放＆装着</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
+        <div role="tabpanel">
+          <LicenseCustomizerStudio
+            nickname={nickname}
+            collection={collection}
+            latestResult={latestResult}
+            allMastered={allMastered}
+            challenge={challenge}
+            customAvatarUrl={customAvatarUrl}
+            onNicknameChange={onNicknameChange}
+            onCustomAvatarChange={onCustomAvatarChange}
+            onEquipCard={onEquipCard}
+            onSelectTheme={onSelectTheme}
+            onOpenGacha={() => {
+              playTap();
+              setSubTab('gacha');
+            }}
+            onGoToQuizHome={onGoToQuizHome}
+            onToast={onToast}
+          />
+        </div>
       )}
 
       {/* Pack Opener Stage */}
@@ -889,37 +802,52 @@ export const GachaView: React.FC<GachaViewProps> = ({
       </section>
       )}
 
-      {/* LIVE LICENSE / PROVISIONAL LICENSE PREVIEW RIGHT ON GACHA SCREEN! */}
+      {/* LIVE LICENSE PREVIEW (only in Gacha tab — Studio tab has its own sticky preview!) */}
+      {subTab === 'gacha' && (
       <section ref={licensePreviewRef} className="neo-card" style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 900, fontSize: 15 }}>
             <IdentificationCard size={18} color="var(--green-text)" aria-hidden="true" />
             <span>{isProvisional ? '仮免許証デコプレビュー' : 'あなたの免許証デコプレビュー'}</span>
           </div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span className="mono-font" style={{ fontSize: 11, fontWeight: 900, background: 'var(--surface-soft)', border: '1.5px solid var(--ink)', padding: '3px 9px', borderRadius: 999 }}>
-              🎨 {equippedTheme.name}
-            </span>
-            {equippedCard ? (
-              <>
-                <span className="mono-font" style={{ fontSize: 11, fontWeight: 900, background: '#121A18', color: '#4ADEAA', padding: '3px 9px', borderRadius: 999 }}>
-                  装着中：{equippedCard.emoji} [{equippedCard.rarity}] {equippedCard.item.name}
-                </span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  style={{ minHeight: 28, padding: '3px 9px', fontSize: 11 }}
-                  onClick={() => triggerGachaEquip(null)}
-                >
-                  外す
-                </button>
-              </>
-            ) : (
-              <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
-                カード未装着
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            style={{ width: 'auto', padding: '5px 12px', fontSize: 12 }}
+            onClick={() => {
+              playTap();
+              setSubTab('shop');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          >
+            <Palette size={14} aria-hidden="true" />
+            <span>枠・名前もカスタム →</span>
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <span className="mono-font" style={{ fontSize: 11, fontWeight: 900, background: 'var(--surface-soft)', border: '1.5px solid var(--ink)', padding: '3px 9px', borderRadius: 999 }}>
+            🎨 {equippedTheme.name}
+          </span>
+          {equippedCard ? (
+            <>
+              <span className="mono-font" style={{ fontSize: 11, fontWeight: 900, background: '#121A18', color: '#4ADEAA', padding: '3px 9px', borderRadius: 999 }}>
+                装着中：{equippedCard.emoji} [{equippedCard.rarity}] {equippedCard.item.name}
               </span>
-            )}
-          </div>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ minHeight: 28, padding: '3px 9px', fontSize: 11 }}
+                onClick={() => triggerGachaEquip(null)}
+              >
+                外す
+              </button>
+            </>
+          ) : (
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+              カード未装着
+            </span>
+          )}
         </div>
 
         <div style={{ fontSize: 12, fontWeight: 800, color: equippedCard ? 'var(--green-text)' : 'var(--ink-muted)' }}>
@@ -987,6 +915,7 @@ export const GachaView: React.FC<GachaViewProps> = ({
           </div>
         )}
       </section>
+      )}
 
       {/* Portal Modal: Card Details */}
       <Modal

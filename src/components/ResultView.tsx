@@ -2,29 +2,26 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowCounterClockwise,
+  ArrowRight,
   ArrowsClockwise,
   ArrowsOutSimple,
   ArrowSquareOut,
   BookOpen,
-  Camera,
   CaretDown,
   ChartBar,
   ChatCircleDots,
   ClockCounterClockwise,
   Copy,
   DeviceMobile,
-  DiceFive,
   DownloadSimple,
   Fire,
   Gift,
   IdentificationCard,
+  Palette,
   ShareNetwork,
   Skull,
-  SlidersHorizontal,
   Sparkle,
-  Star,
   Sword,
-  Trash,
   Trophy,
   X,
 } from '@phosphor-icons/react';
@@ -37,19 +34,17 @@ import {
   ChallengeData,
   DiagnosisResult,
   MODE_LABELS,
-  RANDOM_NICKNAMES,
 } from '../utils/scoring';
-import { RARITY_META, TREND_CARDS, TrendCard } from '../data/cards';
+import { TREND_CARDS, TrendCard } from '../data/cards';
+import { getLicenseTheme } from '../data/licenseThemes';
 import { CollectionState, hasSeenRevealOnce, markRevealSeen } from '../utils/storage';
 import {
-  LICENSE_STICKER_PCT,
   renderLicenseCardAsset,
   renderStoryCardAsset,
   RenderedCardAsset,
-  STORY_STICKER_PCT,
 } from '../utils/shareCard';
 import { copyTextSafely } from '../utils/clipboard';
-import { playCorrect, playFanfare, playRetroReveal, playTap } from '../utils/sound';
+import { playFanfare, playRetroReveal, playTap } from '../utils/sound';
 import { RadarChart } from './RadarChart';
 import { ArchetypeAvatar } from './ArchetypeAvatar';
 
@@ -65,9 +60,7 @@ interface ResultViewProps {
   historyCount: number;
   discoveredTypeCount: number;
   isNewType: boolean;
-  onNicknameChange: (nextName: string) => void;
-  onCustomAvatarChange: (nextDataUrl: string | null) => void;
-  onEquipCard: (cardId: string | null) => void;
+  onOpenCustomizer: () => void;
   onReplaySameMode: () => void;
   onRetryHome: () => void;
   onTrySurvival: () => void;
@@ -82,35 +75,6 @@ interface ResultViewProps {
 
 type CardTab = 'x' | 'story';
 
-function compressAvatarFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('read failed'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('decode failed'));
-      img.onload = () => {
-        const size = 320;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('canvas unavailable'));
-          return;
-        }
-        const minSide = Math.min(img.naturalWidth, img.naturalHeight);
-        const sx = (img.naturalWidth - minSide) / 2;
-        const sy = (img.naturalHeight - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.86));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export const ResultView: React.FC<ResultViewProps> = ({
   result,
   allMastered,
@@ -123,9 +87,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   historyCount,
   discoveredTypeCount,
   isNewType,
-  onNicknameChange,
-  onCustomAvatarChange,
-  onEquipCard,
+  onOpenCustomizer,
   onReplaySameMode,
   onRetryHome,
   onTrySurvival,
@@ -147,9 +109,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const [storyAsset, setStoryAsset] = useState<RenderedCardAsset | null>(null);
   const [rendering, setRendering] = useState(true);
   const [zoomOpen, setZoomOpen] = useState(false);
-  const [editName, setEditName] = useState(result.nickname === '名無しのZ民' ? '' : result.nickname);
   const [expandedLogIdx, setExpandedLogIdx] = useState<number | null>(null);
-  const [equipAnim, setEquipAnim] = useState<{ key: number; label: string; isFullFrame: boolean } | null>(null);
   const [dispPurity, setDispPurity] = useState(prefersReduced ? result.purity : 0);
   const [dailyCountdown, setDailyCountdown] = useState(() => getTimeUntilNextJstMidnight());
 
@@ -160,27 +120,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
   }, [result.mode]);
 
   const celebratedRef = useRef(false);
-  const nameDebounceRef = useRef<number | null>(null);
-  const equipAnimTimerRef = useRef<number | null>(null);
-  const previewWrapRef = useRef<HTMLDivElement | null>(null);
-  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    setEditName(result.nickname === '名無しのZ民' ? '' : result.nickname);
-  }, [result.nickname]);
-
-  const ownedCards: TrendCard[] = useMemo(() => {
-    const ownedSet = new Set(collection.ownedIds);
-    const order = { LR: 0, UR: 1, SSR: 2, SR: 3, R: 4 };
-    return TREND_CARDS.filter((c) => ownedSet.has(c.id)).sort(
-      (a, b) => order[a.rarity] - order[b.rarity] || a.cardNo - b.cardNo
-    );
-  }, [collection.ownedIds]);
 
   const equippedCard: TrendCard | null = useMemo(() => {
     if (!collection.equippedCardId) return null;
-    return ownedCards.find((c) => c.id === collection.equippedCardId) ?? null;
-  }, [collection.equippedCardId, ownedCards]);
+    return TREND_CARDS.find((c) => c.id === collection.equippedCardId) ?? null;
+  }, [collection.equippedCardId]);
+
+  const equippedTheme = getLicenseTheme(collection.equippedThemeId);
 
   useEffect(() => {
     if (!revealing) return;
@@ -261,57 +207,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
     };
   }, [result, allMastered, equippedCard, challenge, customAvatarUrl, collection.equippedThemeId]);
 
-  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const dataUrl = await compressAvatarFile(file);
-      playCorrect();
-      onCustomAvatarChange(dataUrl);
-      onToast('免許証のアイコン画像を変更しました！');
-    } catch {
-      onToast('画像を読み込めませんでした。別の画像をお試しください');
-    }
-  };
-
-  const handleNameInput = (val: string) => {
-    setEditName(val);
-    if (nameDebounceRef.current) window.clearTimeout(nameDebounceRef.current);
-    nameDebounceRef.current = window.setTimeout(() => {
-      onNicknameChange(val);
-    }, 260);
-  };
-
-  const handleRandomName = () => {
-    playTap();
-    const pick = RANDOM_NICKNAMES[Math.floor(Math.random() * RANDOM_NICKNAMES.length)];
-    setEditName(pick);
-    onNicknameChange(pick);
-  };
-
-  const handleSelectEquip = (card: TrendCard | null) => {
-    if (card) {
-      playCorrect();
-      onEquipCard(card.id);
-      const meta = RARITY_META[card.rarity];
-      const isFullFrame = card.rarity === 'LR' || card.rarity === 'UR';
-      if (equipAnimTimerRef.current) window.clearTimeout(equipAnimTimerRef.current);
-      setEquipAnim({
-        key: Date.now(),
-        label: `✨ ここに装着！${meta.equipEffectShort}`,
-        isFullFrame,
-      });
-      equipAnimTimerRef.current = window.setTimeout(() => setEquipAnim(null), 1800);
-      previewWrapRef.current?.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'nearest' });
-    } else {
-      playTap();
-      onEquipCard(null);
-      setEquipAnim(null);
-      onToast('カード装飾を外しました');
-    }
-  };
-
   useEffect(() => {
     if (!zoomOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -320,12 +215,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [zoomOpen]);
-
-  useEffect(() => {
-    return () => {
-      if (equipAnimTimerRef.current) window.clearTimeout(equipAnimTimerRef.current);
-    };
-  }, []);
 
   const activeAsset = cardTab === 'x' ? licenseAsset : storyAsset;
   const currentXText = useMemo(() => buildShareText(result, challenge), [result, challenge]);
@@ -668,7 +557,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </button>
           </div>
 
-          <div ref={previewWrapRef} style={{ position: 'relative' }}>
+          <div style={{ position: 'relative' }}>
             <button
               type="button"
               onClick={() => {
@@ -715,26 +604,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
                     <Sparkle size={16} style={{ verticalAlign: 'middle', marginRight: 5 }} aria-hidden="true" />
                     生成中…
                   </span>
-                )}
-
-                {equipAnim && (
-                  <div key={equipAnim.key} className="equip-anim-overlay" aria-live="polite">
-                    <div className="equip-anim-sweep" />
-                    {equipAnim.isFullFrame && (
-                      <div className="equip-spot-ring" style={{ inset: '0px', borderRadius: 10 }} />
-                    )}
-                    <div
-                      className="equip-spot-ring"
-                      style={
-                        cardTab === 'x'
-                          ? { ...LICENSE_STICKER_PCT, borderRadius: 8 }
-                          : { ...STORY_STICKER_PCT, borderRadius: 8 }
-                      }
-                    />
-                    <div className="equip-callout-pill" style={{ top: cardTab === 'x' ? '44%' : '36%' }}>
-                      {equipAnim.label}
-                    </div>
-                  </div>
                 )}
               </div>
               {activeAsset && !rendering && (
@@ -816,141 +685,35 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </section>
       </div>
 
-      {/* 2. SLEEK COLLAPSIBLE DETAILS (Keeps initial page height super crisp & fast to scan!) */}
+      {/* 2. ONE-TAP ENTRY TO UNIFIED LICENSE CUSTOMIZER STUDIO + COLLAPSIBLE ANALYSIS */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {/* Accordion A: Customize License Card (Name / Photo / Equipped Trading Card) */}
-        <details className="neo-card result-accordion">
-          <summary className="result-accordion-summary">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-              <SlidersHorizontal size={18} color="var(--pink-btn)" aria-hidden="true" />
-              <span>免許証をカスタム（名前・写真・トレカ装着）</span>
+        <section className="neo-card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 900, fontSize: 14.5 }}>
+              <Palette size={18} color="var(--pink-btn)" aria-hidden="true" />
+              <span>免許証をカスタムする</span>
+            </div>
+            <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--ink-muted)' }}>
+              枠テーマ・推しトレカ・名前/顔写真
             </span>
-            <CaretDown size={17} className="accordion-caret" aria-hidden="true" />
-          </summary>
-
-          <div className="result-accordion-body">
-            <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <label htmlFor="result-name-input" style={{ fontSize: 12.5, fontWeight: 900 }}>
-                カードに載せるニックネーム（すぐ反映）
-              </label>
-              <div style={{ display: 'flex', gap: 7 }}>
-                <input
-                  id="result-name-input"
-                  type="text"
-                  className="neo-input"
-                  maxLength={14}
-                  placeholder="例：みゆ、渋谷のドパガキ"
-                  value={editName}
-                  onChange={(e) => handleNameInput(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-white neo-btn-sm"
-                  style={{ width: 'auto', padding: '8px 11px', flexShrink: 0 }}
-                  onClick={handleRandomName}
-                >
-                  <DiceFive size={17} aria-hidden="true" />
-                  <span style={{ fontSize: 11.5 }}>おまかせ</span>
-                </button>
-              </div>
-              <div className="avatar-upload-bar">
-                <input
-                  ref={avatarFileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleAvatarFileChange}
-                  style={{ display: 'none' }}
-                />
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-white neo-btn-sm"
-                  style={{ width: 'auto', flex: 1, minHeight: 38, padding: '6px 12px', fontSize: 12 }}
-                  onClick={() => {
-                    playTap();
-                    avatarFileInputRef.current?.click();
-                  }}
-                >
-                  <Camera size={16} color="var(--pink-btn)" aria-hidden="true" />
-                  <span>{customAvatarUrl ? 'アイコン写真を変更する' : '自分のアイコン写真を使う'}</span>
-                </button>
-                {customAvatarUrl && (
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ minHeight: 38, padding: '6px 10px', fontSize: 11.5, flexShrink: 0 }}
-                    onClick={() => {
-                      playTap();
-                      onCustomAvatarChange(null);
-                      onToast('タイプ専用キャラ絵に戻しました');
-                    }}
-                  >
-                    <Trash size={14} aria-hidden="true" />
-                    <span>戻す</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="soft-panel" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                <span style={{ fontSize: 12.5, fontWeight: 900, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <Star size={15} color="#D97706" aria-hidden="true" />
-                  <span>トレカで免許証をデコる</span>
-                </span>
-                <span style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--green-text)' }}>
-                  {equippedCard ? `装着中：${equippedCard.emoji} [${equippedCard.rarity}] ${equippedCard.item.name}` : '未装着'}
-                </span>
-              </div>
-
-              {ownedCards.length > 0 ? (
-                <div className="equip-shelf" role="listbox" aria-label="免許証に装着するトレカを選ぶ">
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={!equippedCard}
-                    className={`equip-slot-card ${!equippedCard ? 'active' : ''}`}
-                    onClick={() => handleSelectEquip(null)}
-                  >
-                    <div className="equip-slot-inner">
-                      <span style={{ fontSize: 20 }} aria-hidden="true">🪪</span>
-                      <div style={{ fontSize: 11, fontWeight: 900 }}>シンプル</div>
-                    </div>
-                  </button>
-                  {ownedCards.map((c) => {
-                    const active = equippedCard?.id === c.id;
-                    const meta = RARITY_META[c.rarity];
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        className={`equip-slot-card ${active ? 'active' : ''}`}
-                        style={{ background: meta.frameBg }}
-                        onClick={() => handleSelectEquip(c)}
-                      >
-                        <div className="equip-slot-inner">
-                          <span className="mono-font" style={{ background: meta.badgeBg, color: meta.badgeText, fontSize: 9.5, fontWeight: 900, padding: '1px 5px', borderRadius: 4 }}>
-                            {c.rarity}
-                          </span>
-                          <span style={{ fontSize: 20 }} aria-hidden="true">{c.emoji}</span>
-                          <div style={{ fontSize: 10.5, fontWeight: 900, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {c.item.name}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <button type="button" className="neo-btn neo-btn-yellow neo-btn-sm" onClick={onOpenGacha}>
-                  <Gift size={16} aria-hidden="true" />
-                  <span>無料ガチャで免許デコ用トレカを引く</span>
-                </button>
-              )}
-            </div>
           </div>
-        </details>
+          <div className="customizer-status-chips" style={{ justifyContent: 'flex-start' }}>
+            <span className="customizer-chip">🎨 {equippedTheme.name}</span>
+            <span className="customizer-chip">
+              🎴 {equippedCard ? `[${equippedCard.rarity}] ${equippedCard.item.name}` : 'トレカ未装着'}
+            </span>
+            <span className="customizer-chip">🪪 {result.nickname}</span>
+          </div>
+          <button
+            type="button"
+            className="neo-btn neo-btn-white neo-btn-sm"
+            onClick={onOpenCustomizer}
+          >
+            <Palette size={16} color="var(--pink-btn)" aria-hidden="true" />
+            <span>免許証カスタムスタジオを開く</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </section>
 
         {/* Accordion B: 5-Axis Radar + Full Type Bio & Compatibility */}
         <details className="neo-card result-accordion">
