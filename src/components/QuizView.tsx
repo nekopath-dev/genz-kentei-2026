@@ -21,6 +21,7 @@ import {
 } from '@phosphor-icons/react';
 import { AXES } from '../data/rankings';
 import { getTodayDateKey, QuizQuestion } from '../data/questions';
+import { BEHAVIOR_QUESTIONS, BehaviorAnswer } from '../data/behaviorQuestions';
 import { AnswerRecord } from '../utils/scoring';
 import { playCorrect, playTap, playTick, playWrong } from '../utils/sound';
 
@@ -32,7 +33,7 @@ interface QuizViewProps {
   relaxedMode: boolean;
   bestSurvivalStreak?: number;
   onProgressChange?: (inProgress: boolean) => void;
-  onFinish: (records: AnswerRecord[], retiredEarly?: boolean) => void;
+  onFinish: (records: AnswerRecord[], retiredEarly?: boolean, behaviorAnswers?: BehaviorAnswer[]) => void;
 }
 
 interface ShuffledOption {
@@ -68,6 +69,8 @@ export const QuizView: React.FC<QuizViewProps> = ({
   const [lives, setLives] = useState(SURVIVAL_MAX_LIVES);
   const [heartShakeKey, setHeartShakeKey] = useState(0);
   const [retireModalOpen, setRetireModalOpen] = useState(false);
+  const [behaviorStep, setBehaviorStep] = useState<number | null>(null);
+  const [behaviorAnswers, setBehaviorAnswers] = useState<BehaviorAnswer[]>([]);
 
   const isSurvival = mode === 'survival';
 
@@ -230,8 +233,14 @@ export const QuizView: React.FC<QuizViewProps> = ({
     playTap();
     if (survivalEnded || currentIdx + 1 >= questions.length) {
       if (finishedRef.current) return;
+      // ガチ10問 (standard) の最後に、1タップ×3問（約4秒）の「行動チェック」を挟んでタイプ診断の納得感を大幅UP!
+      if (mode === 'standard' && behaviorStep === null) {
+        setBehaviorStep(0);
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
       finishedRef.current = true;
-      onFinish(records);
+      onFinish(records, false, behaviorAnswers);
       return;
     }
     setSelectedOrigIdx(null);
@@ -246,7 +255,35 @@ export const QuizView: React.FC<QuizViewProps> = ({
       document.activeElement.blur();
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [answered, survivalEnded, currentIdx, questions.length, onFinish, records]);
+  }, [answered, survivalEnded, currentIdx, questions.length, mode, behaviorStep, onFinish, records, behaviorAnswers]);
+
+  const handleBehaviorPick = useCallback(
+    (opt: { axisBoost?: import('../data/rankings').AxisKey; vibe: 'dopa' | 'active' | 'chill' }) => {
+      if (behaviorStep === null || finishedRef.current) return;
+      playTap();
+      const bq = BEHAVIOR_QUESTIONS[behaviorStep];
+      const nextAnswers: BehaviorAnswer[] = [
+        ...behaviorAnswers,
+        { questionId: bq.id, axisBoost: opt.axisBoost, vibe: opt.vibe },
+      ];
+      setBehaviorAnswers(nextAnswers);
+      if (behaviorStep + 1 >= BEHAVIOR_QUESTIONS.length) {
+        finishedRef.current = true;
+        onFinish(records, false, nextAnswers);
+      } else {
+        setBehaviorStep(behaviorStep + 1);
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      }
+    },
+    [behaviorStep, behaviorAnswers, records, onFinish]
+  );
+
+  const handleSkipBehavior = useCallback(() => {
+    if (finishedRef.current) return;
+    playTap();
+    finishedRef.current = true;
+    onFinish(records, false, behaviorAnswers);
+  }, [records, behaviorAnswers, onFinish]);
 
   const requestRetireSurvival = useCallback(() => {
     if (!isSurvival || records.length === 0 || finishedRef.current) return;
@@ -299,6 +336,73 @@ export const QuizView: React.FC<QuizViewProps> = ({
   }, [answered, currentIdx, handleNext, handleSelect, hasSpeedLimit, shuffledMap, speedStarted]);
 
   if (!q) return null;
+
+  // Quick 3-tap Behavior Check right after Q10 in standard mode (zero right/wrong penalty!)
+  if (behaviorStep !== null) {
+    const bq = BEHAVIOR_QUESTIONS[behaviorStep];
+    return (
+      <div className="pop-in quiz-layout">
+        <section className="neo-card behavior-step-card" style={{ padding: '22px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+            <span className="sticker-tag" style={{ background: '#121A18', color: '#4ADEAA' }}>
+              ✨ タイプ精密判定（あと{BEHAVIOR_QUESTIONS.length - behaviorStep}タップ）
+            </span>
+            <span className="mono-font" style={{ fontSize: 12, fontWeight: 900, color: 'var(--ink-muted)' }}>
+              {behaviorStep + 1} / {BEHAVIOR_QUESTIONS.length}
+            </span>
+          </div>
+          <div className="bar-track" style={{ height: 8 }}>
+            <div
+              className="bar-fill"
+              style={{
+                width: `${((behaviorStep + 1) / BEHAVIOR_QUESTIONS.length) * 100}%`,
+                background: 'linear-gradient(90deg, #4ADEAA 0%, #D61F6E 100%)',
+              }}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--pink-text)', marginBottom: 4 }}>
+              正解・不正解なし！ふだんのあなたに近いものを1タップ
+            </div>
+            <h1 style={{ margin: 0, fontSize: 19, lineHeight: 1.45, fontWeight: 900 }}>
+              {bq.prompt}
+            </h1>
+          </div>
+          <div className="quiz-options-grid">
+            {bq.options.map((opt, idx) => (
+              <button
+                key={`${bq.id}-${idx}`}
+                type="button"
+                className="option-btn"
+                onClick={() => handleBehaviorPick(opt)}
+              >
+                <span className="option-key">{idx + 1}</span>
+                <span style={{ flex: 1 }}>{opt.label}</span>
+              </button>
+            ))}
+          </div>
+          <div style={{ textAlign: 'center', marginTop: 2 }}>
+            <button
+              type="button"
+              onClick={handleSkipBehavior}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: '6px 10px',
+                cursor: 'pointer',
+                fontSize: 12,
+                fontWeight: 800,
+                color: 'var(--ink-muted)',
+                textDecoration: 'underline',
+              }}
+            >
+              スキップしてすぐ結果を見る →
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   const currentOptions = shuffledMap[currentIdx];
   const progressPct = ((currentIdx + (answered ? 1 : 0)) / questions.length) * 100;

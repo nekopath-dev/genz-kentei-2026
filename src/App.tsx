@@ -23,6 +23,7 @@ import {
   QUIZ_QUESTIONS,
   QuizQuestion,
 } from './data/questions';
+import { BehaviorAnswer } from './data/behaviorQuestions';
 import { findCardIdByTrendName, TREND_CARDS } from './data/cards';
 import {
   AnswerRecord,
@@ -351,11 +352,11 @@ export const App: React.FC = () => {
   );
 
   const handleFinishQuiz = useCallback(
-    (records: AnswerRecord[], retiredEarly = false) => {
+    (records: AnswerRecord[], retiredEarly = false, behaviorAnswers: BehaviorAnswer[] = []) => {
       const diagnosed =
         quizMode === 'survival'
           ? evaluateSurvival(records, collection.bestSurvivalStreak ?? 0, nickname, retiredEarly)
-          : evaluateQuiz(records, quizMode, nickname);
+          : evaluateQuiz(records, quizMode, nickname, behaviorAnswers);
       // Record ALL played questions across every mode (standard / hard / daily / survival) so questions don't repeat!
       recordQuestionHistory(records.map((r) => r.question.id));
 

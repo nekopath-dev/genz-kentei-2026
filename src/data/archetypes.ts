@@ -45,6 +45,7 @@ export interface ResolveArchetypeContext {
   survivalStreak?: number;
   retiredEarly?: boolean;
   maxSpeedRemaining?: number;
+  behaviorVibe?: 'dopa' | 'active' | 'chill';
 }
 
 /**
@@ -272,33 +273,33 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
   {
     id: 'zen-observer',
     code: 'ZENZ',
-    name: '静観するデジタル賢者',
-    tagline: 'トレンドの嵐を遠くから温かい目で見守る仙人',
+    name: 'マイペース観測員',
+    tagline: '流行の波をカフェラテ片手に眺める余裕のスタンス',
     group: 'balanced',
     primaryColor: '#475569',
     accentColor: '#00D4FF',
     motif: 'clock-zen',
-    bio: '必要最低限のニュースは知ってるけど、TikTokの倍速文化には染まっていない知的マイペース派。図鑑を1回読むだけで一気に追いつける！',
-    licenseCondition: '1日1回は2026トレンド図鑑を眺めて若者言葉を1つ覚えること',
+    bio: 'バズワードに振り回されず、自分の好きなカルチャーだけを深掘りするマイペース派。SNS疲れとは無縁の頼もしい安定感です。',
+    licenseCondition: '気になった2026年ワードを1つだけ図鑑でチェックしてみること',
     bestPartnerCode: 'HLTH',
-    bestPartnerName: '伝説の健康脳（化石級）',
+    bestPartnerName: '愛され健康脳（のんびり派）',
     frenemyName: '爆音で流れるショート動画の自動再生',
   },
 
-  // ===== 16. 低純度特殊タイプ（〜29%） =====
+  // ===== 16. 伸びしろ・健康脳タイプ（〜29%） =====
   {
     id: 'healthy-fossil',
     code: 'HLTH',
-    name: '伝説の健康脳（化石級）',
-    tagline: 'ショート動画に脳を焼かれていない奇跡の天然記念物',
+    name: '愛され健康脳（のんびり派）',
+    tagline: 'スマホよりリアルを満喫する平和な才能の持ち主',
     group: 'retro',
-    primaryColor: '#6D28D9',
+    primaryColor: '#15803D',
     accentColor: '#C8FF2E',
     motif: 'dino-book',
     bio: '2時間映画を倍速なしで最後まで観られる、2026年において最も希少な健康脳の持ち主！SNSの荒波から一番遠い聖域で健やかに生きています。',
-    licenseCondition: '倍速視聴は厳禁／まずはミスドの『もっちゅりん』を食べてみること',
+    licenseCondition: '倍速視聴は厳禁／まずは気になる2026年ワードを1つだけ覚えること',
     bestPartnerCode: 'ZENZ',
-    bestPartnerName: '静観するデジタル賢者',
+    bestPartnerName: 'マイペース観測員',
     frenemyName: '倍速視聴＆画面分割を愛するドパガキ',
   },
 
@@ -351,7 +352,7 @@ export const GENZ_ARCHETYPES: GenZArchetype[] = [
     bio: '裏・激ムズ検定の魔境へ果敢に飛び込み見事に洗礼を受けた清らかな魂。知らない言葉が多いほど実は人生が健全な証拠です！',
     licenseCondition: '裏検定で受けたダメージは王道10問と甘いスイーツで癒やすこと',
     bestPartnerCode: 'HLTH',
-    bestPartnerName: '伝説の健康脳（化石級）',
+    bestPartnerName: '愛され健康脳（のんびり派）',
     frenemyName: '「え、これ知らないの？」と煽ってくる界隈民',
     isLimited: true,
     limitedBadge: '【裏】限定',
@@ -481,15 +482,23 @@ export function resolveArchetype(
     return GENZ_ARCHETYPES.find((a) => a.id === 'speed-sonic')!;
   }
 
-  // 5. 基本16タイプ（純度帯 × 5界隈）
+  // 5. 基本16タイプ（純度帯 × 行動スタイル × 得意界隈）
   if (scoreCount === 0 || purity < 30) {
+    if (ctx?.behaviorVibe === 'dopa') {
+      return GENZ_ARCHETYPES.find((a) => a.id === 'gap-border')!;
+    }
     return GENZ_ARCHETYPES.find((a) => a.id === 'healthy-fossil')!;
   }
   if (purity >= 95) {
     return GENZ_ARCHETYPES.find((a) => a.id === 'algo-god')!;
   }
 
-  if (purity >= 72) {
+  // 行動質問で「のんびり派(chill)」優位ならマイペース系へ寄せて「当たってる感」を強化
+  if (ctx?.behaviorVibe === 'chill' && purity >= 30 && purity < 68) {
+    return GENZ_ARCHETYPES.find((a) => a.id === (purity >= 50 ? 'scroll-walker' : 'zen-observer'))!;
+  }
+
+  if (purity >= 72 || (purity >= 62 && ctx?.behaviorVibe === 'dopa')) {
     const map: Record<AxisKey, string> = {
       slang: 'slang-pro',
       tiktok: 'tiktok-king',

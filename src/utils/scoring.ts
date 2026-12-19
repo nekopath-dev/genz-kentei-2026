@@ -1,5 +1,6 @@
 import { AXES, AxisKey } from '../data/rankings';
 import { QuizQuestion } from '../data/questions';
+import { BehaviorAnswer } from '../data/behaviorQuestions';
 import { GenZArchetype, resolveArchetype } from '../data/archetypes';
 import { PlayMode } from './storage';
 import { getSiteBaseUrl } from './siteUrl';
@@ -159,21 +160,21 @@ export function getRankProfile(purity: number, mode: PlayMode) {
   }
   if (purity >= 32) {
     return {
-      grade: `${prefix}3級ボーダー`,
+      grade: `${prefix}愛されマイペース級`,
       gradeColor: '#FDE68A',
       gradeTextColor: '#121A18',
-      gradeEmoji: '🔰',
+      gradeEmoji: '🌱',
       licenseTier: 'green' as LicenseTier,
       licenseTierLabel: '初回グリーン免許',
     };
   }
   return {
-    grade: `${prefix}健康脳（化石級）`,
-    gradeColor: '#7C3AED',
+    grade: `${prefix}伸びしろ健康脳`,
+    gradeColor: '#15803D',
     gradeTextColor: '#FFFFFF',
-    gradeEmoji: '🦕',
+    gradeEmoji: '🌿',
     licenseTier: 'fossil' as LicenseTier,
-    licenseTierLabel: '免許返納・健康脳',
+    licenseTierLabel: 'のんびり健康免許',
   };
 }
 
@@ -223,18 +224,18 @@ export function getSurvivalRankProfile(clearedCount: number) {
       grade: '3級チャレンジャー',
       gradeColor: '#FDE68A',
       gradeTextColor: '#121A18',
-      gradeEmoji: '🔰',
+      gradeEmoji: '🌱',
       licenseTier: 'green' as LicenseTier,
       licenseTierLabel: '初回グリーン免許',
     };
   }
   return {
-    grade: '即撃沈・健康脳',
-    gradeColor: '#7C3AED',
+    grade: '電光石火チャレンジャー',
+    gradeColor: '#15803D',
     gradeTextColor: '#FFFFFF',
-    gradeEmoji: '🦕',
+    gradeEmoji: '🌿',
     licenseTier: 'fossil' as LicenseTier,
-    licenseTierLabel: '免許返納・健康脳',
+    licenseTierLabel: 'のんびり健康免許',
   };
 }
 
@@ -277,7 +278,8 @@ function pickKaiwai(purity: number, scoreCount: number, topAxis: AxisKey) {
 export function evaluateQuiz(
   records: AnswerRecord[],
   mode: 'standard' | 'hard' | 'daily' | 'news',
-  nickname: string
+  nickname: string,
+  behaviorAnswers: BehaviorAnswer[] = []
 ): DiagnosisResult {
   const totalCount = records.length;
   const scoreCount = records.filter((r) => r.isCorrect).length;
@@ -351,12 +353,42 @@ export function evaluateQuiz(
   }
 
   const profile = getRankProfile(purity, mode);
-  const topAxis = pickTopAxis(axisScores, axisGapSum, patternSeed);
+
+  // 行動質問3問の回答から「行動スタイル(dopa/active/chill)」＆「好み界隈」を集計し、タイプ診断に反映！
+  let behaviorVibe: 'dopa' | 'active' | 'chill' | undefined;
+  const behaviorAxisScores: Record<AxisKey, number> = {
+    slang: 0,
+    tiktok: 0,
+    oshi: 0,
+    lifestyle: 0,
+    subculture: 0,
+  };
+  if (behaviorAnswers.length > 0) {
+    const vibeCount = { dopa: 0, active: 0, chill: 0 };
+    behaviorAnswers.forEach((b) => {
+      vibeCount[b.vibe] += 1;
+      if (b.axisBoost) behaviorAxisScores[b.axisBoost] += 42;
+    });
+    if (vibeCount.chill >= 2) behaviorVibe = 'chill';
+    else if (vibeCount.dopa >= 2) behaviorVibe = 'dopa';
+    else behaviorVibe = 'active';
+  }
+
+  const combinedAxisForType = {} as Record<AxisKey, number | null>;
+  for (const ax of AXES) {
+    const quizScore = axisScores[ax.key];
+    const bScore = behaviorAxisScores[ax.key];
+    combinedAxisForType[ax.key] =
+      quizScore === null && bScore === 0 ? null : (quizScore ?? 40) + bScore;
+  }
+
+  const topAxis = pickTopAxis(combinedAxisForType, axisGapSum, patternSeed);
   const kaiwai = pickKaiwai(purity, scoreCount, topAxis);
   const archetype = resolveArchetype(purity, scoreCount, topAxis, patternSeed, {
     mode,
     totalCount,
     maxSpeedRemaining,
+    behaviorVibe,
   });
   const avgGapCleared = scoreCount > 0 ? Number((clearedGapSum / scoreCount).toFixed(1)) : 0;
 

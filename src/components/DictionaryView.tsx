@@ -24,6 +24,8 @@ import { CollectionState, PlayMode, ResultHistoryEntry } from '../utils/storage'
 import { playTap } from '../utils/sound';
 import { Modal } from './Modal';
 import { CompleteCelebrationModal } from './CompleteCelebrationModal';
+import { ArchetypeAvatar } from './ArchetypeAvatar';
+import { TrendCardArt } from './TrendCardArt';
 
 export type DictTab = 'binder' | 'types' | 'history' | 'words' | 'gap' | 'top30';
 
@@ -259,11 +261,16 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
                     {found ? (
                       <>
-                        <div style={{ fontSize: 15.5, fontWeight: 900, lineHeight: 1.3, marginTop: 2 }}>
-                          {a.name}
-                        </div>
-                        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--pink-text)', lineHeight: 1.4 }}>
-                          {a.tagline}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginTop: 2 }}>
+                          <ArchetypeAvatar archetype={a} size={62} />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.3 }}>
+                              {a.name}
+                            </div>
+                            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--pink-text)', lineHeight: 1.4, marginTop: 2 }}>
+                              {a.tagline}
+                            </div>
+                          </div>
                         </div>
                         <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
                           {a.bio}
@@ -333,11 +340,16 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
 
                     {found ? (
                       <>
-                        <div style={{ fontSize: 15, fontWeight: 900, lineHeight: 1.3 }}>
-                          {a.name}
-                        </div>
-                        <div style={{ fontSize: 12, fontWeight: 800, color: 'var(--pink-text)', lineHeight: 1.4 }}>
-                          {a.tagline}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 11, marginTop: 2 }}>
+                          <ArchetypeAvatar archetype={a} size={60} />
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 14.5, fontWeight: 900, lineHeight: 1.3 }}>
+                              {a.name}
+                            </div>
+                            <div style={{ fontSize: 11.5, fontWeight: 800, color: 'var(--pink-text)', lineHeight: 1.4, marginTop: 2 }}>
+                              {a.tagline}
+                            </div>
+                          </div>
                         </div>
                         <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', lineHeight: 1.5 }}>
                           {a.bio}
@@ -635,13 +647,11 @@ export const DictionaryView: React.FC<DictionaryViewProps> = ({
                     <div
                       className="tcg-art-box"
                       style={{
-                        background: owned
-                          ? `linear-gradient(135deg, ${card.accentHex}22, ${card.accentHex}50)`
-                          : 'transparent',
+                        background: owned ? 'transparent' : 'transparent',
                       }}
                     >
                       {owned ? (
-                        <span style={{ fontSize: 32 }} aria-hidden="true">{card.emoji}</span>
+                        <TrendCardArt card={card} size={62} />
                       ) : (
                         <Lock size={24} color="#888" aria-hidden="true" />
                       )}

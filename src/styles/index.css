@@ -3290,6 +3290,65 @@ html[data-theme='dark'] .equipped-banner {
   padding: 20px 18px;
 }
 
+/* Result Hero Character + Title Row */
+.result-hero-char-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 6px 4px 2px;
+}
+
+@media (max-width: 460px) {
+  .result-hero-char-row {
+    flex-direction: column;
+    text-align: center;
+    gap: 10px;
+  }
+}
+
+/* Collapsible Result Accordions (Compresses 3,800px bloat down to crisp first-screen flow!) */
+.result-accordion {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.result-accordion-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+  user-select: none;
+}
+
+.result-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion-caret {
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.result-accordion[open] .accordion-caret {
+  transform: rotate(180deg);
+}
+
+.result-accordion-body {
+  padding: 0 15px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1.5px dashed rgba(128, 128, 128, 0.25);
+  padding-top: 13px;
+}
+
 /* Details Accordion */
 .log-details summary {
   list-style: none;
