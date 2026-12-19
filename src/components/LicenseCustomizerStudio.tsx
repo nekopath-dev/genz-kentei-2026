@@ -33,6 +33,7 @@ import {
 } from '../data/licenseThemes';
 import { compressAvatarFile } from '../utils/avatarHelper';
 import {
+  buildChallengeUrl,
   buildShareText,
   buildStoryCaption,
   ChallengeData,
@@ -41,6 +42,7 @@ import {
   RANDOM_NICKNAMES,
 } from '../utils/scoring';
 import { copyTextSafely } from '../utils/clipboard';
+import { buildLineShareUrl, buildNativeSharePlan } from '../utils/shareFlow';
 import {
   LICENSE_STICKER_PCT,
   renderLicenseCardAsset,
@@ -378,21 +380,47 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
       aspect === 'x'
         ? buildShareText(previewResult, challenge)
         : buildStoryCaption(previewResult);
+    const challengeUrl = buildChallengeUrl(previewResult);
+    const canShareFiles =
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.canShare?.({ files: [activeAsset.file] }));
+    const plan = buildNativeSharePlan({
+      kind: aspect,
+      file: activeAsset.file,
+      fullText: text,
+      challengeUrl,
+      canShareFiles,
+    });
     trackEvent('customizer_share_native', {
       share_archetype: previewResult.archetype.code,
       share_aspect: aspect,
     });
     if (typeof navigator !== 'undefined' && navigator.share) {
+      // Safari等でユーザー操作直後の共有シート起動を維持するため、コピー完了を待たずに share を呼ぶ
+      const copyPromise = copyTextSafely(plan.clipboardText).catch(() => false);
       try {
-        const payload: ShareData =
-          navigator.canShare?.({ files: [activeAsset.file] })
-            ? { title: 'Z世代検定 2026', text, files: [activeAsset.file] }
-            : { title: 'Z世代検定 2026', text };
-        await navigator.share(payload);
+        await navigator.share(plan.payload);
+        const copied = await copyPromise;
+        if (copied) {
+          onToast(plan.copiedToast);
+        }
         return;
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
       }
+      const a = document.createElement('a');
+      a.href = activeAsset.objectUrl;
+      a.download = activeAsset.file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      const copied = (await copyPromise) || (await copyTextSafely(plan.clipboardText));
+      onToast(
+        copied
+          ? plan.fallbackCopiedToast
+          : '画像を保存しました！お好みのSNSにそのまま貼れます'
+      );
+      return;
     }
     const a = document.createElement('a');
     a.href = activeAsset.objectUrl;
@@ -400,10 +428,10 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     document.body.appendChild(a);
     a.click();
     a.remove();
-    const copied = await copyTextSafely(text);
+    const copied = await copyTextSafely(plan.clipboardText);
     onToast(
       copied
-        ? '画像を保存＋文面をコピーしました！インスタ・Threads・LINE等に貼れます'
+        ? plan.fallbackCopiedToast
         : '画像を保存しました！お好みのSNSにそのまま貼れます'
     );
   };
@@ -412,11 +440,8 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     playTap();
     trackEvent('customizer_share_line', { share_archetype: previewResult.archetype.code });
     const text = buildShareText(previewResult, challenge);
-    window.open(
-      `https://line.me/R/share?text=${encodeURIComponent(text)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    const lineUrl = buildLineShareUrl(text, buildChallengeUrl(previewResult));
+    window.open(lineUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopyCaption = async () => {
@@ -632,9 +657,34 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     onClick={handleShareOtherSns}
                   >
                     <Export size={15} aria-hidden="true" />
-                    <span>{canNativeFileShare ? '画像つきシェア' : '保存＋文面コピー'}</span>
+                    <span>
+                      {canNativeFileShare
+                        ? aspect === 'story'
+                          ? 'ストーリーへシェア'
+                          : '画像つきシェア'
+                        : aspect === 'story'
+                          ? '保存＋URLコピー'
+                          : '保存＋文面コピー'}
+                    </span>
                   </button>
                 </div>
+                {aspect === 'story' && (
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 800,
+                      color: 'var(--ink)',
+                      background: 'var(--surface-soft)',
+                      border: '1.5px solid rgba(128,128,128,0.22)',
+                      borderRadius: 10,
+                      padding: '6px 9px',
+                      textAlign: 'center',
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    共有先で Instagram →「ストーリーズ」を選択。URLはコピーされるのでリンクスタンプに貼れます
+                  </div>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
                   <button
                     type="button"
@@ -652,7 +702,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                     onClick={handleShareLine}
                   >
                     <ChatCircleDots size={14} color="#06C755" aria-hidden="true" />
-                    <span>LINE（文面）</span>
+                    <span>LINEで送る</span>
                   </button>
                   <button
                     type="button"
@@ -665,9 +715,13 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                   </button>
                 </div>
                 <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.4 }}>
-                  {canNativeFileShare
-                    ? '※カスタム画像ごとLINE・𝕏・インスタへ送るには「画像つきシェア」を使ってください'
-                    : '※𝕏・LINEボタンは文面＋URLのみ送信します。カスタム画像は「PNGを保存」して添付してください'}
+                  {aspect === 'story'
+                    ? canNativeFileShare
+                      ? '※共有シートには画像のみ渡し、挑戦状URLを自動コピーします'
+                      : '※「保存＋URLコピー」で画像保存とURLコピーを同時に行えます'
+                    : canNativeFileShare
+                      ? '※画像つきシェアは文面も自動コピー。LINE・𝕏は文面＋URLを送ります'
+                      : '※LINE・𝕏は文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
                 </div>
               </div>
             )}
@@ -1104,9 +1158,34 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 onClick={handleShareOtherSns}
               >
                 <Export size={15} aria-hidden="true" />
-                <span>{canNativeFileShare ? '画像つきシェア' : '保存＋文面コピー'}</span>
+                <span>
+                  {canNativeFileShare
+                    ? aspect === 'story'
+                      ? 'ストーリーへシェア'
+                      : '画像つきシェア'
+                    : aspect === 'story'
+                      ? '保存＋URLコピー'
+                      : '保存＋文面コピー'}
+                </span>
               </button>
             </div>
+            {aspect === 'story' && (
+              <div
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  color: 'var(--ink)',
+                  background: 'var(--surface-soft)',
+                  border: '1.5px solid rgba(128,128,128,0.22)',
+                  borderRadius: 10,
+                  padding: '6px 9px',
+                  textAlign: 'center',
+                  lineHeight: 1.45,
+                }}
+              >
+                共有先で Instagram →「ストーリーズ」を選択。URLはコピーされるのでリンクスタンプに貼れます
+              </div>
+            )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
               <button
                 type="button"
@@ -1124,7 +1203,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 onClick={handleShareLine}
               >
                 <ChatCircleDots size={14} color="#06C755" aria-hidden="true" />
-                <span>LINE（文面）</span>
+                <span>LINEで送る</span>
               </button>
               <button
                 type="button"
@@ -1137,9 +1216,13 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
               </button>
             </div>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.4 }}>
-              {canNativeFileShare
-                ? '※カスタム画像ごとLINE・𝕏・インスタへ送るには「画像つきシェア」を使ってください'
-                : '※𝕏・LINEボタンは文面＋URLのみ送信します。カスタム画像は「PNGを保存」して添付してください'}
+              {aspect === 'story'
+                ? canNativeFileShare
+                  ? '※共有シートには画像のみ渡し、挑戦状URLを自動コピーします'
+                  : '※「保存＋URLコピー」で画像保存とURLコピーを同時に行えます'
+                : canNativeFileShare
+                  ? '※画像つきシェアは文面も自動コピー。LINE・𝕏は文面＋URLを送ります'
+                  : '※LINE・𝕏は文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
             </div>
           </div>
         )}

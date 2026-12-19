@@ -53,6 +53,7 @@ import {
   RenderedCardAsset,
 } from '../utils/shareCard';
 import { copyTextSafely } from '../utils/clipboard';
+import { buildLineShareUrl, buildNativeSharePlan } from '../utils/shareFlow';
 import { playFanfare, playRetroReveal, playTap } from '../utils/sound';
 import { trackEvent } from '../utils/analytics';
 import { RadarChart } from './RadarChart';
@@ -326,6 +327,17 @@ export const ResultView: React.FC<ResultViewProps> = ({
     playTap();
     if (!activeAsset) return;
     const shareText = cardTab === 'story' ? currentStoryCaption : currentXText;
+    const challengeUrl = buildChallengeUrl(result);
+    const canShareFiles =
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.canShare?.({ files: [activeAsset.file] }));
+    const plan = buildNativeSharePlan({
+      kind: cardTab,
+      file: activeAsset.file,
+      fullText: shareText,
+      challengeUrl,
+      canShareFiles,
+    });
     trackEvent(
       cardTab === 'vs'
         ? 'share_native_vs'
@@ -339,28 +351,44 @@ export const ResultView: React.FC<ResultViewProps> = ({
       }
     );
     if (typeof navigator !== 'undefined' && navigator.share) {
+      // Safari等でユーザー操作直後の共有シート起動を維持するため、コピー完了を待たずに share を呼ぶ
+      const copyPromise = copyTextSafely(plan.clipboardText).catch(() => false);
       try {
-        const payload: ShareData =
-          navigator.canShare?.({ files: [activeAsset.file] })
-            ? { title: 'Z世代検定 2026', text: shareText, files: [activeAsset.file] }
-            : { title: 'Z世代検定 2026', text: shareText };
-        await navigator.share(payload);
+        await navigator.share(plan.payload);
+        const copied = await copyPromise;
+        if (copied) {
+          onToast(plan.copiedToast);
+        }
         return;
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
       }
+      // Web Share 失敗時フォールバック：PNG保存＋コピー（すでにコピー済みなら再利用）
+      const a = document.createElement('a');
+      a.href = activeAsset.objectUrl;
+      a.download = activeAsset.file.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      const copied = (await copyPromise) || (await copyTextSafely(plan.clipboardText));
+      onToast(
+        copied
+          ? plan.fallbackCopiedToast
+          : '画像を保存しました！お好みのSNSにそのまま貼れます'
+      );
+      return;
     }
-    // PCなど Web Share API 非対応環境：PNG保存＋文面＆URLコピーを一発実行！
+    // PCなど Web Share API 非対応環境：PNG保存＋コピーを一発実行
     const a = document.createElement('a');
     a.href = activeAsset.objectUrl;
     a.download = activeAsset.file.name;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    const copied = await copyTextSafely(shareText);
+    const copied = await copyTextSafely(plan.clipboardText);
     onToast(
       copied
-        ? '画像を保存＋文面をコピーしました！お好みのSNSにそのまま貼れます'
+        ? plan.fallbackCopiedToast
         : '画像を保存しました！お好みのSNSにそのまま貼れます'
     );
   };
@@ -384,11 +412,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
       share_mode: result.mode,
       share_archetype: result.archetype.code,
     });
-    window.open(
-      `https://line.me/R/share?text=${encodeURIComponent(currentXText)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    const lineUrl = buildLineShareUrl(currentXText, buildChallengeUrl(result));
+    window.open(lineUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopyChallengeUrl = async () => {
@@ -949,17 +974,22 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </button>
           </div>
 
-          {/* SINGLE UNMISTAKABLE HERO SHARE BUTTON + CLEAR IMAGE-VS-TEXT DISTINCTION */}
+          {/* SINGLE UNMISTAKABLE HERO SHARE BUTTON + DEDICATED LINE / STORY FLOW */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
             {canNativeFileShare ? (
-              <button type="button" className="neo-btn" onClick={handleNativeShareImage}>
-                <Export size={19} aria-hidden="true" />
+              <button
+                type="button"
+                className="neo-btn"
+                style={{ whiteSpace: 'nowrap', fontSize: 'clamp(13px, 3.6vw, 15.5px)' }}
+                onClick={handleNativeShareImage}
+              >
+                <Export size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
                 <span>
                   {cardTab === 'story'
                     ? '9:16画像をストーリーへシェア'
                     : cardTab === 'vs'
                       ? 'VS勝敗カードを画像つきで送る'
-                      : '画像つきでシェア（𝕏・LINE・インスタ等）'}
+                      : '画像つきシェア（𝕏・インスタ等）'}
                 </span>
               </button>
             ) : cardTab === 'story' ? (
@@ -971,6 +1001,35 @@ export const ResultView: React.FC<ResultViewProps> = ({
               <button type="button" className="neo-btn" onClick={handleShareX}>
                 <ShareNetwork size={19} aria-hidden="true" />
                 <span>{cardTab === 'vs' ? '𝕏 で勝敗をシェア（文面＋URL）' : '𝕏 で結果をシェア（文面＋URL）'}</span>
+                <ArrowSquareOut size={15} aria-hidden="true" />
+              </button>
+            )}
+
+            {cardTab === 'story' ? (
+              <div
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 800,
+                  color: 'var(--ink)',
+                  background: 'var(--surface-soft)',
+                  border: '1.5px solid rgba(128,128,128,0.22)',
+                  borderRadius: 10,
+                  padding: '7px 10px',
+                  textAlign: 'center',
+                  lineHeight: 1.45,
+                }}
+              >
+                共有先で Instagram →「ストーリーズ」を選択。URLはコピーされるのでリンクスタンプに貼れます
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="neo-btn neo-btn-line"
+                style={{ whiteSpace: 'nowrap' }}
+                onClick={handleShareLine}
+              >
+                <ChatCircleDots size={19} aria-hidden="true" />
+                <span>LINEで送る</span>
                 <ArrowSquareOut size={15} aria-hidden="true" />
               </button>
             )}
@@ -999,8 +1058,8 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </button>
             </div>
 
-            {/* Utility Row: Clear separation of text-only X/LINE vs Save+Copy */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+            {/* Utility Row: Compact 3-button row (LINE promoted to primary button above) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
               {canNativeFileShare ? (
                 <button type="button" className="share-circle-btn" onClick={handleShareX}>
                   <span className="share-circle-dot" style={{ background: '#121A18', color: '#FFFFFF' }}>
@@ -1021,12 +1080,6 @@ export const ResultView: React.FC<ResultViewProps> = ({
                   <span>保存+コピー</span>
                 </button>
               )}
-              <button type="button" className="share-circle-btn" onClick={handleShareLine}>
-                <span className="share-circle-dot" style={{ background: '#06C755', color: '#FFFFFF' }}>
-                  <ChatCircleDots size={15} aria-hidden="true" />
-                </span>
-                <span>LINE(文面)</span>
-              </button>
               <button type="button" className="share-circle-btn" onClick={handleCopyChallengeUrl}>
                 <span className="share-circle-dot" style={{ background: '#FDE68A', color: '#121A18' }}>
                   <Sword size={15} aria-hidden="true" />
@@ -1042,9 +1095,13 @@ export const ResultView: React.FC<ResultViewProps> = ({
             </div>
 
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textAlign: 'center', lineHeight: 1.45 }}>
-              {canNativeFileShare
-                ? '※𝕏・LINEボタンは文面＋URLのみ送信。カード画像ごと送るには上の「画像つきでシェア」を使ってください'
-                : '※𝕏・LINEボタンは文面＋URLのみ送信します。カード画像を載せるには「PNGを保存」して添付してください'}
+              {cardTab === 'story'
+                ? canNativeFileShare
+                  ? '※共有シートには画像のみ渡し、挑戦状URLを自動コピーします'
+                  : '※「保存+コピー」で画像保存と挑戦状URLコピーを同時に行えます'
+                : canNativeFileShare
+                  ? '※画像つきシェアは文面も自動コピー。LINE・𝕏は文面＋URLを送ります'
+                  : '※LINE・𝕏は文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
             </div>
           </div>
         </section>
