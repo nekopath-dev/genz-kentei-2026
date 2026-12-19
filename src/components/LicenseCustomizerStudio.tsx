@@ -3,12 +3,14 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowsOutSimple,
-  ArrowSquareOut,
   Camera,
+  ChatCircleDots,
   CheckCircle,
   Coins,
+  Copy,
   DiceFive,
   DownloadSimple,
+  Export,
   Gift,
   IdentificationCard,
   Lock,
@@ -33,11 +35,13 @@ import { compressAvatarFile } from '../utils/avatarHelper';
 import {
   buildChallengeUrl,
   buildShareText,
+  buildStoryCaption,
   ChallengeData,
   createProvisionalSampleResult,
   DiagnosisResult,
   RANDOM_NICKNAMES,
 } from '../utils/scoring';
+import { copyTextSafely } from '../utils/clipboard';
 import {
   LICENSE_STICKER_PCT,
   renderLicenseCardAsset,
@@ -318,14 +322,14 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
     a.remove();
     onToast(
       aspect === 'x'
-        ? '𝕏ポスト用免許証（PNG）を保存しました！'
+        ? '免許証カード（PNG）を保存しました！'
         : 'ストーリー用9:16画像（PNG）を保存しました！'
     );
   };
 
   const handleShareX = () => {
     playTap();
-    trackEvent('customizer_share_x', { share_archetype: previewResult.archetype.code });
+    trackEvent('customizer_share_x', { share_archetype: previewResult.archetype.code, share_aspect: aspect });
     const text = buildShareText(previewResult, challenge);
     const url = buildChallengeUrl(previewResult);
     window.open(
@@ -333,6 +337,70 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
       '_blank',
       'noopener,noreferrer'
     );
+  };
+
+  const handleShareOtherSns = async () => {
+    playTap();
+    if (!activeAsset) return;
+    const text =
+      aspect === 'x'
+        ? buildShareText(previewResult, challenge)
+        : buildStoryCaption(previewResult);
+    const url = buildChallengeUrl(previewResult);
+    trackEvent('customizer_share_native', {
+      share_archetype: previewResult.archetype.code,
+      share_aspect: aspect,
+    });
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        const payload: ShareData =
+          navigator.canShare?.({ files: [activeAsset.file] })
+            ? { title: 'Z世代検定 2026', text, url, files: [activeAsset.file] }
+            : { title: 'Z世代検定 2026', text, url };
+        await navigator.share(payload);
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+      }
+    }
+    const a = document.createElement('a');
+    a.href = activeAsset.objectUrl;
+    a.download = activeAsset.file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const copied = await copyTextSafely(`${text}\n${url}`);
+    onToast(
+      copied
+        ? '画像を保存＋文面をコピーしました！インスタ・Threads・LINE等に貼れます'
+        : '画像を保存しました！お好みのSNSにそのまま貼れます'
+    );
+  };
+
+  const handleShareLine = () => {
+    playTap();
+    trackEvent('customizer_share_line', { share_archetype: previewResult.archetype.code });
+    const text = buildShareText(previewResult, challenge);
+    const url = buildChallengeUrl(previewResult);
+    window.open(
+      `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  };
+
+  const handleCopyCaption = async () => {
+    playTap();
+    const text =
+      aspect === 'x'
+        ? buildShareText(previewResult, challenge)
+        : buildStoryCaption(previewResult);
+    const url = buildChallengeUrl(previewResult);
+    const ok = await copyTextSafely(`${text}\n${url}`);
+    if (ok) {
+      trackEvent('customizer_copy_text', { share_aspect: aspect });
+    }
+    onToast(ok ? 'シェア文面＋URLをコピーしました！' : 'コピーできませんでした');
   };
 
   return (
@@ -398,7 +466,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                   setAspect('x');
                 }}
               >
-                𝕏 16:9
+                🪪 16:9
               </button>
               <button
                 type="button"
@@ -514,25 +582,58 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
                 </button>
               </div>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-sm"
-                  disabled={!activeAsset}
-                  onClick={handleDownload}
-                >
-                  <DownloadSimple size={16} aria-hidden="true" />
-                  <span>画像を保存（PNG）</span>
-                </button>
-                <button
-                  type="button"
-                  className="neo-btn neo-btn-dark neo-btn-sm"
-                  onClick={handleShareX}
-                >
-                  <ShareNetwork size={15} aria-hidden="true" />
-                  <span>𝕏 でシェア</span>
-                  <ArrowSquareOut size={13} aria-hidden="true" />
-                </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-sm"
+                    style={{ whiteSpace: 'nowrap' }}
+                    disabled={!activeAsset}
+                    onClick={handleDownload}
+                  >
+                    <DownloadSimple size={16} aria-hidden="true" />
+                    <span>PNGを保存</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-dark neo-btn-sm"
+                    style={{ whiteSpace: 'nowrap' }}
+                    disabled={!activeAsset}
+                    onClick={handleShareOtherSns}
+                  >
+                    <Export size={15} aria-hidden="true" />
+                    <span>他SNSへ共有</span>
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-white neo-btn-sm"
+                    style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                    onClick={handleShareX}
+                  >
+                    <ShareNetwork size={14} aria-hidden="true" />
+                    <span>𝕏 ポスト</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-white neo-btn-sm"
+                    style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                    onClick={handleShareLine}
+                  >
+                    <ChatCircleDots size={14} color="#06C755" aria-hidden="true" />
+                    <span>LINE</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="neo-btn neo-btn-white neo-btn-sm"
+                    style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                    onClick={handleCopyCaption}
+                  >
+                    <Copy size={14} aria-hidden="true" />
+                    <span>文面コピー</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -947,25 +1048,58 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
             <ArrowRight size={15} aria-hidden="true" />
           </button>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
-            <button
-              type="button"
-              className="neo-btn neo-btn-sm"
-              disabled={!activeAsset}
-              onClick={handleDownload}
-            >
-              <DownloadSimple size={16} aria-hidden="true" />
-              <span>この免許証を保存</span>
-            </button>
-            <button
-              type="button"
-              className="neo-btn neo-btn-dark neo-btn-sm"
-              style={{ width: 'auto', padding: '8px 14px' }}
-              onClick={handleShareX}
-            >
-              <ShareNetwork size={15} aria-hidden="true" />
-              <span>𝕏 シェア</span>
-            </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button
+                type="button"
+                className="neo-btn neo-btn-sm"
+                style={{ whiteSpace: 'nowrap' }}
+                disabled={!activeAsset}
+                onClick={handleDownload}
+              >
+                <DownloadSimple size={16} aria-hidden="true" />
+                <span>PNGを保存</span>
+              </button>
+              <button
+                type="button"
+                className="neo-btn neo-btn-dark neo-btn-sm"
+                style={{ whiteSpace: 'nowrap' }}
+                disabled={!activeAsset}
+                onClick={handleShareOtherSns}
+              >
+                <Export size={15} aria-hidden="true" />
+                <span>他SNSへ共有</span>
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                onClick={handleShareX}
+              >
+                <ShareNetwork size={14} aria-hidden="true" />
+                <span>𝕏 ポスト</span>
+              </button>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                onClick={handleShareLine}
+              >
+                <ChatCircleDots size={14} color="#06C755" aria-hidden="true" />
+                <span>LINE</span>
+              </button>
+              <button
+                type="button"
+                className="neo-btn neo-btn-white neo-btn-sm"
+                style={{ padding: '7px 6px', fontSize: 12, whiteSpace: 'nowrap' }}
+                onClick={handleCopyCaption}
+              >
+                <Copy size={14} aria-hidden="true" />
+                <span>文面コピー</span>
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -981,7 +1115,7 @@ export const LicenseCustomizerStudio: React.FC<LicenseCustomizerStudioProps> = (
           <>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 960, gap: 10 }}>
               <span style={{ color: '#FFFFFF', fontWeight: 900, fontSize: 14 }}>
-                {aspect === 'x' ? '𝕏 ポスト用免許証（16:9）' : 'ストーリー用カード（9:16）'}
+                {aspect === 'x' ? '免許証カード（16:9）' : 'ストーリー用カード（9:16）'}
               </span>
               <button
                 type="button"

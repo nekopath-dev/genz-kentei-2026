@@ -1468,18 +1468,27 @@ export const App: React.FC = () => {
             ニックネーム・顔写真アイコン・プレイ記録・トレカ図鑑・Z-PTはお使いのブラウザ内（localStorage / sessionStorage）にのみ保存され、運営サーバーへ送信・保存しません。なお、フォント表示のため Google Fonts へアクセスします。挑戦状URLにはニックネームとスコアのみが含まれるため、本名等の個人情報は入力しないでください。
           </p>
           <p style={{ margin: 0 }}>
-            <strong>4. アクセス解析ツール（Microsoft Clarity）について</strong>
+            <strong>4. アクセス解析ツールについて</strong>
             <br />
-            本サイトでは、UI・問題構成・使いやすさの改善を目的として、Microsoft社が提供するアクセス解析ツール「Microsoft Clarity」を利用しています。ClarityはCookie等を用いて画面のタップ傾向・スクロール・滞在時間・ページ遷移などの行動データを匿名で収集しますが、個人を特定する情報（入力欄のテキストや顔写真等）はマスク処理のうえ収集しません。詳細は
+            本サイトでは、UI・問題構成・使いやすさの改善を目的として、Google Analytics 4・PostHog・Cloudflare Web Analytics 等のアクセス解析ツールを利用する場合があります。これらはCookie等を用いて画面のタップ傾向・スクロール・滞在時間・ページ遷移などの行動データを匿名で収集しますが、個人を特定する情報（ニックネーム等の入力テキストや顔写真等）はマスク処理のうえ収集しません。詳細は
             <a
-              href="https://privacy.microsoft.com/ja-jp/privacystatement"
+              href="https://policies.google.com/technologies/partner-sites?hl=ja"
               target="_blank"
               rel="noopener noreferrer"
               style={{ color: 'inherit', fontWeight: 800, marginLeft: 3 }}
             >
-              Microsoft プライバシーステートメント
+              Googleのプライバシーポリシー
             </a>
-            をご確認ください。Cookieの無効化によりデータ収集を拒否することも可能です。
+            ・
+            <a
+              href="https://posthog.com/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: 'inherit', fontWeight: 800, marginLeft: 3 }}
+            >
+              PostHog Privacy Policy
+            </a>
+            をご確認ください。ブラウザのCookie無効化によりデータ収集を拒否することも可能です。
           </p>
           <p style={{ margin: 0 }}>
             <strong>5. 制作・お問い合わせ（修正・削除依頼）</strong>

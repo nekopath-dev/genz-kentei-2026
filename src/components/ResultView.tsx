@@ -13,6 +13,7 @@ import {
   Copy,
   DeviceMobile,
   DownloadSimple,
+  Export,
   Fire,
   Gift,
   IdentificationCard,
@@ -287,7 +288,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
     a.remove();
     onToast(
       tab === 'x'
-        ? '𝕏ポスト用免許証（PNG）を保存しました！'
+        ? '免許証カード（PNG）を保存しました！'
         : 'ストーリー用9:16画像（PNG）を保存しました！'
     );
   };
@@ -295,22 +296,38 @@ export const ResultView: React.FC<ResultViewProps> = ({
   const handleNativeShareImage = async () => {
     playTap();
     if (!activeAsset) return;
-    trackEvent('share_story_native', {
+    const shareText = cardTab === 'x' ? currentXText : currentStoryCaption;
+    const shareUrl = buildChallengeUrl(result);
+    trackEvent(cardTab === 'x' ? 'share_native_license' : 'share_story_native', {
       share_mode: result.mode,
       share_archetype: result.archetype.code,
+      share_card_tab: cardTab,
     });
-    try {
-      await navigator.share({
-        title: 'Z世代検定 2026',
-        text: cardTab === 'x' ? currentXText : currentStoryCaption,
-        url: buildChallengeUrl(result),
-        files: [activeAsset.file],
-      });
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        handleDownload(cardTab);
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        const payload: ShareData =
+          navigator.canShare?.({ files: [activeAsset.file] })
+            ? { title: 'Z世代検定 2026', text: shareText, url: shareUrl, files: [activeAsset.file] }
+            : { title: 'Z世代検定 2026', text: shareText, url: shareUrl };
+        await navigator.share(payload);
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
       }
     }
+    // PCなど Web Share API 非対応環境：PNG保存＋文面＆URLコピーを一発実行！
+    const a = document.createElement('a');
+    a.href = activeAsset.objectUrl;
+    a.download = activeAsset.file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const copied = await copyTextSafely(`${shareText}\n${shareUrl}`);
+    onToast(
+      copied
+        ? '画像を保存＋文面をコピーしました！お好みのSNSにそのまま貼れます'
+        : '画像を保存しました！お好みのSNSにそのまま貼れます'
+    );
   };
 
   const handleShareX = () => {
@@ -653,7 +670,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
               }}
             >
               <IdentificationCard size={16} aria-hidden="true" />
-              <span>𝕏 免許証（16:9）</span>
+              <span>免許証カード（16:9）</span>
             </button>
             <button
               type="button"
@@ -790,8 +807,19 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </button>
             </div>
 
-            {/* Quiet Compact Utility Row (LINE / 挑戦状URL / 文面コピー) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 7 }}>
+            {/* Multi-Platform Utility Row (他SNSへ画像+文面 / LINE / 挑戦状URL / 文面コピー) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+              <button
+                type="button"
+                className="share-circle-btn"
+                disabled={!activeAsset}
+                onClick={handleNativeShareImage}
+              >
+                <span className="share-circle-dot" style={{ background: '#4ADEAA', color: '#121A18' }}>
+                  <Export size={15} aria-hidden="true" />
+                </span>
+                <span>他SNSへ</span>
+              </button>
               <button type="button" className="share-circle-btn" onClick={handleShareLine}>
                 <span className="share-circle-dot" style={{ background: '#06C755', color: '#FFFFFF' }}>
                   <ChatCircleDots size={15} aria-hidden="true" />

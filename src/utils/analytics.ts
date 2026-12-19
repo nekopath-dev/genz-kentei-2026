@@ -1,15 +1,29 @@
 /**
- * 行動計測モジュール（Microsoft Clarity メイン ＋ 将来GA4拡張対応）
- * - 環境変数 VITE_CLARITY_ID を設定するだけで自動起動（未設定時はローカルで安全に動作）
- * - SPAの画面別滞在時間・設問ごとの離脱地点・挑戦状URLコピー回数・シェア率・ガチャ＆カスタム行動を網羅計測
+ * 行動計測モジュール（Google Analytics 4 / PostHog / Microsoft Clarity マルチ対応・完全無料構成）
+ * - 環境変数を1つ設定するだけで自動起動（未設定時はローカルで安全にスキップ）：
+ *   1) VITE_GA_ID       : Google Analytics 4 測定ID（例: G-XXXXXXXXXX）
+ *   2) VITE_POSTHOG_KEY : PostHog Project API Key（例: phc_xxxx）※月100万イベント＆5,000録画＆ヒートマップ無料
+ *      VITE_POSTHOG_HOST: 任意（デフォルト https://us.i.posthog.com、EU環境は https://eu.i.posthog.com）
+ *   3) VITE_CLARITY_ID  : Microsoft Clarity Project ID（任意・後方互換）
+ * - SPAの画面別滞在時間・設問ごとの離脱地点・挑戦状URLコピー回数・各SNSシェア率・ガチャ＆カスタム行動を網羅計測
  * - プライバシー厳守：ニックネーム・本名・顔写真等の個人情報（PII）は一切送信しません
  */
+
+interface PostHogQueueClient {
+  __SV?: number;
+  _i?: unknown[];
+  init?: (token: string, config?: Record<string, unknown>, name?: string) => void;
+  capture?: (eventName: string, properties?: Record<string, unknown>) => void;
+  register?: (properties: Record<string, unknown>) => void;
+  push?: (args: unknown[]) => void;
+}
 
 declare global {
   interface Window {
     clarity?: ((...args: unknown[]) => void) & { q?: unknown[][] };
     gtag?: (...args: unknown[]) => void;
     dataLayer?: unknown[];
+    posthog?: PostHogQueueClient;
     __GENZ_ANALYTICS_LOG__?: Array<{
       ts: number;
       type: 'event' | 'tag';
@@ -25,7 +39,7 @@ let initialized = false;
 let sessionStartMs = Date.now();
 let currentScreen: AnalyticsScreen | null = null;
 let screenEnteredMs = Date.now();
-let visitedScreens = new Set<string>();
+const visitedScreens = new Set<string>();
 let activeQuizState: { mode: string; qNum: number; total: number; startedMs: number } | null = null;
 let exitTracked = false;
 
@@ -57,7 +71,7 @@ export function bucketPurity(purity: number): string {
   return '0-29';
 }
 
-/** Clarity カスタムタグ設定（録画＆ヒートマップの絞り込み軸） */
+/** セッション属性・スーパープロパティ登録（GA4 / PostHog / Clarity 横断） */
 export function setAnalyticsTag(key: string, value: string | string[]) {
   if (typeof window === 'undefined') return;
   const serialized = Array.isArray(value) ? value.join(',') : String(value);
@@ -67,9 +81,14 @@ export function setAnalyticsTag(key: string, value: string | string[]) {
   } catch {
     // Ignore third-party script errors
   }
+  try {
+    window.posthog?.register?.({ [key]: serialized });
+  } catch {
+    // Ignore
+  }
 }
 
-/** Clarity カスタムイベント送信（ファネル・離脱率・シェア回数等の定量集計） */
+/** カスタムイベント送信（GA4 / PostHog / Clarity すべてへ同時送信） */
 export function trackEvent(eventName: string, tags?: Record<string, string | number | boolean>) {
   if (typeof window === 'undefined') return;
   if (tags) {
@@ -85,9 +104,12 @@ export function trackEvent(eventName: string, tags?: Record<string, string | num
     // Ignore
   }
   try {
-    if (window.gtag) {
-      window.gtag('event', eventName, tags ?? {});
-    }
+    window.gtag?.('event', eventName, tags ?? {});
+  } catch {
+    // Ignore
+  }
+  try {
+    window.posthog?.capture?.(eventName, tags ?? {});
   } catch {
     // Ignore
   }
@@ -114,7 +136,6 @@ function injectClarityScript(projectId: string) {
   if (typeof document === 'undefined' || !projectId) return;
   if (document.getElementById('ms-clarity-script')) return;
 
-  // Official Clarity pre-load queue so early events/tags before network load are never dropped
   window.clarity =
     window.clarity ||
     function (...args: unknown[]) {
@@ -145,6 +166,51 @@ function injectGaScript(gaId: string) {
   document.head.appendChild(script);
 }
 
+function injectPostHogScript(apiKey: string, apiHost: string) {
+  if (typeof document === 'undefined' || !apiKey) return;
+  if (document.getElementById('posthog-script')) return;
+
+  const cleanHost = apiHost.replace(/\/+$/, '');
+  const assetHost = cleanHost.includes('eu.i.posthog.com')
+    ? 'https://eu-assets.i.posthog.com'
+    : 'https://us-assets.i.posthog.com';
+
+  // Official lightweight PostHog pre-load stub so early events/tags queue safely before array.js loads
+  const stub: unknown[] & PostHogQueueClient = [] as unknown as unknown[] & PostHogQueueClient;
+  stub._i = [];
+  const methods = ['capture', 'register', 'identify', 'reset', 'opt_out_capturing'];
+  methods.forEach((m) => {
+    (stub as unknown as Record<string, unknown>)[m] = (...args: unknown[]) => {
+      stub.push([m, ...args]);
+    };
+  });
+  stub.init = (token: string, config?: Record<string, unknown>, name?: string) => {
+    stub._i!.push([token, config, name]);
+  };
+  stub.__SV = 1;
+  window.posthog = stub;
+
+  stub.init(apiKey, {
+    api_host: cleanHost,
+    person_profiles: 'identified_only',
+    capture_pageview: false,
+    capture_pageleave: true,
+    autocapture: true,
+    enable_heatmaps: true,
+    session_recording: {
+      maskAllInputs: true,
+      maskTextSelector: '[data-clarity-mask="true"]',
+    },
+  });
+
+  const script = document.createElement('script');
+  script.id = 'posthog-script';
+  script.async = true;
+  script.crossOrigin = 'anonymous';
+  script.src = `${assetHost}/static/array.js`;
+  document.head.appendChild(script);
+}
+
 /** 離脱時の最終画面・滞在時間・クイズ途中離脱位置を記録 */
 function recordExitSnapshot() {
   if (exitTracked) return;
@@ -152,17 +218,28 @@ function recordExitSnapshot() {
   const now = Date.now();
   const totalSec = Math.max(0, Math.round((now - sessionStartMs) / 1000));
   const screenSec = Math.max(0, Math.round((now - screenEnteredMs) / 1000));
+  const totalBucket = bucketSeconds(totalSec);
+  const screenBucket = bucketSeconds(screenSec);
 
-  setAnalyticsTag('session_duration_bucket', bucketSeconds(totalSec));
+  setAnalyticsTag('session_duration_bucket', totalBucket);
   if (currentScreen) {
     setAnalyticsTag('exit_screen', currentScreen);
-    setAnalyticsTag('exit_screen_dwell', bucketSeconds(screenSec));
-    trackEvent(`exit_from_${currentScreen}`);
+    setAnalyticsTag('exit_screen_dwell', screenBucket);
+    trackEvent(`exit_from_${currentScreen}`, {
+      exit_screen: currentScreen,
+      exit_screen_dwell: screenBucket,
+      session_duration_bucket: totalBucket,
+      total_sec: totalSec,
+    });
   }
   if (activeQuizState) {
     const dropLabel = `${activeQuizState.mode}_q${activeQuizState.qNum}`;
     setAnalyticsTag('quiz_drop_at', dropLabel);
-    trackEvent('quiz_dropoff_mid_session');
+    trackEvent('quiz_dropoff_mid_session', {
+      quiz_drop_at: dropLabel,
+      quiz_mode: activeQuizState.mode,
+      quiz_q_num: activeQuizState.qNum,
+    });
   }
 }
 
@@ -178,19 +255,28 @@ export function initAnalytics(opts: {
 
   const clarityId = (import.meta.env.VITE_CLARITY_ID ?? '').trim();
   const gaId = (import.meta.env.VITE_GA_ID ?? '').trim();
+  const posthogKey = (import.meta.env.VITE_POSTHOG_KEY ?? '').trim();
+  const posthogHost = (import.meta.env.VITE_POSTHOG_HOST ?? 'https://us.i.posthog.com').trim();
 
-  if (clarityId) {
-    injectClarityScript(clarityId);
-  }
   if (gaId) {
     injectGaScript(gaId);
   }
+  if (posthogKey) {
+    injectPostHogScript(posthogKey, posthogHost);
+  }
+  if (clarityId) {
+    injectClarityScript(clarityId);
+  }
 
-  // Initial rich session tags for Clarity filtering & segmentation
-  setAnalyticsTag('device_type', getDeviceType());
-  setAnalyticsTag('entry_source', opts.hasChallengeParam ? 'challenge_url' : 'organic_or_sns');
-  setAnalyticsTag('referrer_host', getSafeReferrerHost());
-  setAnalyticsTag('visit_type', opts.hasPlayedBefore ? 'returning' : 'first_visit');
+  const entrySource = opts.hasChallengeParam ? 'challenge_url' : 'organic_or_sns';
+  const deviceType = getDeviceType();
+  const refHost = getSafeReferrerHost();
+  const visitType = opts.hasPlayedBefore ? 'returning' : 'first_visit';
+
+  setAnalyticsTag('device_type', deviceType);
+  setAnalyticsTag('entry_source', entrySource);
+  setAnalyticsTag('referrer_host', refHost);
+  setAnalyticsTag('visit_type', visitType);
   setAnalyticsTag('theme_mode', opts.themeMode);
   setAnalyticsTag('sound_state', opts.soundMuted ? 'muted' : 'on');
 
@@ -221,9 +307,12 @@ export function trackScreenView(next: AnalyticsScreen) {
   if (typeof window === 'undefined') return;
   if (currentScreen === next) return;
   const now = Date.now();
-  if (currentScreen) {
+  let prevDwellBucket: string | undefined;
+  const prevScreen = currentScreen;
+  if (prevScreen) {
     const dwellSec = Math.max(0, Math.round((now - screenEnteredMs) / 1000));
-    setAnalyticsTag(`dwell_${currentScreen}`, bucketSeconds(dwellSec));
+    prevDwellBucket = bucketSeconds(dwellSec);
+    setAnalyticsTag(`dwell_${prevScreen}`, prevDwellBucket);
   }
   currentScreen = next;
   screenEnteredMs = now;
@@ -231,12 +320,25 @@ export function trackScreenView(next: AnalyticsScreen) {
 
   setAnalyticsTag('current_screen', next);
   setAnalyticsTag('visited_screens', Array.from(visitedScreens));
-  trackEvent(`screen_view_${next}`);
+  trackEvent(`screen_view_${next}`, {
+    screen_name: next,
+    ...(prevScreen && prevDwellBucket
+      ? { prev_screen: prevScreen, prev_screen_dwell: prevDwellBucket }
+      : {}),
+  });
 
   try {
     window.gtag?.('event', 'page_view', {
       page_path: `/${next}`,
       page_title: document.title,
+    });
+  } catch {
+    // Ignore
+  }
+  try {
+    window.posthog?.capture?.('$pageview', {
+      $current_url: `${window.location.origin}/#${next}`,
+      screen_name: next,
     });
   } catch {
     // Ignore
