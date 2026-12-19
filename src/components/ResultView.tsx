@@ -1058,16 +1058,15 @@ export const ResultView: React.FC<ResultViewProps> = ({
               </button>
             </div>
 
-            {/* Utility Row: Compact 3-button row (LINE promoted to primary button above) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-              {canNativeFileShare ? (
-                <button type="button" className="share-circle-btn" onClick={handleShareX}>
-                  <span className="share-circle-dot" style={{ background: '#121A18', color: '#FFFFFF' }}>
-                    <ShareNetwork size={15} aria-hidden="true" />
-                  </span>
-                  <span>𝕏(文面)</span>
-                </button>
-              ) : (
+            {/* Utility Row: Compact 2- or 3-button row (hide text-only X when native file share is available) */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: canNativeFileShare ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)',
+                gap: 6,
+              }}
+            >
+              {!canNativeFileShare && (
                 <button
                   type="button"
                   className="share-circle-btn"
@@ -1100,7 +1099,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
                   ? '※共有シートには画像のみ渡し、挑戦状URLを自動コピーします'
                   : '※「保存+コピー」で画像保存と挑戦状URLコピーを同時に行えます'
                 : canNativeFileShare
-                  ? '※画像つきシェアは文面も自動コピー。LINE・𝕏は文面＋URLを送ります'
+                  ? '※画像つきシェアは文面も自動コピー。LINEで送るは文面＋URLを送ります'
                   : '※LINE・𝕏は文面＋URLを送ります。画像は「PNGを保存」して添付できます'}
             </div>
           </div>
